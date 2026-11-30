@@ -77,6 +77,7 @@ import com.huidu.farmersdelight.util.CraftEngineTagBridge;
 import com.huidu.farmersdelight.util.InteractionDebouncer;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.compat.CustomItemPresence;
+import com.huidu.farmersdelight.util.compat.KaleidoscopeCompat;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
 import com.huidu.farmersdelight.util.scheduler.SchedulerAdapter;
 import com.huidu.farmersdelight.visual.ProxyItemDisplayManager;
@@ -478,6 +479,9 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         enabled = false;
+        // The other plugin's runtime registries outlive this plugin: drop the tag source and the knives this
+        // plugin contributed before its listeners and tasks are torn down.
+        KaleidoscopeCompat.shutdown();
         boolean folia = scheduler != null && scheduler.isFolia();
 
         // Rules are addon-owned static state. FD shutdown must not leave them pointing at a disabled
@@ -1368,6 +1372,9 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // Knives registered by addons through the family tag registry (tag to members) are honored
         // wherever knife behavior is checked, so an addon adding its knives to farmersdelight:tools/knives
         // via its own tags.yml works as a cutting tool without editing the central knife-items config.
+        if (KaleidoscopeCompat.isImportedKnife(id)) {
+            return true;
+        }
         Set<String> tags = CommonTagResolver.getTagsForItemId(id);
         for (String tag : settings.tagIds()) {
             if (tags.contains(tag)) {

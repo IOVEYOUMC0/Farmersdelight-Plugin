@@ -20,6 +20,7 @@ public final class ConfigUpdateNotices {
     private static final String KEY_MIGRATED = "plugin.config_key_migrated";
     private static final String KEY_RETIRED = "plugin.config_keys_retired";
     private static final String KEY_ADDED = "plugin.config_keys_added";
+    private static final String KEY_ADDED_WITHOUT_BACKUP = "plugin.config_keys_added_without_backup";
 
     private ConfigUpdateNotices() {
     }
@@ -49,6 +50,11 @@ public final class ConfigUpdateNotices {
         return new Notice(false, KEY_ADDED, List.of("file", file, "count", count));
     }
 
+    /** The same merge when no backup was taken, so the line must not claim one. */
+    private static Notice addedWithoutBackup(String file, int count) {
+        return new Notice(false, KEY_ADDED_WITHOUT_BACKUP, List.of("file", file, "count", count));
+    }
+
     /** Every notice one update report is worth, in the order they are logged. */
     public static List<Notice> notices(String file, ConfigUpdateReport report) {
         List<Notice> notices = new ArrayList<>();
@@ -62,7 +68,9 @@ public final class ConfigUpdateNotices {
             notices.add(retired(report.retiredKeys()));
         }
         if (report.addedKeys() > 0) {
-            notices.add(added(file, report.addedKeys()));
+            notices.add(report.backupError() == null
+                    ? added(file, report.addedKeys())
+                    : addedWithoutBackup(file, report.addedKeys()));
         }
         return List.copyOf(notices);
     }

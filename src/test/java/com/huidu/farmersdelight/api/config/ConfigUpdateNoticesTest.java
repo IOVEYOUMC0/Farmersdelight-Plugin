@@ -32,7 +32,27 @@ class ConfigUpdateNoticesTest {
                         ConfigUpdateNotices.migrated("old.one", "new.one"),
                         ConfigUpdateNotices.migrated("old.two", "new.two"),
                         ConfigUpdateNotices.retired(List.of("retired.one", "retired.two")),
-                        ConfigUpdateNotices.added(FILE, 3)),
+                        new ConfigUpdateNotices.Notice(false, "plugin.config_keys_added_without_backup",
+                                List.of("file", FILE, "count", 3))),
+                ConfigUpdateNotices.notices(FILE, report));
+    }
+
+    @Test
+    void aFailedBackupDoesNotClaimTheSettingsWereSaved() {
+        ConfigUpdateReport report = new ConfigUpdateReport(List.of(), List.of(), 2, "disk full");
+
+        assertEquals(List.of(
+                        ConfigUpdateNotices.backupFailed(FILE, "disk full"),
+                        new ConfigUpdateNotices.Notice(false, "plugin.config_keys_added_without_backup",
+                                List.of("file", FILE, "count", 2))),
+                ConfigUpdateNotices.notices(FILE, report));
+    }
+
+    @Test
+    void aSuccessfulBackupKeepsTheBackupClaim() {
+        ConfigUpdateReport report = new ConfigUpdateReport(List.of(), List.of(), 2);
+
+        assertEquals(List.of(ConfigUpdateNotices.added(FILE, 2)),
                 ConfigUpdateNotices.notices(FILE, report));
     }
 

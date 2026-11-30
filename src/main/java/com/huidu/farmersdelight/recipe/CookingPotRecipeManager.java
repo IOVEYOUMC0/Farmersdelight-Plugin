@@ -993,6 +993,33 @@ public class CookingPotRecipeManager {
         return recipe != null && matchRecipe(recipe, inputs);
     }
 
+    /**
+     * Finds the highest-priority default cooking-pot recipe matching the given item ids, used by the
+     * Kaleidoscope Cookery stockpot bridge. Each list entry is one required unit, so duplicates mean several
+     * units of the same id.
+     */
+    public CookingPotRecipe findMatchingRecipeByItemIds(List<String> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return null;
+        }
+        List<ItemStack> inputs = new ArrayList<>(itemIds.size());
+        for (String itemId : itemIds) {
+            ItemStack stack = ItemUtils.createItem(itemId);
+            if (stack == null || stack.isEmpty()) {
+                return null;
+            }
+            stack.setAmount(1);
+            inputs.add(stack);
+        }
+        PublishedState state = published.state();
+        for (CookingPotRecipe recipe : state.sortedRecipes()) {
+            if (matchRecipePrefiltered(recipe, inputs, true)) {
+                return recipe;
+            }
+        }
+        return null;
+    }
+
     public boolean matchesIngredient(ItemStack item, RecipeIngredient ingredient) {
         return matchIngredient(item, ingredient);
     }

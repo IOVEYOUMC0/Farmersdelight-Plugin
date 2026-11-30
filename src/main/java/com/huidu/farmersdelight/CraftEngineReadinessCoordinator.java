@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.gui.RecipeIngredientIcons;
 import com.huidu.farmersdelight.gui.RecipeViewGui;
 import com.huidu.farmersdelight.gui.recipebook.RecipeBookGui;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.util.compat.KaleidoscopeCompat;
 import com.huidu.farmersdelight.listener.RopeBlockListener;
 import com.huidu.farmersdelight.recipe.CookingPotRecipeManager;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipeManager;
@@ -398,8 +399,14 @@ final class CraftEngineReadinessCoordinator {
                     closeResourceLease(lease);
                 }
             });
+            // The other plugin's tag and knife registries have to be read before the recipe managers build
+            // their tag index; a reloaded registry replaces the previous snapshot.
+            KaleidoscopeCompat.sync(plugin);
             try {
                 plugin.loadRecipeManagers(logKey);
+                // The KC stockpot whitelist is built from the published recipes, so it cannot be registered in
+                // the earlier sync pass (which runs before the recipe managers load).
+                KaleidoscopeCompat.refreshStockpotFoods(plugin);
             } finally {
                 plugin.recipeRegistrations().endPublicationWatch();
             }
@@ -504,6 +511,14 @@ final class CraftEngineReadinessCoordinator {
         contentWarmupCompleted.set(true);
         Bukkit.getPluginManager().callEvent(
                 new FarmersDelightWarmupEvent(reason));
+        // Addons may have registered runtime cooking-pot recipes during warmup; their republish is queued for
+        // the next tick, so refresh once after it with the final published set.
+        KaleidoscopeCompat.refreshStockpotFoods(plugin);
+        plugin.scheduler().runLater(() -> {
+            if (plugin.isEnabled()) {
+                KaleidoscopeCompat.refreshStockpotFoods(plugin);
+            }
+        }, 1L);
     }
 
     /**

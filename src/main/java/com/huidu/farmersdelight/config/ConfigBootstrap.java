@@ -137,9 +137,13 @@ public final class ConfigBootstrap {
     }
 
     private final FarmersDelightPlugin plugin;
+    // Captured before ensureConfigDefaults installs a bundled file, so a first install is not reported as an
+    // upgrade with a backup that never existed.
+    private final boolean configExistedAtStartup;
 
     public ConfigBootstrap(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
+        this.configExistedAtStartup = Files.exists(plugin.getDataFolder().toPath().resolve("config.yml"));
     }
 
     public void ensureConfigDefaults() {
@@ -479,8 +483,18 @@ public final class ConfigBootstrap {
             int added = ConfigFileUpdater.copyMissingKeys(bundled, plugin.getConfig(),
                     CONFIG_POLICY.registrySections());
             if (added > 0) {
-                backupQuietly(plugin.getDataFolder().toPath().resolve("config.yml"));
-                ConfigUpdateNotices.log(plugin, ConfigUpdateNotices.added("config.yml", added));
+                // A freshly installed bundled file already contains every key; if a merge still added one, there is
+                // no operator file whose values could have been preserved, so the "existing settings kept" line
+                // would be describing nothing.
+                if (!configExistedAtStartup) {
+                    return added;
+                }
+                Path configPath = plugin.getDataFolder().toPath().resolve("config.yml");
+                boolean backedUp = backupQuietly(configPath);
+                ConfigUpdateNotices.log(plugin, backedUp
+                        ? ConfigUpdateNotices.added("config.yml", added)
+                        : new ConfigUpdateNotices.Notice(false, "plugin.config_keys_added_without_backup",
+                        List.of("file", "config.yml", "count", added)));
             }
             return added;
         } catch (Exception e) {
@@ -638,12 +652,14 @@ public final class ConfigBootstrap {
         return true;
     }
 
-    private void backupQuietly(Path configPath) {
+    private boolean backupQuietly(Path configPath) {
         try {
             ConfigFileUpdater.backup(configPath);
+            return true;
         } catch (IOException e) {
             I18n.logWarning("plugin.config_backup_failed", "file", configPath.getFileName().toString(),
                     "error", e.getMessage());
+            return false;
         }
     }
 }

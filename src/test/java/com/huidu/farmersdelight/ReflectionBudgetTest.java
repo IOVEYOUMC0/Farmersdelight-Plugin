@@ -46,6 +46,10 @@ class ReflectionBudgetTest {
             Map.entry("com/huidu/farmersdelight/api/util/DatapackSupport.java", 5),
             Map.entry("com/huidu/farmersdelight/recipe/RecipeItemCodec.java", 5),
             Map.entry("com/huidu/farmersdelight/util/compat/CraftEngineModelMappings.java", 2),
+            // An optional plugin with no Maven artifact: its public API is reached through cached handles.
+            Map.entry("com/huidu/farmersdelight/util/compat/KaleidoscopeCompat.java", 9),
+            // The optional Kaleidoscope stockpot event has no build dependency either; its classes are cached once.
+            Map.entry("com/huidu/farmersdelight/util/compat/KaleidoscopeStockpotBridge.java", 15),
             // Public CE resource exclusion is absent in 26.8.2; initialization caches the method handle.
             Map.entry("com/huidu/farmersdelight/CraftEngineResourceLease.java", 4),
             // A class the release build omits unless the debug-tools flag is on.

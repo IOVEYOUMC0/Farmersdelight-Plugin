@@ -474,8 +474,8 @@ experience-reward:
 external-item-sources: []
 
 # Kaleidoscope Cookery integration. Only active when that plugin is installed: its recipe item is a CraftEngine
-# item, and the recording (which ingredients that particular item holds) lives on the stack itself. Both
-# switches default to on; turn either off to keep the plugin installed but stop this plugin from using it.
+# item, and the recording (which ingredients that particular item holds) lives on the stack itself. The
+# switches default to on; turn one off to keep the plugin installed but stop that part of the integration.
 compatibility:
   kaleidoscope:
     # Master switch for every Kaleidoscope integration.
@@ -485,6 +485,19 @@ compatibility:
     # pot holds no other ingredients; the recipe item itself is never consumed, and the creative-mode check
     # still requires the items to be carried.
     recipe-auto-fill: true
+    # Import that plugin's item tags into this plugin's tag resolver, so recipes and knife checks can reference
+    # #kaleidoscopecookery:<tag>. Nothing is imported while that plugin is absent or disabled.
+    item-tags: true
+    # Register this plugin's knives on that plugin's chopping board and accept the knives it registered.
+    knives: true
+    # That plugin's tags whose members count as knives here. Expanded recursively.
+    knife-tags:
+    - kaleidoscopecookery:kitchen_knife
+    # Let that plugin's stockpot cook a FarmersDelight cooking-pot recipe when its own registry matched nothing.
+    # Requires a Kaleidoscope build that publishes StockpotMatchRecipeEvent.
+    stockpot-recipes: true
+    # Treat a lit Kaleidoscope stove as a heat source for FarmersDelight pots, skillets and trays.
+    stove-heat-source: true
 
 # Return table after a station consumes container-type items.
 # Key is the container item ID consumed (a CraftEngine custom id or a vanilla id), value is the item ID returned
