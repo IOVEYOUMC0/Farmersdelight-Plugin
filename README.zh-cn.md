@@ -1,4 +1,7 @@
-<h1 align="center">FarmersDelight 插件</h1>
+<h1 align="center">
+  <img src="assets/logo.png" width="480" alt="Farmer's Delight Community Plugin Edition"><br>
+  FarmersDelight 插件
+</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Minecraft-1.21.5%2B-3fb950" alt="Minecraft 1.21.5+">
