@@ -95,8 +95,35 @@ public final class WorldDataConfig {
     }
 
     public record TradeOffer(String profession, int level, String ingredient, int ingredientAmount,
+                             String additionalIngredient, int additionalIngredientAmount,
                              String result, int resultAmount, int maxUses, int villagerXp,
-                             float priceMultiplier, double chance) {
+                             float priceMultiplier, double chance,
+                             boolean experienceReward, boolean ignoreDiscounts, int demand) {
+
+        /** Single-ingredient form. */
+        public TradeOffer(String profession, int level, String ingredient, int ingredientAmount,
+                          String result, int resultAmount, int maxUses, int villagerXp,
+                          float priceMultiplier, double chance) {
+            this(profession, level, ingredient, ingredientAmount, null, 0,
+                    result, resultAmount, maxUses, villagerXp, priceMultiplier, chance,
+                    true, false, 0);
+        }
+
+        /** Two-ingredient form with default merchant flags. */
+        public TradeOffer(String profession, int level, String ingredient, int ingredientAmount,
+                          String additionalIngredient, int additionalIngredientAmount,
+                          String result, int resultAmount, int maxUses, int villagerXp,
+                          float priceMultiplier, double chance) {
+            this(profession, level, ingredient, ingredientAmount,
+                    additionalIngredient, additionalIngredientAmount,
+                    result, resultAmount, maxUses, villagerXp, priceMultiplier, chance,
+                    true, false, 0);
+        }
+
+        public boolean hasAdditionalIngredient() {
+            return additionalIngredient != null && !additionalIngredient.isBlank()
+                    && additionalIngredientAmount > 0;
+        }
     }
 
     // defaults

@@ -20,6 +20,8 @@ public enum PackSection {
      * stub, so a pack file using those keys would be read by nobody.
      */
     ADVANCEMENTS("farmersdelight_advancements", "advancements"),
+    /** Villager / wandering-trader offers declared by a CraftEngine pack. */
+    TRADES("farmersdelight_villager_trades", "farmersdelight_villager_trades"),
     /**
      * Advanced tag groups: ids a recipe can name instead of listing their members. Claimed on its own rather
      * than with the sections above, because CraftEngine registers one claim's ids as a unit - a pack or another

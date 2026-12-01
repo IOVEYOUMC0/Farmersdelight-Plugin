@@ -41,6 +41,7 @@ public class AchievementListener implements Listener {
             Constants.ITEM_ONION,
             Constants.ITEM_RICE
     );
+    private static final String ITEM_STRAW = "farmersdelight:straw";
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCraftItem(CraftItemEvent event) {
@@ -62,6 +63,9 @@ public class AchievementListener implements Listener {
         String id = ItemUtils.getCustomItemId(item);
         if (id != null) {
             FarmersDelightApi.get().awardItemAdvancements(event.getPlayer(), id);
+            if (ITEM_STRAW.equals(id)) {
+                awardStraw(event.getPlayer());
+            }
         }
     }
 
@@ -96,6 +100,9 @@ public class AchievementListener implements Listener {
         AdvancementManager am = plugin.getAdvancementManager();
         if (am == null) {
             return;
+        }
+        if (ITEM_STRAW.equals(pickedId)) {
+            awardStraw(player);
         }
         if (FD_SEED_IDS.contains(pickedId) && !am.hasAdvancement(player, "get_fd_seed")) {
             am.award(player, "get_fd_seed");
@@ -179,7 +186,8 @@ public class AchievementListener implements Listener {
 
         boolean seedDone = am.hasAdvancement(player, "get_fd_seed");
         boolean mushroomDone = am.hasAdvancement(player, "get_mushroom_colony");
-        if (seedDone && mushroomDone) {
+        boolean strawDone = am.hasAdvancement(player, "harvest_straw");
+        if (seedDone && mushroomDone && strawDone) {
             return;
         }
         for (ItemStack item : player.getInventory().getContents()) {
@@ -188,12 +196,23 @@ public class AchievementListener implements Listener {
                 am.award(player, "get_fd_seed");
                 seedDone = true;
             }
+            if (!strawDone && ITEM_STRAW.equals(customItemId)) {
+                am.award(player, "harvest_straw");
+                strawDone = true;
+            }
             if (!mushroomDone && (Constants.BLOCK_BROWN_MUSHROOM_COLONY.equals(customItemId)
                     || Constants.BLOCK_RED_MUSHROOM_COLONY.equals(customItemId))) {
                 am.award(player, "get_mushroom_colony");
                 mushroomDone = true;
             }
-            if (seedDone && mushroomDone) return;
+            if (seedDone && mushroomDone && strawDone) return;
+        }
+    }
+
+    private void awardStraw(Player player) {
+        AdvancementManager am = plugin.getAdvancementManager();
+        if (am != null && !am.hasAdvancement(player, "harvest_straw")) {
+            am.award(player, "harvest_straw");
         }
     }
 }

@@ -23,6 +23,7 @@ import com.huidu.farmersdelight.listener.BlockPlaceListener;
 import com.huidu.farmersdelight.listener.FoodEatListener;
 import com.huidu.farmersdelight.listener.HorseFeedTemptListener;
 import com.huidu.farmersdelight.listener.RopeBlockListener;
+import com.huidu.farmersdelight.listener.worlddata.AddonVillagerTradesPackLoader;
 import com.huidu.farmersdelight.command.FarmersDelightCommandRegistrar;
 import com.huidu.farmersdelight.command.ReloadPassTimings;
 import com.huidu.farmersdelight.shutdown.BehaviorTeardown;
@@ -807,6 +808,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // CraftEngine already reports are skipped.
         BehaviorRegistrar.replayContentRegistrations(this);
         ReloadCacheInvalidator.clear();
+        AddonVillagerTradesPackLoader.reload(this);
         if (specialRecipeRegistry != null) {
             specialRecipeRegistry.invalidateIndex();
             // Re-apply the special-recipe sources: a CraftEngine pack reload may have changed the cards it
