@@ -6,7 +6,6 @@ import com.huidu.farmersdelight.config.CuttingBoardSounds;
 import com.huidu.farmersdelight.config.CookingPotExperienceRewardConfig;
 import com.huidu.farmersdelight.config.CuttingBoardDisplayConfig;
 import com.huidu.farmersdelight.config.DebugSettings;
-import com.huidu.farmersdelight.config.EnchantmentSettings;
 import com.huidu.farmersdelight.config.HeatSourceConfig;
 import com.huidu.farmersdelight.config.KnifeSettings;
 import com.huidu.farmersdelight.config.StationSettings;
@@ -49,42 +48,41 @@ final class PluginConfigAssembly {
      */
     void applyWithRollback() {
         ConfigRollback rollback = new ConfigRollback();
-        var oldDrops = plugin.dropsConfig;
-        rollback.capture(() -> plugin.dropsConfig = oldDrops);
-        var oldEnchantments = plugin.enchantmentSettings;
-        rollback.capture(() -> plugin.enchantmentSettings = oldEnchantments);
-        var oldBackstab = plugin.backstabEnchantmentEnabled;
-        rollback.capture(() -> plugin.backstabEnchantmentEnabled = oldBackstab);
-        var oldDebug = plugin.debugSettings;
-        rollback.capture(() -> plugin.debugSettings = oldDebug);
-        var oldKnife = plugin.knifeSettings;
-        rollback.capture(() -> plugin.knifeSettings = oldKnife);
-        var oldHeat = plugin.heatSourceConfig;
-        rollback.capture(() -> plugin.heatSourceConfig = oldHeat);
-        var oldCuttingBoardSounds = plugin.cuttingBoardSounds;
-        rollback.capture(() -> plugin.cuttingBoardSounds = oldCuttingBoardSounds);
-        var oldGui = plugin.guiConfig;
-        rollback.capture(() -> plugin.guiConfig = oldGui);
-        var oldCookingPotGui = plugin.cookingPotGuiConfig;
-        rollback.capture(() -> plugin.cookingPotGuiConfig = oldCookingPotGui);
-        var oldCustomCookingPotGuis = plugin.customCookingPotGuiConfigs;
-        rollback.capture(() -> plugin.customCookingPotGuiConfigs = oldCustomCookingPotGuis);
-        var oldStraw = plugin.strawDropConfig;
-        rollback.capture(() -> plugin.strawDropConfig = oldStraw);
-        var oldPetFood = plugin.petFoodConfig;
-        rollback.capture(() -> plugin.petFoodConfig = oldPetFood);
-        var oldContainerReturn = plugin.containerReturnConfig;
-        rollback.capture(() -> plugin.containerReturnConfig = oldContainerReturn);
-        var oldCuttingBoardDisplay = plugin.cuttingBoardDisplayConfig;
-        rollback.capture(() -> plugin.cuttingBoardDisplayConfig = oldCuttingBoardDisplay);
-        var oldSkilletDisplay = plugin.skilletDisplayConfig;
-        rollback.capture(() -> plugin.skilletDisplayConfig = oldSkilletDisplay);
-        var oldStoveDisplay = plugin.stoveDisplayConfig;
-        rollback.capture(() -> plugin.stoveDisplayConfig = oldStoveDisplay);
-        var oldStationSettings = plugin.stationSettings;
-        rollback.capture(() -> plugin.stationSettings = oldStationSettings);
-        var oldExperienceReward = plugin.cookingPotExperienceRewardConfig;
-        rollback.capture(() -> plugin.cookingPotExperienceRewardConfig = oldExperienceReward);
+        var oldDrops = plugin.configAccess.dropsConfig;
+        rollback.capture(() -> plugin.configAccess.dropsConfig = oldDrops);
+        var oldEnchantments = plugin.enchantmentCompatibility.settings();
+        var oldBackstab = plugin.enchantmentCompatibility.backstabEnabled();
+        rollback.capture(() -> plugin.enchantmentCompatibility.restore(oldEnchantments, oldBackstab));
+        var oldDebug = plugin.configAccess.debugSettings;
+        rollback.capture(() -> plugin.configAccess.debugSettings = oldDebug);
+        var oldKnife = plugin.configAccess.knifeSettings;
+        rollback.capture(() -> plugin.configAccess.knifeSettings = oldKnife);
+        var oldHeat = plugin.configAccess.heatSourceConfig;
+        rollback.capture(() -> plugin.configAccess.heatSourceConfig = oldHeat);
+        var oldCuttingBoardSounds = plugin.configAccess.cuttingBoardSounds;
+        rollback.capture(() -> plugin.configAccess.cuttingBoardSounds = oldCuttingBoardSounds);
+        var oldGui = plugin.configAccess.guiConfig;
+        rollback.capture(() -> plugin.configAccess.guiConfig = oldGui);
+        var oldCookingPotGui = plugin.configAccess.cookingPotGuiConfig;
+        rollback.capture(() -> plugin.configAccess.cookingPotGuiConfig = oldCookingPotGui);
+        var oldCustomCookingPotGuis = plugin.configAccess.customCookingPotGuiConfigs;
+        rollback.capture(() -> plugin.configAccess.customCookingPotGuiConfigs = oldCustomCookingPotGuis);
+        var oldStraw = plugin.configAccess.strawDropConfig;
+        rollback.capture(() -> plugin.configAccess.strawDropConfig = oldStraw);
+        var oldPetFood = plugin.configAccess.petFoodConfig;
+        rollback.capture(() -> plugin.configAccess.petFoodConfig = oldPetFood);
+        var oldContainerReturn = plugin.configAccess.containerReturnConfig;
+        rollback.capture(() -> plugin.configAccess.containerReturnConfig = oldContainerReturn);
+        var oldCuttingBoardDisplay = plugin.configAccess.cuttingBoardDisplayConfig;
+        rollback.capture(() -> plugin.configAccess.cuttingBoardDisplayConfig = oldCuttingBoardDisplay);
+        var oldSkilletDisplay = plugin.configAccess.skilletDisplayConfig;
+        rollback.capture(() -> plugin.configAccess.skilletDisplayConfig = oldSkilletDisplay);
+        var oldStoveDisplay = plugin.configAccess.stoveDisplayConfig;
+        rollback.capture(() -> plugin.configAccess.stoveDisplayConfig = oldStoveDisplay);
+        var oldStationSettings = plugin.configAccess.stationSettings;
+        rollback.capture(() -> plugin.configAccess.stationSettings = oldStationSettings);
+        var oldExperienceReward = plugin.configAccess.cookingPotExperienceRewardConfig;
+        rollback.capture(() -> plugin.configAccess.cookingPotExperienceRewardConfig = oldExperienceReward);
         boolean oldAdvancements = plugin.advancementSystem.isEnabled();
         rollback.capture(() -> plugin.advancementSystem.setEnabled(oldAdvancements));
         boolean oldBuffs = plugin.buffSystem.isEnabled();
@@ -96,45 +94,15 @@ final class PluginConfigAssembly {
     /** Reads every config file once; the enable path and every reload pass share this sequence. */
     void apply() {        YamlConfiguration worldDataConfig = plugin.configFiles.loadWorldData();
         YamlConfiguration loadedDropsConfig = plugin.configFiles.loadDrops();
-        plugin.dropsConfig = loadedDropsConfig;
+        plugin.configAccess.dropsConfig = loadedDropsConfig;
         plugin.advancementSystem.setEnabled(plugin.getConfig().getBoolean("advancements.enabled", true));
         // Missing buff.enabled preserves the enabled default.
         plugin.buffSystem.setEnabled(plugin.getConfigBoolean(true, "buff.enabled"));
-        EnchantmentSettings loadedEnchantments = EnchantmentSettings.load(
-                plugin.getConfig().getConfigurationSection("enchantments"));
-        plugin.enchantmentSettings = loadedEnchantments;
-        // Keep the knife/skillet enchant filter running whatever else is installed: its CraftEngine knives are
-        // nether_brick underneath and only this filter can enchant them. Only the custom backstab enchant stands
-        // down when a dedicated enchantment plugin is present;
-        // enchantments.compatibility.auto-disable-on-conflict: false forces it back on.
-        boolean backstab = plugin.resolveBackstabbingCompatibility(loadedEnchantments);
-        if (backstab) {
-            String conflict = plugin.detectEnchantmentTableConflict();
-            List<String> foreign = plugin.detectForeignEnchantments();
-            if (conflict != null && loadedEnchantments.autoDisableOnConflict()) {
-                I18n.logWarning("plugin.backstab_disabled_conflict", "conflict", conflict);
-                backstab = false;
-            } else if (conflict == null && !foreign.isEmpty() && loadedEnchantments.autoDisableOnConflict()
-                    && loadedEnchantments.disableOnCustomEnchantments()) {
-                I18n.logWarning("plugin.backstab_disabled_custom_enchantments", "enchantments",
-                        String.join(", ", foreign));
-                backstab = false;
-            } else if (conflict != null && !loadedEnchantments.autoDisableOnConflict()) {
-                // The operator asked for the enchant to stay on; say what was detected instead of the
-                // "nothing conflicts" wording below.
-                I18n.logInfo("plugin.backstab_forced_on", "conflict", conflict);
-            } else if (conflict == null && !foreign.isEmpty()) {
-                // Reported, not acted on: the knives keep the backstab enchant and the operator can opt into
-                // the strict behaviour instead.
-                I18n.logInfo("plugin.backstab_kept_custom_enchantments", "enchantments",
-                        String.join(", ", foreign));
-            }
-        }
-        plugin.backstabEnchantmentEnabled = backstab;
+        plugin.enchantmentCompatibility.reload(plugin.getConfig().getConfigurationSection("enchantments"));
         // Re-read on every reload so a debug switch edited in config.yml takes effect; the enable path
         // has already read it once, earlier, for the startup lines that precede this method.
         loadDebugFlags();
-        plugin.knifeSettings = KnifeSettings.load(plugin.getConfig());
+        plugin.configAccess.knifeSettings = KnifeSettings.load(plugin.getConfig());
 
         ConfigurationSection heatSourceSection = plugin.getConfig().getConfigurationSection("heat-sources");
         // Build the complete configuration locally before publishing it through the volatile field.
@@ -148,19 +116,19 @@ final class PluginConfigAssembly {
         // The table above is rebuilt from scratch, which would drop every addon registration. Replay
         // them before publishing, so an addon that registered in onEnable survives /fd reload.
         FarmersDelightApi.get().replayAddonHeatSources(newHeatSourceConfig);
-        plugin.heatSourceConfig = newHeatSourceConfig;
+        plugin.configAccess.heatSourceConfig = newHeatSourceConfig;
 
         // Same assign-once publication: the cut sound is resolved on region threads.
-        plugin.cuttingBoardSounds = CuttingBoardSounds.from(
+        plugin.configAccess.cuttingBoardSounds = CuttingBoardSounds.from(
                 plugin.getConfig().getConfigurationSection("cutting-board.sounds"));
 
-        plugin.guiConfig = plugin.configFiles.loadGui();
-        ConfigurationSection cookingPotSection = plugin.guiConfig.getConfigurationSection("cooking-pot-gui");
-        plugin.cookingPotGuiConfig = cookingPotSection != null
+        plugin.configAccess.guiConfig = plugin.configFiles.loadGui();
+        ConfigurationSection cookingPotSection = plugin.configAccess.guiConfig.getConfigurationSection("cooking-pot-gui");
+        plugin.configAccess.cookingPotGuiConfig = cookingPotSection != null
                 ? GuiConfig.fromConfig(cookingPotSection)
                 : GuiConfig.createDefault();
-        plugin.customCookingPotGuiConfigs = loadCustomCookingPotGuiConfigs(plugin.guiConfig);
-        RecipeEditorView.reloadGui(plugin.guiConfig);
+        plugin.configAccess.customCookingPotGuiConfigs = loadCustomCookingPotGuiConfigs(plugin.configAccess.guiConfig);
+        RecipeEditorView.reloadGui(plugin.configAccess.guiConfig);
 
         // Build each immutable configuration before publishing it through its volatile field.
         // Region-thread event handlers can then read a complete snapshot during reload.
@@ -169,9 +137,9 @@ final class PluginConfigAssembly {
         // No code-side defaults: the bundled drops.yml carries them and the section is a registry section,
         // so a rule the operator deleted has to stay deleted.
         newStrawDropConfig.loadFromConfig(strawDropSection);
-        plugin.strawDropConfig = newStrawDropConfig;
+        plugin.configAccess.strawDropConfig = newStrawDropConfig;
 
-        plugin.petFoodConfig = plugin.configFiles.loadPetFood(
+        plugin.configAccess.petFoodConfig = plugin.configFiles.loadPetFood(
                 plugin.getConfig().getConfigurationSection("pet-foods"));
 
         ConfigurationSection containerReturnSection =
@@ -179,25 +147,25 @@ final class PluginConfigAssembly {
         ContainerReturnConfig newContainerReturnConfig = new ContainerReturnConfig();
         // Same rule as the straw drops above: bundled defaults only, no code-side re-adding.
         newContainerReturnConfig.loadFromConfig(containerReturnSection);
-        plugin.containerReturnConfig = newContainerReturnConfig;
+        plugin.configAccess.containerReturnConfig = newContainerReturnConfig;
 
         CuttingBoardDisplayConfig newCuttingBoardDisplayConfig = new CuttingBoardDisplayConfig();
         newCuttingBoardDisplayConfig.loadFromConfig(plugin.getConfig().getConfigurationSection("cutting-board"));
         newCuttingBoardDisplayConfig.loadOverridesFromFile(plugin.configFiles.loadDisplayOverrides());
-        plugin.cuttingBoardDisplayConfig = newCuttingBoardDisplayConfig;
+        plugin.configAccess.cuttingBoardDisplayConfig = newCuttingBoardDisplayConfig;
         CuttingBoardDisplayConfig newSkilletDisplayConfig = createSkilletDisplayConfig();
         newSkilletDisplayConfig.loadFromConfig(
                 plugin.getFirstConfigSection("skillet.display", "display-visuals.skillet"));
-        plugin.skilletDisplayConfig = newSkilletDisplayConfig;
+        plugin.configAccess.skilletDisplayConfig = newSkilletDisplayConfig;
         CuttingBoardDisplayConfig newStoveDisplayConfig = createStoveDisplayConfig();
         newStoveDisplayConfig.loadFromConfig(
                 plugin.getFirstConfigSection("stove.display", "display-visuals.stove"));
-        plugin.stoveDisplayConfig = newStoveDisplayConfig;
+        plugin.configAccess.stoveDisplayConfig = newStoveDisplayConfig;
 
-        plugin.stationSettings = StationSettings.load(plugin, newSkilletDisplayConfig, newStoveDisplayConfig);
+        plugin.configAccess.stationSettings = StationSettings.load(plugin, newSkilletDisplayConfig, newStoveDisplayConfig);
 
-        plugin.cookingPotExperienceRewardConfig = new CookingPotExperienceRewardConfig();
-        plugin.cookingPotExperienceRewardConfig.loadFromConfig(
+        plugin.configAccess.cookingPotExperienceRewardConfig = new CookingPotExperienceRewardConfig();
+        plugin.configAccess.cookingPotExperienceRewardConfig.loadFromConfig(
                 plugin.getFirstConfigSection("experience-reward", "cooking-pot.experience-reward"));
         ItemUtils.configureExternalItemSources(plugin.getConfig().getStringList("external-item-sources"));
         KaleidoscopeCompat.refresh(plugin);
@@ -208,7 +176,7 @@ final class PluginConfigAssembly {
 
     void loadDebugFlags() {
         DebugSettings settings = DebugSettings.load(plugin.getConfig());
-        plugin.debugSettings = settings;
+        plugin.configAccess.debugSettings = settings;
         java.util.List<String> unknownCategories = settings.unknownCategories();
         if (!unknownCategories.isEmpty()) {
             I18n.logWarning("plugin.debug_unknown_categories",

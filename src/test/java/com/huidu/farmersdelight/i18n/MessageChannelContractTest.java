@@ -125,8 +125,9 @@ class MessageChannelContractTest {
         assertFalse(plugin.contains("Backstab enchantment disabled: another enchantment plugin is present"),
                 "the backstab warning is a language entry now");
         String assembly = flat(PLUGIN.getParent().resolve("PluginConfigAssembly.java"));
-        assertEquals(2, count(plugin + assembly, "I18n.logWarning(\"plugin.backstab_disabled_conflict\", \"conflict\", "
-                        + "conflict)"),
+        String compatibility = flat(PLUGIN.getParent().resolve("EnchantmentCompatibility.java"));
+        assertEquals(2, count(plugin + assembly + compatibility,
+                        "I18n.logWarning(\"plugin.backstab_disabled_conflict\", \"conflict\", conflict)"),
                 "both backstab call sites report through the same key");
 
         String updater = flat(MAIN.resolve("api/config/ConfigFileUpdater.java"));

@@ -173,31 +173,23 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     // consistent with RecipeEditorView.store.
     private volatile AuraSkillsHook auraSkillsHook;
 
-    // volatile: reassigned on reload and read by region threads.
-    volatile HeatSourceConfig heatSourceConfig;
-    GuiConfig cookingPotGuiConfig;
-    Map<String, GuiConfig> customCookingPotGuiConfigs = Map.of();
-    YamlConfiguration guiConfig;
-    volatile YamlConfiguration dropsConfig;
-    volatile StrawDropConfig strawDropConfig;
-    volatile PetFoodConfig petFoodConfig;
-    volatile ContainerReturnConfig containerReturnConfig;
-    volatile EnchantmentSettings enchantmentSettings = EnchantmentSettings.defaults();
-    volatile boolean backstabEnchantmentEnabled;
-    volatile CuttingBoardDisplayConfig cuttingBoardDisplayConfig;
-    volatile CuttingBoardDisplayConfig skilletDisplayConfig;
-    volatile CuttingBoardDisplayConfig stoveDisplayConfig;
-    volatile CookingPotExperienceRewardConfig cookingPotExperienceRewardConfig;
+    final PluginConfigAccess configAccess = new PluginConfigAccess(this);
+    final EnchantmentCompatibility enchantmentCompatibility = new EnchantmentCompatibility(this);
+
+    ListenerRegistry listenerRegistry() {
+        return listeners;
+    }
     // Advancement runtime state (config switch, UAA manager, addon tabs) lives in its own class; this field only
     // carries it so the advancement lifecycle block does not grow inside the plugin class.
     final AdvancementSystem advancementSystem = new AdvancementSystem(this);
     private RecipeDiscoveryManager recipeDiscoveryManager;
-    volatile StationSettings stationSettings;
     private final List<CuttingBoardInteractionHandler> cuttingBoardInteractionHandlers = new CopyOnWriteArrayList<>();
-    volatile KnifeSettings knifeSettings = new KnifeSettings(Set.of(), Set.of());
-    volatile DebugSettings debugSettings = new DebugSettings(false, Set.of());
 
     private final PrimaryWorldResolver primaryWorldResolver = new PrimaryWorldResolver(this);
+
+    PluginConfigAssembly configAssembly() {
+        return configAssembly;
+    }
 
     public static FarmersDelightPlugin getInstance() {
         return instance;
@@ -641,11 +633,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         cuttingBoardRecipeManager = null;
         auraSkillsHook = null;
 
-        heatSourceConfig = null;
-        cookingPotGuiConfig = null;
-        cookingPotExperienceRewardConfig = null;
-        dropsConfig = null;
-        strawDropConfig = null;
+        configAccess.clearRuntimeSettings();
 
         if (advancementSystem.manager() != null) {
             advancementSystem.dispose();
@@ -823,7 +811,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
             // Pet food is declared as a CraftEngine item setting, so the scan in loadConfigs() only sees
             // anything once CraftEngine has registered its items; it is repeated on the first pass that can see
             // them. PetFoodListener reads the config per interaction, so only the tempt list needs refreshing.
-            petFoodConfig = configFiles.loadPetFood(getConfig().getConfigurationSection("pet-foods"));
+            configAccess.petFoodConfig = configFiles.loadPetFood(getConfig().getConfigurationSection("pet-foods"));
             if (listeners.horseFeedTemptListener() != null) {
                 listeners.horseFeedTemptListener().reload();
             }
@@ -958,14 +946,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
     public void reloadGuiConfig() {
         configBootstrap.ensureConfigDefaults();
-        guiConfig = configFiles.loadGui();
-        ConfigurationSection cookingPotSection = guiConfig.getConfigurationSection("cooking-pot-gui");
-        cookingPotGuiConfig = cookingPotSection != null
-                ? GuiConfig.fromConfig(cookingPotSection)
-                : GuiConfig.createDefault();
-        customCookingPotGuiConfigs = loadCustomCookingPotGuiConfigs(guiConfig);
-        RecipeEditorView.reloadGui(guiConfig);
-        GuiCacheInvalidator.clearConfigCachesAndCloseOpenGuis();
+        configAccess.reloadGui();
         logReloadEvent("plugin.gui_configuration_reloaded", "file", "gui.yml");
     }
 
@@ -1166,104 +1147,92 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         configAssembly.loadDebugFlags();
     }
 
-    private Map<String, GuiConfig> loadCustomCookingPotGuiConfigs(YamlConfiguration config) {
-        return configAssembly.loadCustomCookingPotGuiConfigs(config);
-    }
-
-    private CuttingBoardDisplayConfig createSkilletDisplayConfig() {
-        return configAssembly.createSkilletDisplayConfig();
-    }
-
-    private CuttingBoardDisplayConfig createStoveDisplayConfig() {
-        return configAssembly.createStoveDisplayConfig();
-    }
-
     public ConfigurationSection getFirstConfigSection(String... paths) {
-        return ConfigLookup.firstSection(getConfig(), paths);
+        return configAccess.firstSection(paths);
     }
 
     public boolean getConfigBoolean(boolean defaultValue, String... paths) {
-        return ConfigLookup.booleanValue(getConfig(), defaultValue, paths);
+        return configAccess.booleanValue(defaultValue, paths);
     }
 
     public double getConfigDouble(double defaultValue, String... paths) {
-        return ConfigLookup.doubleValue(getConfig(), defaultValue, paths);
+        return configAccess.doubleValue(defaultValue, paths);
     }
 
     public int getConfigInt(int defaultValue, String... paths) {
-        return ConfigLookup.intValue(getConfig(), defaultValue, paths);
+        return configAccess.intValue(defaultValue, paths);
     }
 
     public List<String> getConfigStringList(String... paths) {
-        return ConfigLookup.stringList(getConfig(), paths);
+        return configAccess.stringList(paths);
     }
 
     public boolean isShowRecipeNameInProgressDisplay() {
-        return stationSettings.showRecipeName();
+        return configAccess.showRecipeName();
     }
 
     public boolean isCookingPotProgressDisplayEnabled() {
-        return stationSettings.progressDisplayEnabled();
+        return configAccess.progressDisplayEnabled();
     }
 
     public double getCookingPotProgressDisplayYOffset() {
-        return stationSettings.progressYOffset();
+        return configAccess.progressYOffset();
     }
 
     public float getCookingPotProgressDisplayScale() {
-        return stationSettings.progressScale();
+        return configAccess.progressScale();
     }
 
     public int getCookingPotProgressDisplayUpdateIntervalTicks() {
-        return stationSettings.progressUpdateIntervalTicks();
+        return configAccess.progressUpdateIntervalTicks();
     }
 
     public int getCookingPotProgressDisplayDisableAboveActivePots() {
-        return stationSettings.progressDisableAboveActivePots();
+        return configAccess.progressDisableAboveActivePots();
     }
 
     public boolean isCuttingBoardOffhandInteractionsAllowed() {
-        return stationSettings.interactionMode() == CuttingBoardInteractionMode.OFFHAND;
+        return configAccess.offhandInteractionsAllowed();
     }
 
     public boolean isCuttingBoardStackingEnabled() {
-        return stationSettings.interactionMode() == CuttingBoardInteractionMode.STACKING;
+        return configAccess.stackingEnabled();
     }
 
     public CuttingBoardInteractionMode getCuttingBoardInteractionMode() {
-        return stationSettings.interactionMode();
+        return configAccess.interactionMode();
     }
 
     public boolean isCuttingBoardRecipeOnlyPlacement() {
-        return getConfig().getBoolean("cutting-board.recipe-only-placement", false);
+        return configAccess.recipeOnlyPlacement();
     }
 
     public float getCuttingBoardFailVolume() {
-        return stationSettings.failVolume();
+        return configAccess.failVolume();
     }
 
     public float getCuttingBoardFailPitch() {
-        return stationSettings.failPitch();
+        return configAccess.failPitch();
     }
 
     public boolean isCuttingBoardDispenserBehaviorEnabled() {
-        return getConfig().getBoolean("cutting-board.dispenser-behavior", true);
+        return configAccess.dispenserBehaviorEnabled();
     }
 
     public boolean isCookingPotHopperInteractionsEnabled() {
-        return stationSettings.cookingPotHopperAllowed();
+        return configAccess.cookingPotHopperAllowed();
     }
 
     public boolean isCookingPotPackContentsOnBreak() {
-        return stationSettings.cookingPotPackContentsOnBreak();
+        return configAccess.cookingPotPackContentsOnBreak();
     }
 
     public boolean shouldDropCookingPotVanillaExperience() {
-        return getCookingPotExperienceRewardConfig().shouldDropVanillaExperience();
+        return configAccess.shouldDropVanillaExperience();
     }
 
     public void awardCookingPotSkillExperience(Player player, double baseExperience) {
-        var config = getCookingPotExperienceRewardConfig();
+        var config = configAccess.experienceReward();
         if (player == null || !Double.isFinite(baseExperience) || baseExperience <= 0.0D
                 || (!config.shouldAwardAuraSkillsExperience() && !config.shouldAwardLevelerExperience())) return;
         try {
@@ -1322,84 +1291,40 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         return hook;
     }
 
-    private CookingPotExperienceRewardConfig getCookingPotExperienceRewardConfig() {
-        if (cookingPotExperienceRewardConfig == null) {
-            cookingPotExperienceRewardConfig = new CookingPotExperienceRewardConfig();
-        }
-        return cookingPotExperienceRewardConfig;
-    }
-
     public boolean isCuttingBoardHopperInteractionsEnabled() {
-        return stationSettings.cuttingBoardHopperAllowed();
+        return configAccess.cuttingBoardHopperAllowed();
     }
 
     public boolean isSkilletHopperInteractionsEnabled() {
-        return stationSettings.skilletHopperAllowed();
+        return configAccess.skilletHopperAllowed();
     }
 
     public boolean isSkilletConductorsAllowed() {
-        return stationSettings.skilletConductorsAllowed();
+        return configAccess.skilletConductorsAllowed();
     }
 
-    // One rule for every knife check, so the same item counts as a knife in every path: each identity the
-    // stack carries (CraftEngine id, mmoitems:<TYPE>:<ID>, vanilla id) is looked up in knife-items.items,
-    // then each of the item's tags against knife-items.tags. Taking the stack rather than a single id is
-    // what lets a knife from MMOItems - which has no CraftEngine id - be recognized.
     public boolean isKnife(ItemStack item) {
-        if (item == null || item.getType().isAir()) {
-            return false;
-        }
-        for (String id : ItemUtils.getItemIds(item)) {
-            if (isKnifeItemId(id)) {
-                return true;
-            }
-        }
-        for (String tag : knifeSettings.tagIds()) {
-            if (ItemUtils.matchesCustomOrVanillaTag(item, tag)) {
-                return true;
-            }
-        }
-        return false;
+        return configAccess.isKnife(item);
     }
 
     public boolean isKnifeItemId(String itemId) {
-        if (itemId == null) {
-            return false;
-        }
-        String id = itemId.toLowerCase(Locale.ROOT);
-        KnifeSettings settings = knifeSettings;
-        if (settings.itemIds().contains(id)) {
-            return true;
-        }
-        // Knives registered by addons through the family tag registry (tag to members) are honored
-        // wherever knife behavior is checked, so an addon adding its knives to farmersdelight:tools/knives
-        // via its own tags.yml works as a cutting tool without editing the central knife-items config.
-        if (KaleidoscopeCompat.isImportedKnife(id)) {
-            return true;
-        }
-        Set<String> tags = CommonTagResolver.getTagsForItemId(id);
-        for (String tag : settings.tagIds()) {
-            if (tags.contains(tag)) {
-                return true;
-            }
-        }
-        return false;
+        return configAccess.isKnifeItemId(itemId);
     }
 
     public Set<String> getKnifeItemIds() {
-        return knifeSettings.itemIds();
+        return configAccess.knifeItemIds();
     }
 
     public Set<String> getKnifeTagIds() {
-        return knifeSettings.tagIds();
+        return configAccess.knifeTagIds();
     }
 
     public EnchantmentSettings getEnchantmentSettings() {
-        return enchantmentSettings;
+        return enchantmentCompatibility.settings();
     }
 
     public boolean isBackstabEnchantmentEnabled() {
-        return backstabEnchantmentEnabled;
+        return enchantmentCompatibility.backstabEnabled();
     }
 
     public BukkitCraftEngine getCraftEngine() {
@@ -1430,15 +1355,15 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     }
 
     public boolean isDebugEnabled() {
-        return debugSettings.enabled();
+        return configAccess.debugEnabled();
     }
 
     public boolean isDebugEnabled(DebugCategory category) {
-        return debugSettings.enabledFor(category);
+        return configAccess.debugEnabled(category);
     }
 
     public boolean isDebugEnabled(String category) {
-        return debugSettings.enabledFor(category);
+        return configAccess.debugEnabled(category);
     }
 
     public KnifeDropHandler getKnifeDrops() {
@@ -1502,95 +1427,55 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     volatile CuttingBoardSounds cuttingBoardSounds = CuttingBoardSounds.defaults();
 
     public CuttingBoardSounds getCuttingBoardSounds() {
-        return cuttingBoardSounds;
+        return configAccess.cuttingBoardSounds();
     }
 
     public HeatSourceConfig getHeatSourceConfig() {
-        if (heatSourceConfig == null) {
-            heatSourceConfig = new HeatSourceConfig();
-        }
-        return heatSourceConfig;
+        return configAccess.heatSource();
     }
 
     public GuiConfig getCookingPotGuiConfig() {
-        if (cookingPotGuiConfig == null) {
-            cookingPotGuiConfig = GuiConfig.createDefault();
-        }
-        return cookingPotGuiConfig;
+        return configAccess.cookingPotGui();
     }
 
     public GuiConfig getCookingPotGuiConfig(String customId) {
-        if (customId == null || customId.isBlank()) {
-            return getCookingPotGuiConfig();
-        }
-        GuiConfig customConfig = customCookingPotGuiConfigs.get(customId);
-        return customConfig != null ? customConfig : getCookingPotGuiConfig();
+        return configAccess.cookingPotGui(customId);
     }
 
-    /** Resolves cooking-pot GUI items during warmup so the first open does not build them on the main thread. */
     public void warmCookingPotGuiConfigs() {
-        getCookingPotGuiConfig().warmItems();
-        for (GuiConfig config : customCookingPotGuiConfigs.values()) {
-            config.warmItems();
-        }
+        configAccess.warmCookingPotGuis();
     }
 
     public ConfigurationSection getRecipeViewGuiSection() {
-        if (guiConfig == null) {
-            guiConfig = configFiles.loadGui();
-        }
-        return guiConfig.getConfigurationSection("recipe-view-gui");
+        return configAccess.recipeViewGuiSection();
     }
 
     public ConfigurationSection getRecipeBookGuiSection() {
-        if (guiConfig == null) {
-            guiConfig = configFiles.loadGui();
-        }
-        return guiConfig.getConfigurationSection("recipe-book-gui");
+        return configAccess.recipeBookGuiSection();
     }
 
-
     public StrawDropConfig getStrawDropConfig() {
-        if (strawDropConfig == null) {
-            strawDropConfig = new StrawDropConfig();
-        }
-        return strawDropConfig;
+        return configAccess.strawDrop();
     }
 
     public PetFoodConfig getPetFoodConfig() {
-        if (petFoodConfig == null) {
-            petFoodConfig = new PetFoodConfig();
-            PetFoodConfig.setLogger(getLogger());
-        }
-        return petFoodConfig;
+        return configAccess.petFood();
     }
 
     public ContainerReturnConfig getContainerReturnConfig() {
-        if (containerReturnConfig == null) {
-            containerReturnConfig = new ContainerReturnConfig();
-        }
-        return containerReturnConfig;
+        return configAccess.containerReturn();
     }
 
     public CuttingBoardDisplayConfig getCuttingBoardDisplayConfig() {
-        if (cuttingBoardDisplayConfig == null) {
-            cuttingBoardDisplayConfig = new CuttingBoardDisplayConfig();
-        }
-        return cuttingBoardDisplayConfig;
+        return configAccess.cuttingBoardDisplay();
     }
 
     public CuttingBoardDisplayConfig getSkilletDisplayConfig() {
-        if (skilletDisplayConfig == null) {
-            skilletDisplayConfig = createSkilletDisplayConfig();
-        }
-        return skilletDisplayConfig;
+        return configAccess.skilletDisplay();
     }
 
     public CuttingBoardDisplayConfig getStoveDisplayConfig() {
-        if (stoveDisplayConfig == null) {
-            stoveDisplayConfig = createStoveDisplayConfig();
-        }
-        return stoveDisplayConfig;
+        return configAccess.stoveDisplay();
     }
 
     public TrayManager getTrayManager() {
@@ -1656,11 +1541,11 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     }
 
     public float getSkilletDisplayScale() {
-        return stationSettings.skilletDisplayScale();
+        return configAccess.skilletDisplayScale();
     }
 
     public float getStoveDisplayScale() {
-        return stationSettings.stoveDisplayScale();
+        return configAccess.stoveDisplayScale();
     }
 
 
@@ -1681,11 +1566,11 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         I18n.logDetail(DebugCategory.STARTUP, "plugin.config_summary",
                 "label", label,
                 "scheduler", scheduler != null && scheduler.isFolia() ? "folia" : "bukkit",
-                "mode", stationSettings.interactionMode().configKey(),
-                "hopper", stationSettings.hopperEnabled(),
-                "cooking_pot_hopper", stationSettings.cookingPotHopperEnabled(),
-                "cutting_board_hopper", stationSettings.cuttingBoardHopperEnabled(),
-                "skillet_hopper", stationSettings.skilletHopperEnabled(),
+                "mode", configAccess.stationSettings.interactionMode().configKey(),
+                "hopper", configAccess.stationSettings.hopperEnabled(),
+                "cooking_pot_hopper", configAccess.stationSettings.cookingPotHopperEnabled(),
+                "cutting_board_hopper", configAccess.stationSettings.cuttingBoardHopperEnabled(),
+                "skillet_hopper", configAccess.stationSettings.skilletHopperEnabled(),
                 "advancements", advancementSystem.isEnabled());
     }
 
@@ -1722,140 +1607,12 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         return primaryWorldResolver.resolve();
     }
 
-    boolean resolveBackstabbingCompatibility(EnchantmentSettings settings) {
-        return settings.isBackstabbingConfigured();
-    }
-
-    /**
-     * No hard-coded or configured plugin list — it detects the conflict itself, two ways: first any enabled
-     * plugin other than this one that hooks the enchanting-table offer event (catches lore/handler-based
-     * systems that register no real enchantments), then any enchantment registered outside the minecraft:
-     * and farmersdelight: namespaces (catches registry-based enchant plugins and custom-enchant datapacks).
-     * Startup plugin-enable order is not guaranteed, so the handler-list side is only reliable once every
-     */
-    String detectEnchantmentTableConflict() {
-        for (RegisteredListener listener : PrepareItemEnchantEvent.getHandlerList().getRegisteredListeners()) {
-            Plugin other = listener.getPlugin();
-            // CraftEngine is the required host, not a competing enchantment system: it hooks this event to manage
-            // enchanting of its own custom items and is always present, so treating it as a conflict would disable
-            // the feature on every install. Skip it (and its craftengine: namespace below) the same way the plugin skips
-            // ourselves; any genuine third-party enchant plugin is still caught.
-            if (other != this && other.isEnabled() && !HOST_PLUGIN_NAME.equals(other.getName())) {
-                return other.getName();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Ids this plugin's own enchant datapack declares: the configured backstabbing id plus every addon
-     * definition written through FarmersDelightEnchantments. Reading the files avoids depending on the
-     * API registry, which an addon only fills during its own enable.
-     */
-    private Set<String> managedEnchantmentIds() {
-        Set<String> ids = new HashSet<>();
-        Path root;
-        try {
-            root = DatapackSupport.managedPack(getDataFolder().toPath(), FarmersDelightDatapacks.ENCHANT_PACK);
-        } catch (RuntimeException ignored) {
-            return ids;
-        }
-        Path data = root.resolve("data");
-        if (!Files.isDirectory(data)) {
-            return ids;
-        }
-        try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(data)) {
-            for (Path namespace : namespaces) {
-                Path enchantmentDir = namespace.resolve("enchantment");
-                if (!Files.isDirectory(enchantmentDir)) {
-                    continue;
-                }
-                String namespaceName = namespace.getFileName().toString();
-                try (DirectoryStream<Path> files = Files.newDirectoryStream(enchantmentDir, "*.json")) {
-                    for (Path file : files) {
-                        String name = file.getFileName().toString();
-                        ids.add(namespaceName + ":" + name.substring(0, name.length() - ".json".length()));
-                    }
-                }
-            }
-        } catch (IOException ignored) {
-            // Unreadable directory: fall back to the registry-based answer for this pass.
-        }
-        return ids;
-    }
-
-    /**
-     * Enchantments registered outside the namespaces this plugin, CraftEngine and vanilla own.
-     *
-     * One entry here is not a conflict on its own: content plugins routinely register a single enchantment of
-     * their own (a maid's debuff, a mod's utility enchant), and treating that as a competing enchantment system
-     * silently removed the backstab enchant from every knife on such a server. The list is reported, and it only
-     * disables the enchant when enchantments.compatibility.disable-on-custom-enchantments asks for it.
-     *
-     * @return namespace (count) entries, empty when nothing foreign is registered
-     */
-    List<String> detectForeignEnchantments() {
-        Map<String, Integer> counts = new TreeMap<>();
-        // Addon enchantments are registered through the API in the addon's own onEnable, which runs after this
-        // plugin's enable pass. On the second and later boots the registry already holds them, so the id set and
-        // the managed datapack's own declarations are the reliable "ours, not foreign" answer.
-        Set<String> owned = managedEnchantmentIds();
-        EnchantmentSettings current = getEnchantmentSettings();
-        String backstabId = current == null ? null : current.backstabbing().id();
-        var enchantRegistry = RegistryAccess.registryAccess().getRegistry(RegistryKey.ENCHANTMENT);
-        for (Enchantment enchantment : enchantRegistry) {
-            NamespacedKey key = enchantRegistry.getKey(enchantment);
-            if (key != null && !"minecraft".equals(key.getNamespace())
-                    && !"farmersdelight".equals(key.getNamespace())
-                    && !"craftengine".equals(key.getNamespace())
-                    && !FarmersDelightEnchantments.isRegistered(key.asString())
-                    && !owned.contains(key.asString())
-                    && !key.asString().equals(backstabId)) {
-                counts.merge(key.getNamespace(), 1, Integer::sum);
-            }
-        }
-        List<String> described = new ArrayList<>(counts.size());
-        counts.forEach((namespace, count) -> described.add(namespace + " (" + count + ")"));
-        return described;
-    }
-
-    /**
-     * conflicting plugin that enabled after this one during boot. Stands down only the custom backstab enchant
-     * (the knife/skillet enchant filter stays active so the CraftEngine knives remain enchantable) and reloads
-     * its listeners if a conflict is now present and the admin has not opted out. No-op once backstab is already
-     */
     public void recheckEnchantmentConflict() {
-        EnchantmentSettings current = enchantmentSettings;
-        if (current == null || !current.autoDisableOnConflict() || !backstabEnchantmentEnabled) {
-            return;
-        }
-        String conflict = detectEnchantmentTableConflict();
-        if (conflict != null) {
-            I18n.logWarning("plugin.backstab_disabled_conflict", "conflict", conflict);
-        } else if (current.disableOnCustomEnchantments()) {
-            // Strict mode: a plugin that registered enchantments mid-session counts the same way it does when
-            // the config is first read.
-            List<String> foreign = detectForeignEnchantments();
-            if (foreign.isEmpty()) {
-                return;
-            }
-            I18n.logWarning("plugin.backstab_disabled_custom_enchantments", "enchantments",
-                    String.join(", ", foreign));
-        } else {
-            return;
-        }
-        backstabEnchantmentEnabled = false;
-        listeners.disableBackstabOnConflict(current);
+        enchantmentCompatibility.recheckConflict();
     }
 
-    /** Re-writes the enchantment datapack, including addon enchants registered through the API, and
-     *  reloads the knife/skillet candidate pool so a newly-registered addon enchant is offered. Called by
-     *  FarmersDelightEnchantments.register / addToPool from an addon's onEnable. A datapack registry object
-     *  still needs a server restart to become usable — the installer prints its own banner. */
     public void refreshEnchantSystem() {
-        if (getServer().isStopping()) return; // Keep addon definitions cached for the next bootstrap.
-        listeners.refreshEnchantmentFallback();
-        listeners.reloadEnchantCandidates();
+        enchantmentCompatibility.refreshSystem();
     }
 
 }

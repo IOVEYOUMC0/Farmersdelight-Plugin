@@ -17,6 +17,8 @@ class KaleidoscopeIntegrationTest {
 
     private static final Path PLUGIN = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
             "FarmersDelightPlugin.java");
+    private static final Path CONFIG_ACCESS = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
+            "PluginConfigAccess.java");
     private static final Path COORDINATOR = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
             "CraftEngineReadinessCoordinator.java");
     private static final Path COMPAT = Path.of("src", "main", "java", "com", "huidu", "farmersdelight", "util",
@@ -27,8 +29,8 @@ class KaleidoscopeIntegrationTest {
 
     @Test
     void theKnifeRuleAcceptsImportedKnives() throws IOException {
-        String plugin = Files.readString(PLUGIN);
-        assertTrue(plugin.contains("KaleidoscopeCompat.isImportedKnife(id)"),
+        String configAccess = Files.readString(CONFIG_ACCESS);
+        assertTrue(configAccess.contains("KaleidoscopeCompat.isImportedKnife(id)"),
                 "the shared knife rule has to consult the ids the other plugin registered");
     }
 
