@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.block.behavior;
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
+/** Slot groups of a cooking pot layout. The arrays are copied on the way in and out. */
 public record CookingPotLayout(
         int[] inputSlots,
         int[] pendingOutputSlots,
@@ -15,6 +16,13 @@ public record CookingPotLayout(
             new int[]{8},
             new int[]{7}
     );
+
+    public CookingPotLayout {
+        inputSlots = inputSlots == null ? new int[0] : inputSlots.clone();
+        pendingOutputSlots = pendingOutputSlots == null ? new int[0] : pendingOutputSlots.clone();
+        outputSlots = outputSlots == null ? new int[0] : outputSlots.clone();
+        containerSlots = containerSlots == null ? new int[0] : containerSlots.clone();
+    }
 
     public static CookingPotLayout custom(int inputSlots, int pendingOutputSlots, int outputSlots, int containerSlots) {
         int inputCount = Math.max(1, inputSlots);
@@ -31,6 +39,42 @@ public record CookingPotLayout(
         index += outputCount;
         int[] containers = range(index, containerCount);
         return new CookingPotLayout(inputs, pending, outputs, containers);
+    }
+
+    @Override
+    public int[] inputSlots() {
+        return inputSlots.clone();
+    }
+
+    @Override
+    public int[] pendingOutputSlots() {
+        return pendingOutputSlots.clone();
+    }
+
+    @Override
+    public int[] outputSlots() {
+        return outputSlots.clone();
+    }
+
+    @Override
+    public int[] containerSlots() {
+        return containerSlots.clone();
+    }
+
+    int[] inputSlotsInternal() {
+        return inputSlots;
+    }
+
+    int[] pendingOutputSlotsInternal() {
+        return pendingOutputSlots;
+    }
+
+    int[] outputSlotsInternal() {
+        return outputSlots;
+    }
+
+    int[] containerSlotsInternal() {
+        return containerSlots;
     }
 
     public int size() {
@@ -58,6 +102,37 @@ public record CookingPotLayout(
                 && Arrays.equals(pendingOutputSlots, DEFAULT.pendingOutputSlots)
                 && Arrays.equals(outputSlots, DEFAULT.outputSlots)
                 && Arrays.equals(containerSlots, DEFAULT.containerSlots);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof CookingPotLayout that)) {
+            return false;
+        }
+        return Arrays.equals(inputSlots, that.inputSlots)
+                && Arrays.equals(pendingOutputSlots, that.pendingOutputSlots)
+                && Arrays.equals(outputSlots, that.outputSlots)
+                && Arrays.equals(containerSlots, that.containerSlots);
+    }
+
+    @Override
+    public int hashCode() {
+        int result = Arrays.hashCode(inputSlots);
+        result = 31 * result + Arrays.hashCode(pendingOutputSlots);
+        result = 31 * result + Arrays.hashCode(outputSlots);
+        result = 31 * result + Arrays.hashCode(containerSlots);
+        return result;
+    }
+
+    @Override
+    public String toString() {
+        return "CookingPotLayout[input=" + Arrays.toString(inputSlots)
+                + ", pending=" + Arrays.toString(pendingOutputSlots)
+                + ", output=" + Arrays.toString(outputSlots)
+                + ", container=" + Arrays.toString(containerSlots) + "]";
     }
 
     private static int[] range(int start, int count) {

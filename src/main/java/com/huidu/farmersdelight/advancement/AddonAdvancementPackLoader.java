@@ -101,8 +101,8 @@ final class AddonAdvancementPackLoader {
             String iconId = s.getString("icon", namespace + ":" + id);
             ItemStack icon = ItemUtils.createItem(iconId);
             if (icon == null || icon.getType().isAir()) icon = new ItemStack(Material.BOOK);
-            String title = s.getString("title", namespace + ".advancement." + id);
-            String description = s.getString("description", title + ".desc");
+            String title = normalizeTranslationKey(s.getString("title", namespace + ".advancement." + id));
+            String description = normalizeTranslationKey(s.getString("description", title + ".desc"));
             List<String> criteria = s.getStringList("criteria");
             List<String> required = s.getStringList("required-ids");
             Map<String, List<String>> criterionReq = new LinkedHashMap<>();
@@ -120,6 +120,23 @@ final class AddonAdvancementPackLoader {
                     s.getBoolean("hidden", false), s.getInt("experience", 0)));
         }
         return List.copyOf(result);
+    }
+
+    private static String normalizeTranslationKey(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.startsWith("<lang:") && trimmed.endsWith(">")) {
+            String key = trimmed.substring("<lang:".length(), trimmed.length() - 1).trim();
+            if (key.length() >= 2 && key.startsWith("'") && key.endsWith("'")) {
+                key = key.substring(1, key.length() - 1);
+            }
+            if (!key.isBlank()) {
+                return key;
+            }
+        }
+        return trimmed;
     }
 
     private static void warnUnknownKeys(FarmersDelightPlugin plugin, String source, String path,

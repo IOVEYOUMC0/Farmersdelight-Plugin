@@ -17,6 +17,8 @@ class KaleidoscopeIntegrationTest {
 
     private static final Path PLUGIN = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
             "FarmersDelightPlugin.java");
+    private static final Path CONFIG_ACCESS = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
+            "PluginConfigAccess.java");
     private static final Path COORDINATOR = Path.of("src", "main", "java", "com", "huidu", "farmersdelight",
             "CraftEngineReadinessCoordinator.java");
     private static final Path COMPAT = Path.of("src", "main", "java", "com", "huidu", "farmersdelight", "util",
@@ -27,8 +29,8 @@ class KaleidoscopeIntegrationTest {
 
     @Test
     void theKnifeRuleAcceptsImportedKnives() throws IOException {
-        String plugin = Files.readString(PLUGIN);
-        assertTrue(plugin.contains("KaleidoscopeCompat.isImportedKnife(id)"),
+        String configAccess = Files.readString(CONFIG_ACCESS);
+        assertTrue(configAccess.contains("KaleidoscopeCompat.isImportedKnife(id)"),
                 "the shared knife rule has to consult the ids the other plugin registered");
     }
 
@@ -88,9 +90,10 @@ class KaleidoscopeIntegrationTest {
                 "a heat-only setup still reaches heat registration instead of the empty-integration return");
         assertTrue(bridge.contains("recipeGeneration"),
                 "the ingredient whitelist is rebuilt only when the published recipe set changes");
-        assertTrue(bridge.contains("registerAll"), "the whitelist uses the KC batch API");
+        assertTrue(bridge.contains("registerAll"), "the whitelist first tries the KC batch API");
         assertTrue(bridge.contains("registerFoodsBatch.invoke"), "and applies the whole allow-list in one call");
-        assertFalse(bridge.contains("registerFood.invoke"), "without a per-item fallback");
+        assertTrue(bridge.contains("registerFood.invoke"),
+                "with a per-item fallback for newer Kaleidoscope builds");
         assertTrue(bridge.contains("applianceFoods"), "and registers the ingredients KC lets into the pot");
         assertTrue(bridge.contains("setOutput"), "and hands the matched recipe back to that event");
         assertTrue(bridge.contains("findMatchingRecipeByItemIds"),

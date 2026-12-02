@@ -81,6 +81,7 @@ public final class FarmersDelightApi {
             "knife-drop-rules",
             // Runtime villager / wandering-trader trade registration (FarmersDelightVillagerTrades).
             "villager-trades",
+            "villager-trades-options",
             // Durability capability decoupled from the sword: the farmersdelight:durable item setting +
             // FarmersDelightItems.damage(...).
             "durable-items",

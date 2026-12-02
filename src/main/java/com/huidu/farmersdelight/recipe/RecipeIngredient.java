@@ -64,6 +64,11 @@ public sealed interface RecipeIngredient permits RecipeIngredient.Item, RecipeIn
     }
 
     record Tag(Key key, Set<Key> excludedItems, Set<Key> excludedTags) implements RecipeIngredient {
+        public Tag {
+            excludedItems = excludedItems == null ? Set.of() : Set.copyOf(excludedItems);
+            excludedTags = excludedTags == null ? Set.of() : Set.copyOf(excludedTags);
+        }
+
         public Tag(Key key) {
             this(key, Set.of(), Set.of());
         }

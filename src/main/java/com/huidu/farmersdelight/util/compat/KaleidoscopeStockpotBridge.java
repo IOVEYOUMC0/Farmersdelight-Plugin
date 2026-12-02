@@ -63,6 +63,9 @@ final class KaleidoscopeStockpotBridge {
     private static volatile Object applianceFoods;
     private static volatile Method registerFoodsBatch;
     private static volatile Method unregisterFoodsBatch;
+    private static volatile Method registerFood;
+    private static volatile Method unregisterFood;
+    private static volatile boolean unregisterFoodUsesKey;
     private static volatile Method isFoodAllowed;
     private static final Set<String> contributedFoods = new LinkedHashSet<>();
     // The whitelist is rebuilt from the published recipe set, so only a new generation needs another pass.
@@ -96,8 +99,24 @@ final class KaleidoscopeStockpotBridge {
             Method keyFactory = key.getMethod("of", String.class);
             Class<?> api = Class.forName(API_CLASS, false, loader);
             Object foods = api.getMethod("applianceFoods").invoke(null);
-            Method registerBatch = foods.getClass().getMethod("registerAll", appliance, Collection.class);
-            Method unregisterBatch = foods.getClass().getMethod("unregisterAll", appliance, Collection.class);
+            Method registerBatch = null;
+            Method unregisterBatch = null;
+            Method registerOne = null;
+            Method unregisterOne = null;
+            boolean unregisterOneUsesKey = false;
+            try {
+                registerBatch = foods.getClass().getMethod("registerAll", appliance, Collection.class);
+                unregisterBatch = foods.getClass().getMethod("unregisterAll", appliance, Collection.class);
+            } catch (NoSuchMethodException newerPerFoodApi) {
+                registerOne = foods.getClass().getMethod("register", appliance, String.class);
+                try {
+                    unregisterOne = foods.getClass().getMethod("unregister", appliance, String.class);
+                } catch (NoSuchMethodException keyOnlyUnregister) {
+                    // KC accepts a String for register and a Key for unregister.
+                    unregisterOne = foods.getClass().getMethod("unregister", appliance, key);
+                    unregisterOneUsesKey = true;
+                }
+            }
             Method allowed = foods.getClass().getMethod("isAllowed", appliance, String.class);
             Object stockpot = null;
             for (Object constant : appliance.getEnumConstants()) {
@@ -134,6 +153,9 @@ final class KaleidoscopeStockpotBridge {
             applianceFoods = foods;
             registerFoodsBatch = registerBatch;
             unregisterFoodsBatch = unregisterBatch;
+            registerFood = registerOne;
+            unregisterFood = unregisterOne;
+            unregisterFoodUsesKey = unregisterOneUsesKey;
             isFoodAllowed = allowed;
             warnedFailure.set(false);
         } catch (ClassNotFoundException versionWithoutEvent) {
@@ -170,6 +192,9 @@ final class KaleidoscopeStockpotBridge {
         applianceFoods = null;
         registerFoodsBatch = null;
         unregisterFoodsBatch = null;
+        registerFood = null;
+        unregisterFood = null;
+        unregisterFoodUsesKey = false;
         isFoodAllowed = null;
     }
 
@@ -248,7 +273,7 @@ final class KaleidoscopeStockpotBridge {
                     }
                     toRegister.add(id);
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // One id the other plugin cannot resolve must not abort the rest of the whitelist.
+                    // Skip ids KC cannot resolve.
                 }
             }
             List<String> stale = new ArrayList<>();
@@ -271,20 +296,33 @@ final class KaleidoscopeStockpotBridge {
         if (ids.isEmpty()) {
             return;
         }
-        List<Object> keys = new ArrayList<>(ids.size());
         List<String> accepted = new ArrayList<>(ids.size());
-        for (String id : ids) {
-            try {
-                keys.add(keyOf.invoke(null, id));
-                accepted.add(id);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // A key the other plugin rejects cannot be registered; skip only that id.
+        if (registerFoodsBatch != null) {
+            List<Object> keys = new ArrayList<>(ids.size());
+            for (String id : ids) {
+                try {
+                    keys.add(keyOf.invoke(null, id));
+                    accepted.add(id);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Skip ids KC cannot resolve.
+                }
             }
-        }
-        if (keys.isEmpty()) {
+            if (keys.isEmpty()) {
+                return;
+            }
+            registerFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
+        } else if (registerFood != null) {
+            for (String id : ids) {
+                try {
+                    registerFood.invoke(applianceFoods, stockpotAppliance, id);
+                    accepted.add(id);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Skip ids KC cannot resolve.
+                }
+            }
+        } else {
             return;
         }
-        registerFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
         contributedFoods.addAll(accepted);
     }
 
@@ -292,40 +330,73 @@ final class KaleidoscopeStockpotBridge {
         if (ids.isEmpty()) {
             return;
         }
-        List<Object> keys = new ArrayList<>(ids.size());
         List<String> accepted = new ArrayList<>(ids.size());
-        for (String id : ids) {
-            try {
-                keys.add(keyOf.invoke(null, id));
-                accepted.add(id);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // A key the other plugin rejects was never registered by this path.
+        if (unregisterFoodsBatch != null) {
+            List<Object> keys = new ArrayList<>(ids.size());
+            for (String id : ids) {
+                try {
+                    keys.add(keyOf.invoke(null, id));
+                    accepted.add(id);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Ignore ids KC no longer owns.
+                }
             }
-        }
-        if (keys.isEmpty()) {
+            if (keys.isEmpty()) {
+                return;
+            }
+            unregisterFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
+        } else if (unregisterFood != null) {
+            for (String id : ids) {
+                try {
+                    unregisterOne(id);
+                    accepted.add(id);
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Ignore ids KC no longer owns.
+                }
+            }
+        } else {
             return;
         }
-        unregisterFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
         contributedFoods.removeAll(accepted);
+    }
+
+    private static void unregisterOne(String id) throws ReflectiveOperationException {
+        if (unregisterFoodUsesKey) {
+            Object key = keyOf.invoke(null, id);
+            unregisterFood.invoke(applianceFoods, stockpotAppliance, key);
+        } else {
+            unregisterFood.invoke(applianceFoods, stockpotAppliance, id);
+        }
     }
 
     /** Drops the ids this bridge added to KC's stockpot whitelist, leaving KC's own entries alone. */
     static synchronized void clearAllowedFoods() {
-        if (applianceFoods != null && unregisterFoodsBatch != null && stockpotAppliance != null
+        boolean canUnregister = unregisterFoodsBatch != null || unregisterFood != null;
+        if (applianceFoods != null && canUnregister && stockpotAppliance != null
                 && keyOf != null && !contributedFoods.isEmpty()) {
-            List<Object> keys = new ArrayList<>(contributedFoods.size());
-            for (String id : List.copyOf(contributedFoods)) {
-                try {
-                    keys.add(keyOf.invoke(null, id));
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // A key that never parsed cannot be in the other plugin's registry either.
+            if (unregisterFoodsBatch != null) {
+                List<Object> keys = new ArrayList<>(contributedFoods.size());
+                for (String id : List.copyOf(contributedFoods)) {
+                    try {
+                        keys.add(keyOf.invoke(null, id));
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // Ignore ids that cannot be converted.
+                    }
                 }
-            }
-            if (!keys.isEmpty()) {
-                try {
-                    unregisterFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // KC may already be disabled; shutdown still drops the bookkeeping below.
+                if (!keys.isEmpty()) {
+                    try {
+                        unregisterFoodsBatch.invoke(applianceFoods, stockpotAppliance, keys);
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // Ignore stale registrations.
+                    }
+                }
+            } else {
+                for (String id : List.copyOf(contributedFoods)) {
+                    try {
+                        unregisterOne(id);
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // Ignore stale registrations.
+                    }
                 }
             }
         }

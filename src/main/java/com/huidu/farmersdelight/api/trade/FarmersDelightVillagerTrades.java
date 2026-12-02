@@ -28,13 +28,23 @@ public final class FarmersDelightVillagerTrades {
                                                 String ingredient, int ingredientAmount,
                                                 String result, int resultAmount,
                                                 int maxUses, int villagerXp, float priceMultiplier, double chance) {
+        return registerVillagerTrade(id, profession, level, ingredient, ingredientAmount,
+                null, 0, result, resultAmount, maxUses, villagerXp, priceMultiplier, chance);
+    }
+
+    /** Two-ingredient form; a blank id or non-positive amount omits the second ingredient. */
+    public static boolean registerVillagerTrade(String id, String profession, int level,
+                                                String ingredient, int ingredientAmount,
+                                                String additionalIngredient, int additionalIngredientAmount,
+                                                String result, int resultAmount,
+                                                int maxUses, int villagerXp, float priceMultiplier, double chance) {
         if (!available() || profession == null || profession.isBlank()) {
             return false;
         }
         return ExternalVillagerTrades.register(id, new WorldDataConfig.TradeOffer(
                 profession.trim().toLowerCase(Locale.ROOT), level,
-                ingredient, ingredientAmount, result, resultAmount,
-                maxUses, villagerXp, priceMultiplier, chance));
+                ingredient, ingredientAmount, additionalIngredient, additionalIngredientAmount,
+                result, resultAmount, maxUses, villagerXp, priceMultiplier, chance));
     }
 
     /**
@@ -44,12 +54,54 @@ public final class FarmersDelightVillagerTrades {
     public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount,
                                                  String result, int resultAmount,
                                                  int maxUses, int villagerXp, float priceMultiplier, double chance) {
+        return registerWanderingTrade(id, ingredient, ingredientAmount, null, 0,
+                result, resultAmount, maxUses, villagerXp, priceMultiplier, chance);
+    }
+
+    /** Two-ingredient form of the wandering-trader registration above. */
+    public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount,
+                                                 String additionalIngredient, int additionalIngredientAmount,
+                                                 String result, int resultAmount,
+                                                 int maxUses, int villagerXp, float priceMultiplier, double chance) {
         if (!available()) {
             return false;
         }
         return ExternalVillagerTrades.register(id, new WorldDataConfig.TradeOffer(
-                null, 0, ingredient, ingredientAmount, result, resultAmount,
-                maxUses, villagerXp, priceMultiplier, chance));
+                null, 0, ingredient, ingredientAmount, additionalIngredient, additionalIngredientAmount,
+                result, resultAmount, maxUses, villagerXp, priceMultiplier, chance));
+    }
+
+    /** Profession trade with optional merchant flags; returns false when unavailable or invalid. */
+    public static boolean registerVillagerTrade(String id, String profession, int level,
+                                                String ingredient, int ingredientAmount,
+                                                String additionalIngredient, int additionalIngredientAmount,
+                                                String result, int resultAmount,
+                                                TradeOptions options) {
+        if (!available() || profession == null || profession.isBlank()
+                || options == null || !TradeOptions.isValid(options)) {
+            return false;
+        }
+        return ExternalVillagerTrades.register(id, new WorldDataConfig.TradeOffer(
+                profession.trim().toLowerCase(Locale.ROOT), level,
+                ingredient, ingredientAmount, additionalIngredient, additionalIngredientAmount,
+                result, resultAmount, options.maxUses(), options.villagerXp(),
+                options.priceMultiplier(), options.chance(), options.experienceReward(),
+                options.ignoreDiscounts(), options.demand()));
+    }
+
+    /** Wandering-trader trade with optional merchant flags. */
+    public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount,
+                                                 String additionalIngredient, int additionalIngredientAmount,
+                                                 String result, int resultAmount,
+                                                 TradeOptions options) {
+        if (!available() || options == null || !TradeOptions.isValid(options)) {
+            return false;
+        }
+        return ExternalVillagerTrades.register(id, new WorldDataConfig.TradeOffer(
+                null, 0, ingredient, ingredientAmount, additionalIngredient, additionalIngredientAmount,
+                result, resultAmount, options.maxUses(), options.villagerXp(),
+                options.priceMultiplier(), options.chance(), options.experienceReward(),
+                options.ignoreDiscounts(), options.demand()));
     }
 
     public static boolean unregister(String id) {

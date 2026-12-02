@@ -4,19 +4,26 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.List;
 
+/** A loaded cooking-pot recipe. The ingredient list and item stacks are defensively copied. */
 public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, ItemStack container,
                                boolean needsContainer, ItemStack result, float experience, int cookTime,
                                String category, int priority) {
+    public CookingPotRecipe {
+        ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
+        container = cloneOrNull(container);
+        result = cloneOrNull(result);
+    }
+
     public String getId() {
         return id;
     }
 
     public List<RecipeIngredient> getIngredients() {
-        return ingredients;
+        return List.copyOf(ingredients);
     }
 
     public ItemStack getContainer() {
-        return container;
+        return cloneOrNull(container);
     }
 
     public boolean getNeedsContainer() {
@@ -24,7 +31,7 @@ public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, It
     }
 
     public ItemStack getResult() {
-        return result;
+        return cloneOrNull(result);
     }
 
     public float getExperience() {
@@ -42,5 +49,8 @@ public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, It
     public int getPriority() {
         return priority;
     }
-}
 
+    private static ItemStack cloneOrNull(ItemStack stack) {
+        return stack == null ? null : stack.clone();
+    }
+}

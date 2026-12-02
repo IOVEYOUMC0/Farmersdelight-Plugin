@@ -200,24 +200,23 @@ public final class KnifeEnchantFilter implements Listener {
         if (!current.enabled()) {
             return;
         }
-        // A non-knife item (or a group whose anvil enchanting is off) must not carry the knife-only backstab
-        // enchant. Vanilla's supported_items guard is bypassed on the anvil in creative (and by some fork
-        // configs), so scrub any backstab the vanilla result leaked onto the item. Only the plugin's own
-        // datapack enchant here, never vanilla enchants.
+        // Anvils can bypass supported_items in creative; scrub the managed backstab.
         if (groupId == null || !current.group(groupId).anvilEnabled()) {
-            // If the incoming book holds a FarmersDelight-managed enchant (backstab or a registered addon),
-            // merely stripping it leaves the anvil clickable: the player spends the book and levels but the
-            // enchant never lands. Block the whole combine so the slot shows grey and cannot be clicked.
-            if (hasManagedEnchant(second)) {
+            // Non-FD items keep only the plugin's own backstab management.
+            boolean includeAddonEnchants = groupId != null;
+            // Stripping without blocking leaves a clickable but unusable anvil result.
+            if (hasManagedEnchant(second, includeAddonEnchants)) {
                 event.setResult(null);
                 return;
             }
-            stripManagedEnchants(event);
+            stripManagedEnchants(event, includeAddonEnchants);
             return;
         }
         if (isEmpty(second)) {
             return;
         }
+        // Keep vanilla's prior-work cost in addition to the enchantment cost.
+        int vanillaRepairCost = event.getView() instanceof AnvilView view ? view.getRepairCost() : 0;
         Set<Enchantment> allowedEnchantments = anvilEnchantments.getOrDefault(groupId, Set.of());
         if (allowedEnchantments.isEmpty()) {
             return;
@@ -278,7 +277,7 @@ public final class KnifeEnchantFilter implements Listener {
         result.setItemMeta(resultMeta);
         event.setResult(result);
 
-        int repairCost = Math.max(ANVIL_MINIMUM_REPAIR_COST, addedCost);
+        int repairCost = Math.max(ANVIL_MINIMUM_REPAIR_COST, Math.max(vanillaRepairCost, addedCost));
         Player player = (Player) event.getView().getPlayer();
         var view = event.getView();
         plugin.scheduler().runLaterForEntity(player, () -> {
@@ -291,9 +290,8 @@ public final class KnifeEnchantFilter implements Listener {
         }, 1L);
     }
 
-    // True when an incoming anvil book carries any FarmersDelight-managed enchant (backstab or an API
-    // registered addon). Used to block such books from combining onto a non-knife target outright.
-    private boolean hasManagedEnchant(ItemStack book) {
+    // True when the book carries an enchantment this filter manages.
+    private boolean hasManagedEnchant(ItemStack book, boolean includeAddonEnchants) {
         if (isEmpty(book)) {
             return false;
         }
@@ -301,7 +299,7 @@ public final class KnifeEnchantFilter implements Listener {
         if (!(meta instanceof EnchantmentStorageMeta storage) || storage.getStoredEnchants().isEmpty()) {
             return false;
         }
-        Set<Enchantment> managed = managedEnchants();
+        Set<Enchantment> managed = includeAddonEnchants ? managedEnchants() : backstabOnly();
         if (managed.isEmpty()) {
             return false;
         }
@@ -313,15 +311,13 @@ public final class KnifeEnchantFilter implements Listener {
         return false;
     }
 
-    // Removes the plugin's knife-only backstab enchant from an anvil result on an item that isn't an enchantable knife.
-    // Only backstab is touched, so a creative player anvil-ing vanilla enchants onto arbitrary items is left
-    // alone; if backstab was the only thing the anvil produced, the result is cancelled outright.
-    private void stripManagedEnchants(PrepareAnvilEvent event) {
+    // Removes managed enchants from the anvil result.
+    private void stripManagedEnchants(PrepareAnvilEvent event, boolean includeAddonEnchants) {
         ItemStack result = event.getResult();
         if (isEmpty(result)) {
             return;
         }
-        Set<Enchantment> managed = managedEnchants();
+        Set<Enchantment> managed = includeAddonEnchants ? managedEnchants() : backstabOnly();
         if (managed.isEmpty()) {
             return;
         }
@@ -351,6 +347,11 @@ public final class KnifeEnchantFilter implements Listener {
         result.setItemMeta(meta);
         ItemStack first = event.getInventory().getFirstItem();
         event.setResult(first != null && result.isSimilar(first) ? null : result);
+    }
+
+    private Set<Enchantment> backstabOnly() {
+        Enchantment backstab = resolveBackstab();
+        return backstab == null ? Set.of() : Set.of(backstab);
     }
 
     // The FarmersDelight-managed knife-only enchants (built-in backstab + every API-registered enchant): the

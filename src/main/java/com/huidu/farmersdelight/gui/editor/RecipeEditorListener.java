@@ -57,7 +57,8 @@ public final class RecipeEditorListener implements Listener {
     /** Same one-shot flow as promptChat(Player, Consumer), with the prompt line chosen by the caller. */
     public static void promptChat(Player player, String messageKey, Consumer<String> onInput) {
         CHAT_PROMPTS.put(player.getUniqueId(), onInput);
-        player.sendMessage(I18n.get(messageKey, player));
+        player.closeInventory();
+        player.sendMessage(I18n.getComponent(messageKey, player));
     }
 
     public static void cancelPrompt(UUID playerId) {

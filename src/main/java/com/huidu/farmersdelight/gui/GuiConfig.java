@@ -55,13 +55,13 @@ public class GuiConfig implements GuiLayout {
         this.titleLayoutIcon = titleLayoutIcon;
         this.fillersEnabled = fillersEnabled;
         this.rows = rows;
-        this.layout = layout;
-        this.legend = legend;
-        this.items = items;
+        this.layout = List.copyOf(layout);
+        this.legend = Map.copyOf(legend);
+        this.items = Map.copyOf(items);
         if (progressItems != null) {
-            this.progressItems = progressItems;
+            this.progressItems = List.copyOf(progressItems);
         } else {
-            this.progressItems = new ArrayList<>();
+            this.progressItems = List.of();
         }
 
         List<Integer> ingredients = new ArrayList<>();
@@ -313,7 +313,7 @@ public class GuiConfig implements GuiLayout {
     }
 
     public int[] getIngredientSlots() {
-        return ingredientSlots;
+        return ingredientSlots.clone();
     }
 
     public int getHeatSlot() {
@@ -325,7 +325,7 @@ public class GuiConfig implements GuiLayout {
     }
 
     public int[] getContainerSlots() {
-        return containerSlots;
+        return containerSlots.clone();
     }
 
     public int getProgressSlot() {
@@ -333,11 +333,11 @@ public class GuiConfig implements GuiLayout {
     }
 
     public int[] getBufferSlots() {
-        return bufferSlots;
+        return bufferSlots.clone();
     }
 
     public int[] getOutputSlots() {
-        return outputSlots;
+        return outputSlots.clone();
     }
 
     public int getRecipeSlot() {
@@ -450,7 +450,7 @@ public class GuiConfig implements GuiLayout {
             this.itemModel = itemModel;
             this.hideTooltip = hideTooltip;
             this.name = name;
-            this.lore = lore;
+            this.lore = lore == null ? List.of() : List.copyOf(lore);
             this.nameKey = nameKey;
             if (loreKeys != null) {
                 this.loreKeys = loreKeys;
