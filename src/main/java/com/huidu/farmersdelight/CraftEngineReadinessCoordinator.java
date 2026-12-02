@@ -77,6 +77,7 @@ final class CraftEngineReadinessCoordinator {
             }
             var craftEngine = plugin.getCraftEngine();
             return craftEngine != null && !craftEngine.isEnabling() && !craftEngine.isReloading()
+                    && !craftEngine.isStopping()
                     && ItemUtils.isAnyCustomItemLoaded();
         } catch (Exception ignored) {
             return false;
