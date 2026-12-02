@@ -740,10 +740,10 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     @Override
     public int[] getSlotsForFace(Direction direction) {
         if (direction == Direction.UP) {
-            return layout.inputSlots();
+            return layout.inputSlotsInternal();
         }
-        int[] containers = layout.containerSlots();
-        int[] outputs = layout.outputSlots();
+        int[] containers = layout.containerSlotsInternal();
+        int[] outputs = layout.outputSlotsInternal();
         int[] slots = new int[containers.length + outputs.length];
         System.arraycopy(containers, 0, slots, 0, containers.length);
         System.arraycopy(outputs, 0, slots, containers.length, outputs.length);

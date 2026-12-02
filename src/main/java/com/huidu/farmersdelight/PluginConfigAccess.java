@@ -34,9 +34,9 @@ final class PluginConfigAccess {
     private final FarmersDelightPlugin plugin;
 
     volatile HeatSourceConfig heatSourceConfig;
-    GuiConfig cookingPotGuiConfig;
-    Map<String, GuiConfig> customCookingPotGuiConfigs = Map.of();
-    YamlConfiguration guiConfig;
+    volatile GuiConfig cookingPotGuiConfig;
+    volatile Map<String, GuiConfig> customCookingPotGuiConfigs = Map.of();
+    volatile YamlConfiguration guiConfig;
     volatile YamlConfiguration dropsConfig;
     volatile StrawDropConfig strawDropConfig;
     volatile PetFoodConfig petFoodConfig;
@@ -152,11 +152,17 @@ final class PluginConfigAccess {
 
     CookingPotExperienceRewardConfig experienceReward() {
         CookingPotExperienceRewardConfig current = cookingPotExperienceRewardConfig;
-        if (current == null) {
-            current = new CookingPotExperienceRewardConfig();
-            cookingPotExperienceRewardConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = cookingPotExperienceRewardConfig;
+            if (current == null) {
+                current = new CookingPotExperienceRewardConfig();
+                cookingPotExperienceRewardConfig = current;
+            }
+            return current;
+        }
     }
 
     boolean isKnife(ItemStack item) {
@@ -223,20 +229,32 @@ final class PluginConfigAccess {
 
     HeatSourceConfig heatSource() {
         HeatSourceConfig current = heatSourceConfig;
-        if (current == null) {
-            current = new HeatSourceConfig();
-            heatSourceConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = heatSourceConfig;
+            if (current == null) {
+                current = new HeatSourceConfig();
+                heatSourceConfig = current;
+            }
+            return current;
+        }
     }
 
     GuiConfig cookingPotGui() {
         GuiConfig current = cookingPotGuiConfig;
-        if (current == null) {
-            current = GuiConfig.createDefault();
-            cookingPotGuiConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = cookingPotGuiConfig;
+            if (current == null) {
+                current = GuiConfig.createDefault();
+                cookingPotGuiConfig = current;
+            }
+            return current;
+        }
     }
 
     GuiConfig cookingPotGui(String customId) {
@@ -255,72 +273,117 @@ final class PluginConfigAccess {
     }
 
     ConfigurationSection recipeViewGuiSection() {
-        if (guiConfig == null) {
-            guiConfig = plugin.configFiles.loadGui();
-        }
-        return guiConfig.getConfigurationSection("recipe-view-gui");
+        return loadGuiIfNeeded().getConfigurationSection("recipe-view-gui");
     }
 
     ConfigurationSection recipeBookGuiSection() {
-        if (guiConfig == null) {
-            guiConfig = plugin.configFiles.loadGui();
+        return loadGuiIfNeeded().getConfigurationSection("recipe-book-gui");
+    }
+
+    private YamlConfiguration loadGuiIfNeeded() {
+        YamlConfiguration current = guiConfig;
+        if (current != null) {
+            return current;
         }
-        return guiConfig.getConfigurationSection("recipe-book-gui");
+        synchronized (this) {
+            current = guiConfig;
+            if (current == null) {
+                current = plugin.configFiles.loadGui();
+                guiConfig = current;
+            }
+            return current;
+        }
     }
 
     StrawDropConfig strawDrop() {
         StrawDropConfig current = strawDropConfig;
-        if (current == null) {
-            current = new StrawDropConfig();
-            strawDropConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = strawDropConfig;
+            if (current == null) {
+                current = new StrawDropConfig();
+                strawDropConfig = current;
+            }
+            return current;
+        }
     }
 
     PetFoodConfig petFood() {
         PetFoodConfig current = petFoodConfig;
-        if (current == null) {
-            current = new PetFoodConfig();
-            PetFoodConfig.setLogger(plugin.getLogger());
-            petFoodConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = petFoodConfig;
+            if (current == null) {
+                current = new PetFoodConfig();
+                PetFoodConfig.setLogger(plugin.getLogger());
+                petFoodConfig = current;
+            }
+            return current;
+        }
     }
 
     ContainerReturnConfig containerReturn() {
         ContainerReturnConfig current = containerReturnConfig;
-        if (current == null) {
-            current = new ContainerReturnConfig();
-            containerReturnConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = containerReturnConfig;
+            if (current == null) {
+                current = new ContainerReturnConfig();
+                containerReturnConfig = current;
+            }
+            return current;
+        }
     }
 
     CuttingBoardDisplayConfig cuttingBoardDisplay() {
         CuttingBoardDisplayConfig current = cuttingBoardDisplayConfig;
-        if (current == null) {
-            current = new CuttingBoardDisplayConfig();
-            cuttingBoardDisplayConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = cuttingBoardDisplayConfig;
+            if (current == null) {
+                current = new CuttingBoardDisplayConfig();
+                cuttingBoardDisplayConfig = current;
+            }
+            return current;
+        }
     }
 
     CuttingBoardDisplayConfig skilletDisplay() {
         CuttingBoardDisplayConfig current = skilletDisplayConfig;
-        if (current == null) {
-            current = plugin.configAssembly().createSkilletDisplayConfig();
-            skilletDisplayConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = skilletDisplayConfig;
+            if (current == null) {
+                current = plugin.configAssembly().createSkilletDisplayConfig();
+                skilletDisplayConfig = current;
+            }
+            return current;
+        }
     }
 
     CuttingBoardDisplayConfig stoveDisplay() {
         CuttingBoardDisplayConfig current = stoveDisplayConfig;
-        if (current == null) {
-            current = plugin.configAssembly().createStoveDisplayConfig();
-            stoveDisplayConfig = current;
+        if (current != null) {
+            return current;
         }
-        return current;
+        synchronized (this) {
+            current = stoveDisplayConfig;
+            if (current == null) {
+                current = plugin.configAssembly().createStoveDisplayConfig();
+                stoveDisplayConfig = current;
+            }
+            return current;
+        }
     }
 
     float skilletDisplayScale() {
@@ -337,7 +400,7 @@ final class PluginConfigAccess {
         cookingPotGuiConfig = cookingPotSection != null
                 ? GuiConfig.fromConfig(cookingPotSection)
                 : GuiConfig.createDefault();
-        customCookingPotGuiConfigs = plugin.configAssembly().loadCustomCookingPotGuiConfigs(guiConfig);
+        customCookingPotGuiConfigs = Map.copyOf(plugin.configAssembly().loadCustomCookingPotGuiConfigs(guiConfig));
         RecipeEditorView.reloadGui(guiConfig);
         GuiCacheInvalidator.clearConfigCachesAndCloseOpenGuis();
     }

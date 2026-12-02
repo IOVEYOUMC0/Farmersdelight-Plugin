@@ -127,7 +127,7 @@ final class PluginConfigAssembly {
         plugin.configAccess.cookingPotGuiConfig = cookingPotSection != null
                 ? GuiConfig.fromConfig(cookingPotSection)
                 : GuiConfig.createDefault();
-        plugin.configAccess.customCookingPotGuiConfigs = loadCustomCookingPotGuiConfigs(plugin.configAccess.guiConfig);
+        plugin.configAccess.customCookingPotGuiConfigs = Map.copyOf(loadCustomCookingPotGuiConfigs(plugin.configAccess.guiConfig));
         RecipeEditorView.reloadGui(plugin.configAccess.guiConfig);
 
         // Build each immutable configuration before publishing it through its volatile field.

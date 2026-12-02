@@ -183,7 +183,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     // carries it so the advancement lifecycle block does not grow inside the plugin class.
     final AdvancementSystem advancementSystem = new AdvancementSystem(this);
     private RecipeDiscoveryManager recipeDiscoveryManager;
-    private final List<CuttingBoardInteractionHandler> cuttingBoardInteractionHandlers = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<CuttingBoardInteractionHandler> cuttingBoardInteractionHandlers = new CopyOnWriteArrayList<>();
 
     private final PrimaryWorldResolver primaryWorldResolver = new PrimaryWorldResolver(this);
 
@@ -1411,8 +1411,8 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
     /** Addons' cutting-board right-click handlers, tried in registration order until one consumes. */
     public void registerCuttingBoardInteractionHandler(CuttingBoardInteractionHandler handler) {
-        if (handler != null && !cuttingBoardInteractionHandlers.contains(handler)) {
-            cuttingBoardInteractionHandlers.add(handler);
+        if (handler != null) {
+            cuttingBoardInteractionHandlers.addIfAbsent(handler);
         }
     }
 
