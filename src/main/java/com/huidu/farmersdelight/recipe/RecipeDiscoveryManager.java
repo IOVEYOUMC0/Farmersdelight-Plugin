@@ -23,6 +23,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -33,6 +34,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public final class RecipeDiscoveryManager {
 
@@ -42,13 +46,24 @@ public final class RecipeDiscoveryManager {
     private static final String DATA_FILE = "recipe-discovery.yml";
 
     private final FarmersDelightPlugin plugin;
+    private final File dataFile;
+    private final Supplier<ConfigurationSection> config;
+    private final Predicate<Runnable> runAsync;
+    private final Consumer<FarmersDelightRecipeDiscoveryEvent> eventSink;
+    private final SnapshotWriter writer;
+
+    @FunctionalInterface
+    interface SnapshotWriter {
+        void write(Path path, String yaml) throws IOException;
+    }
     private volatile Map<UUID, Set<String>> diskSnapshot;
     private boolean diskLoadPending;
     private final Map<UUID, Set<String>> pendingLocks = new HashMap<>();
     // playerId -> set of "<typeId> <recipeId>" keys (space-separated; neither id contains a space).
     private final Map<UUID, Set<String>> unlocked = new ConcurrentHashMap<>();
     // Join/quit work is asynchronous; a generation lets stale tasks become no-ops after a fast reconnect.
-    private final Map<UUID, Long> lifecycleVersions = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> lifecycleVersions = new HashMap<>();
+    private long lifecycleSequence;
     // itemId -> keys of recipes whose result or an exact-item ingredient is that item (obtain trigger). Lazy.
     private volatile Map<String, Set<String>> obtainIndex;
     // Every known recipe id by type. Lazy, and dropped by the same invalidation as obtainIndex.
@@ -65,7 +80,7 @@ public final class RecipeDiscoveryManager {
     // Players whose cache entry has to go, but only once a flush has actually written them. A failed write
     // leaves the file stale, and `unlocked` then holds the only copy of everything discovered since the last
     // successful one, so dropping the entry at quit time would throw those unlocks away for good.
-    private final Set<UUID> pendingEvictions = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingEvictions = new HashSet<>();
     // Serializes the disk-write half of save() only. The monitor that guards the unlock table must never be
     // held across file I/O: region threads call isUnlocked/unlock/ensureLoaded while a flush is running.
     private final Object writeLock = new Object();
@@ -76,7 +91,28 @@ public final class RecipeDiscoveryManager {
     private long writtenSequence;   // guarded by this (read/updated while holding writeLock for ordering)
 
     public RecipeDiscoveryManager(FarmersDelightPlugin plugin) {
+        this(plugin, new File(plugin.getDataFolder(), DATA_FILE),
+                () -> plugin.getFirstConfigSection("recipes.discovery", "recipe-discovery"),
+                task -> plugin.scheduler().tryRunAsync(task),
+                event -> {
+                    if (Bukkit.isPrimaryThread()) {
+                        Bukkit.getPluginManager().callEvent(event);
+                    } else {
+                        plugin.scheduler().run(() -> Bukkit.getPluginManager().callEvent(event));
+                    }
+                },
+                (path, yaml) -> ConfigFileUpdater.writeStringAtomically(path, yaml, true));
+    }
+
+    RecipeDiscoveryManager(FarmersDelightPlugin plugin, File dataFile, Supplier<ConfigurationSection> config,
+                           Predicate<Runnable> runAsync, Consumer<FarmersDelightRecipeDiscoveryEvent> eventSink,
+                           SnapshotWriter writer) {
         this.plugin = plugin;
+        this.dataFile = dataFile;
+        this.config = config;
+        this.runAsync = runAsync;
+        this.eventSink = eventSink;
+        this.writer = writer;
     }
 
     public void load() {
@@ -90,17 +126,16 @@ public final class RecipeDiscoveryManager {
 
     public void reloadConfig() {
         boolean wasEnabled = enabled;
-        plugin.scheduler().tryRunAsync(this::save);
+        runAsync.test(this::save);
         readConfig();
-        obtainIndex = null;
-        known = null;
+        invalidateIndex();
         if (enabled && !wasEnabled) {
             loadData();
         }
     }
 
     private void readConfig() {
-        ConfigurationSection section = plugin.getFirstConfigSection("recipes.discovery", "recipe-discovery");
+        ConfigurationSection section = config.get();
         enabled = section != null && ConfigSectionReader.optionalBoolean(section, "enabled", false);
         String lockedDisplay = section == null ? "placeholder" : ConfigSectionReader.optionalString(section, "locked-display", "placeholder");
         hideLocked = "hidden".equalsIgnoreCase(lockedDisplay);
@@ -133,22 +168,32 @@ public final class RecipeDiscoveryManager {
         return unlockOnObtain;
     }
 
-    public long markJoin(UUID playerId) {
+    public synchronized long markJoin(UUID playerId) {
+        boolean wasPending = pendingEvictions.remove(playerId);
+        if (!enabled && !wasPending && !lifecycleVersions.containsKey(playerId)) {
+            return 0;
+        }
         return markLifecycle(playerId);
     }
 
-    public long markQuit(UUID playerId) {
-        return markLifecycle(playerId);
+    public synchronized long markQuit(UUID playerId) {
+        if (!lifecycleVersions.containsKey(playerId)
+                && !unlocked.containsKey(playerId) && !pendingLocks.containsKey(playerId)) {
+            return 0;
+        }
+        long version = markLifecycle(playerId);
+        retainUntilWritten(playerId, version);
+        return lifecycleVersions.containsKey(playerId) ? version : 0;
     }
 
-    private synchronized long markLifecycle(UUID playerId) {
-        long version = lifecycleVersions.getOrDefault(playerId, 0L) + 1L;
+    private long markLifecycle(UUID playerId) {
+        long version = ++lifecycleSequence;
         lifecycleVersions.put(playerId, version);
         return version;
     }
 
-    private synchronized boolean isCurrent(UUID playerId, long version) {
-        return lifecycleVersions.getOrDefault(playerId, 0L) == version;
+    private boolean isCurrent(UUID playerId, long version) {
+        return version != 0 && lifecycleVersions.getOrDefault(playerId, 0L) == version;
     }
 
     public boolean isUnlocked(UUID playerId, String typeId, String recipeId) {
@@ -276,13 +321,7 @@ public final class RecipeDiscoveryManager {
     }
 
     private void fireChanged(UUID playerId, String typeId, String recipeId, Action action, Source source) {
-        FarmersDelightRecipeDiscoveryEvent event =
-                new FarmersDelightRecipeDiscoveryEvent(playerId, typeId, recipeId, action, source);
-        if (Bukkit.isPrimaryThread()) {
-            Bukkit.getPluginManager().callEvent(event);
-            return;
-        }
-        plugin.scheduler().run(() -> Bukkit.getPluginManager().callEvent(event));
+        eventSink.accept(new FarmersDelightRecipeDiscoveryEvent(playerId, typeId, recipeId, action, source));
     }
 
     public Set<String> unlockedOf(UUID playerId, String typeId) {
@@ -535,10 +574,6 @@ public final class RecipeDiscoveryManager {
         return typeId + " " + recipeId;
     }
 
-    private File dataFile() {
-        return new File(plugin.getDataFolder(), DATA_FILE);
-    }
-
     private void loadData() {
         requestDiskSnapshot();
     }
@@ -546,11 +581,10 @@ public final class RecipeDiscoveryManager {
     private synchronized void requestDiskSnapshot() {
         if (diskSnapshot != null || diskLoadPending) return;
         diskLoadPending = true;
-        if (!plugin.scheduler().tryRunAsync(() -> {
+        if (!runAsync.test(() -> {
             try {
                 YamlConfiguration yaml = new YamlConfiguration();
-                File file = dataFile();
-                if (file.exists()) yaml.load(file);
+                if (dataFile.exists()) yaml.load(dataFile);
                 Map<UUID, Set<String>> loaded = new HashMap<>();
                 for (String key : yaml.getKeys(false)) {
                     try {
@@ -594,7 +628,7 @@ public final class RecipeDiscoveryManager {
     }
 
     public synchronized void ensureLoaded(UUID playerId, long version) {
-        if (playerId != null && isCurrent(playerId, version)) ensureLoaded(playerId);
+        if (enabled && playerId != null && isCurrent(playerId, version)) ensureLoaded(playerId);
     }
 
     /**
@@ -630,24 +664,22 @@ public final class RecipeDiscoveryManager {
             if (version != null && !isCurrent(playerId, version)) {
                 return;
             }
-            if (dirty || diskSnapshot == null) {
+            if ((dirty || saveSequence != writtenSequence)
+                    && (unlocked.containsKey(playerId) || pendingLocks.containsKey(playerId))) {
                 pendingEvictions.add(playerId);
                 return;
             }
+            pendingEvictions.remove(playerId);
             unlocked.remove(playerId);
             lifecycleVersions.remove(playerId);
         }
     }
 
     /**
-     * Writes the unlock table to disk. The snapshot and YAML are built under the monitor that guards the
-     * table, the file is written outside it, and the result is committed under a short lock afterwards, so
-     * region threads are never blocked by a file write. Overlapping flushes are ordered by
-     * the save/written sequence numbers, so a stale snapshot can never overwrite a newer one.
+     * Captures the unlock table under its monitor, then serializes and writes it without that monitor.
+     * Only a successfully written snapshot advances the persisted sequence.
      */
     public void save() {
-        File file;
-        String yaml;
         Map<UUID, Set<String>> saved;
         long sequence;
         synchronized (this) {
@@ -656,34 +688,16 @@ public final class RecipeDiscoveryManager {
                 requestDiskSnapshot();
                 return;
             }
-            // Clear dirty before snapshotting so a concurrent unlock re-marks it and is caught by the next flush.
-            dirty = false;
-            file = dataFile();
             saved = new HashMap<>(diskSnapshot);
             for (Map.Entry<UUID, Set<String>> entry : unlocked.entrySet()) {
                 // An in-memory player with nothing unlocked is an explicit "everything locked" state, so the
                 // stored key is cleared rather than leaving a stale list behind (null below).
                 saved.put(entry.getKey(), Set.copyOf(entry.getValue()));
             }
+            dirty = false;
             sequence = ++saveSequence;
         }
 
-        // Serialising the whole document used to happen on the monitor that isUnlocked/unlock/ensureLoaded hold
-        // on every region thread; the snapshot is enough to build it outside.
-        YamlConfiguration configuration = new YamlConfiguration();
-        List<UUID> explicitlyEmpty = new ArrayList<>();
-        saved.forEach((id, keys) -> {
-            if (keys.isEmpty() && unlocked.containsKey(id)) {
-                explicitlyEmpty.add(id);
-            }
-            configuration.set(id.toString(), keys.isEmpty() ? null : new ArrayList<>(keys));
-        });
-        for (UUID id : explicitlyEmpty) {
-            configuration.set(id.toString(), null);
-        }
-        yaml = configuration.saveToString();
-
-        // File I/O happens off the monitor: isUnlocked/unlock/ensureLoaded on region threads keep running.
         synchronized (writeLock) {
             synchronized (this) {
                 // A later flush already committed a newer view, and that view is a superset of this snapshot.
@@ -692,10 +706,11 @@ public final class RecipeDiscoveryManager {
                 }
             }
             try {
-                // replace=true: this file is rewritten on every flush, and the "create only" mode would throw
-            // "Target already exists" from the second save on, leaving discovery data in memory only.
-            ConfigFileUpdater.writeStringAtomically(file.toPath(), yaml, true);
-            } catch (IOException e) {
+                YamlConfiguration configuration = new YamlConfiguration();
+                saved.forEach((id, keys) -> configuration.set(id.toString(),
+                        keys.isEmpty() ? null : new ArrayList<>(keys)));
+                writer.write(dataFile.toPath(), configuration.saveToString());
+            } catch (IOException | RuntimeException e) {
                 // Failed write: keep state dirty so the next flush retries. The file still holds the last
                 // successful flush, which is exactly why `unlocked` must keep its entries (pendingEvictions).
                 synchronized (this) { dirty = true; }
@@ -708,7 +723,7 @@ public final class RecipeDiscoveryManager {
                 // The file carries everyone now, so the evictions that waited for a successful write can run. Only
                 // when nothing was unlocked while the write ran: that newer state lives in `unlocked` alone, and
                 // dropping it here would lose it exactly the way this bookkeeping exists to prevent.
-                if (!dirty && !pendingEvictions.isEmpty()) {
+                if (!dirty && sequence == saveSequence && !pendingEvictions.isEmpty()) {
                     for (UUID id : pendingEvictions) {
                         unlocked.remove(id);
                         lifecycleVersions.remove(id);

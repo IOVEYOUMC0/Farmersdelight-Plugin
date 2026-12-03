@@ -33,15 +33,23 @@ public final class RecipeFileStamps {
     /** The parse from a previous pass when the file is byte-for-byte at the same stamp, else null. */
     @Nullable
     public static YamlConfiguration cached(String relativePath, Stamp stamp) {
+        return cached(relativePath, stamp, false);
+    }
+
+    static YamlConfiguration cached(String relativePath, Stamp stamp, boolean mergeMissing) {
         if (relativePath == null || stamp == null || !stamp.exists()) {
             return null;
         }
         Entry entry = CACHE.get(relativePath);
-        return entry != null && entry.stamp().equals(stamp) ? entry.yaml() : null;
+        return entry != null && entry.stamp().equals(stamp) && entry.mergeMissing() == mergeMissing ? entry.yaml() : null;
     }
 
     /** Stores a successful parse under the stamp it was read at. */
     public static void remember(String relativePath, Stamp stamp, @Nullable YamlConfiguration yaml) {
+        remember(relativePath, stamp, yaml, false);
+    }
+
+    static void remember(String relativePath, Stamp stamp, @Nullable YamlConfiguration yaml, boolean mergeMissing) {
         if (relativePath == null) {
             return;
         }
@@ -49,7 +57,7 @@ public final class RecipeFileStamps {
             CACHE.remove(relativePath);
             return;
         }
-        CACHE.put(relativePath, new Entry(stamp, yaml));
+        CACHE.put(relativePath, new Entry(stamp, yaml, mergeMissing));
     }
 
     /** Counts files actually parsed; the reload report and its regression test read the delta per pass. */
@@ -63,6 +71,6 @@ public final class RecipeFileStamps {
         PARSES.set(0);
     }
 
-    private record Entry(Stamp stamp, YamlConfiguration yaml) {
+    private record Entry(Stamp stamp, YamlConfiguration yaml, boolean mergeMissing) {
     }
 }

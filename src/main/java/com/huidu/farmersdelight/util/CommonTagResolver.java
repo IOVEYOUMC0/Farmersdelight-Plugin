@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import static com.huidu.farmersdelight.util.CommonTagDefinitions.normalize;
 import static com.huidu.farmersdelight.util.CommonTagDefinitions.normalizeMember;
@@ -221,6 +222,16 @@ public final class CommonTagResolver {
             }
         }
         reportedProblems = current;
+    }
+
+    static boolean matchesItemTag(Key tag, Set<Key> excludedTags, Set<String> declaredTags,
+                                  Predicate<Key> vanillaMembership) {
+        return inTag(tag, declaredTags, vanillaMembership)
+                && excludedTags.stream().noneMatch(key -> inTag(key, declaredTags, vanillaMembership));
+    }
+
+    private static boolean inTag(Key key, Set<String> declaredTags, Predicate<Key> vanillaMembership) {
+        return declaredTags.contains(key.toString()) || vanillaMembership.test(key);
     }
 
 }

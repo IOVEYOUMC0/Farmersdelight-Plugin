@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.Function;
 
@@ -82,7 +83,9 @@ public final class YamlFileTransaction {
     /** Two edits of one file never overlap: the whole read-edit-check-write runs under this file's monitor. */
     private static final ConcurrentHashMap<Path, Object> LOCKS = new ConcurrentHashMap<>();
 
-    private static final Pattern PLAIN_KEY = Pattern.compile("[A-Za-z0-9_.\\-]+");
+    private static final Pattern PLAIN_KEY = Pattern.compile("[A-Za-z0-9_.:-]+");
+    private static final Pattern KEY_LINE = Pattern.compile(
+            "([A-Za-z0-9_.:-]+|'[A-Za-z0-9_.:-]+'|\"[A-Za-z0-9_.:-]+\")[ \\t]*:(?=\\s|$)(.*)");
     private static final Pattern BLOCK_SCALAR = Pattern.compile("[|>][+\\-0-9]*");
     private static final Pattern DOCUMENT_MARKER = Pattern.compile("(---|\\.\\.\\.)\\s*(#.*)?");
 
@@ -135,10 +138,29 @@ public final class YamlFileTransaction {
             Object value = update.update().apply(text);
             edit = value == null ? new RemoveValue(update.path()) : new SetValue(update.path(), value);
         }
+        List<String> path;
+        Object value;
+        String replacement;
         if (edit instanceof RemoveValue remove) {
-            return removeEntry(text, remove.path());
+            path = remove.path();
+            value = null;
+            replacement = removeEntry(text, path);
+        } else {
+            SetValue set = (SetValue) edit;
+            path = set.path();
+            value = set.value();
+            replacement = setEntry(text, set, writer, eol);
         }
-        SetValue set = (SetValue) edit;
+        List<String> originalLines = splitLines(text);
+        String problem = BukkitYamlValueWriter.checkEdit(text, replacement, path, value,
+                prefix -> locate(originalLines, prefix) != null);
+        if (problem != null) {
+            throw new Refused(problem);
+        }
+        return replacement;
+    }
+
+    private static String setEntry(String text, SetValue set, ValueWriter writer, String eol) {
         List<String> path = set.path();
         String key = path.get(path.size() - 1);
         List<String> parents = path.subList(0, path.size() - 1);
@@ -162,9 +184,6 @@ public final class YamlFileTransaction {
         int[] existing = locateIn(lines, parentRange, key);
         if (existing == null) {
             return spliceIn(lines, parentRange[1], block, eol);
-        }
-        if (!isBlockKey(lines.get(existing[0]))) {
-            throw new Refused(key + " is not written as a block");
         }
         return splice(lines, existing[0], existing[1], block);
     }
@@ -226,7 +245,8 @@ public final class YamlFileTransaction {
             if (!above.isEmpty() && !isBlockKey(lines.get(range[0]))) {
                 throw new Refused("section " + String.join(".", above) + " is not written as a block");
             }
-            current = spliceIn(lines, range[1], indent(range[2] + 2) + key + ":" + eol, eol);
+            String renderedKey = PLAIN_KEY.matcher(key).matches() ? key : "'" + key.replace("'", "''") + "'";
+            current = spliceIn(lines, range[1], indent(range[2] + 2) + renderedKey + ":" + eol, eol);
         }
         return current;
     }
@@ -240,8 +260,10 @@ public final class YamlFileTransaction {
             if (indentOf(line) == 0 && DOCUMENT_MARKER.matcher(body).matches()) {
                 return "the file holds more than one YAML document";
             }
-            String key = keyOf(line);
-            String value = key == null ? null : valueOf(line);
+            if (body.equals("?") || body.startsWith("? ") || body.startsWith("%")) {
+                return "the file uses an explicit mapping key or YAML directive";
+            }
+            String value = valueOf(line);
             if (value != null && BLOCK_SCALAR.matcher(value).matches()) {
                 return "the file uses a block scalar";
             }
@@ -303,54 +325,39 @@ public final class YamlFileTransaction {
     }
 
     private static int[] locate(List<String> lines, List<String> path) {
-        int parentIndent = -2;
-        int searchFrom = 0;
-        int[] last = null;
+        int[] range = fileRange(lines);
         for (String name : path) {
-            int depth = parentIndent + 2;
-            int start = -1;
-            for (int index = searchFrom; index < lines.size(); index++) {
-                String key = keyOf(lines.get(index));
-                if (key == null) {
-                    continue;
-                }
-                int indent = indentOf(lines.get(index));
-                if (indent <= parentIndent) {
-                    break;
-                }
-                if (indent == depth && key.equals(name)) {
-                    start = index;
-                    break;
-                }
-            }
-            if (start < 0) {
+            range = locateIn(lines, range, name);
+            if (range == null) {
                 return null;
             }
-            last = new int[]{start, blockEnd(lines, start, depth), depth};
-            searchFrom = start + 1;
-            parentIndent = depth;
         }
-        return last;
+        return range;
     }
 
     private static int[] locateIn(List<String> lines, int[] range, String key) {
         int depth = range[2] + 2;
+        int start = -1;
         for (int index = range[0] + 1; index < range[1]; index++) {
-            String found = keyOf(lines.get(index));
-            if (found != null && found.equals(key) && indentOf(lines.get(index)) == depth) {
-                return new int[]{index, blockEnd(lines, index, depth), depth};
+            if (indentOf(lines.get(index)) == depth && key.equals(keyOf(lines.get(index)))) {
+                if (start >= 0) {
+                    throw new Refused("duplicate YAML key: " + key);
+                }
+                start = index;
             }
         }
-        return null;
+        return start < 0 ? null : new int[]{start, blockEnd(lines, start, depth), depth};
     }
 
     private static int blockEnd(List<String> lines, int start, int depth) {
         int end = lines.size();
         for (int index = start + 1; index < lines.size(); index++) {
-            if (keyOf(lines.get(index)) == null) {
+            String body = lines.get(index).strip();
+            int indent = indentOf(lines.get(index));
+            if (body.isEmpty() || body.startsWith("#") || (indent == depth && isSequenceEntry(body))) {
                 continue;
             }
-            if (indentOf(lines.get(index)) <= depth) {
+            if (indent <= depth) {
                 end = index;
                 break;
             }
@@ -365,7 +372,7 @@ public final class YamlFileTransaction {
     }
 
     private static int[] fileRange(List<String> lines) {
-        return new int[]{0, lines.size(), -2};
+        return new int[]{-1, lines.size(), -2};
     }
 
     private static List<String> splitLines(String text) {
@@ -409,29 +416,20 @@ public final class YamlFileTransaction {
 
     /** The key of a block mapping line, or null for blank lines, comments, sequence entries and inline values. */
     private static String keyOf(String line) {
-        String body = line.strip();
-        if (body.isEmpty() || body.startsWith("#") || body.startsWith("-")) {
-            return null;
-        }
-        int colon = body.indexOf(':');
-        if (colon <= 0) {
-            return null;
-        }
-        String key = body.substring(0, colon).strip();
-        return PLAIN_KEY.matcher(key).matches() ? key : null;
+        Matcher match = KEY_LINE.matcher(line.strip());
+        if (!match.matches()) return null;
+        String key = match.group(1);
+        return key.startsWith("'") || key.startsWith("\"") ? key.substring(1, key.length() - 1) : key;
     }
 
-    /** The inline value of a key line, with a trailing comment removed, or null when the key opens a block. */
+    private static boolean isSequenceEntry(String body) {
+        return body.equals("-") || body.startsWith("- ") || body.startsWith("-\t");
+    }
+
     private static String valueOf(String line) {
-        String body = line.strip();
-        if (body.isEmpty() || body.startsWith("#") || body.startsWith("-")) {
-            return null;
-        }
-        int colon = body.indexOf(':');
-        if (colon <= 0 || !PLAIN_KEY.matcher(body.substring(0, colon).strip()).matches()) {
-            return null;
-        }
-        String value = body.substring(colon + 1).strip();
+        Matcher match = KEY_LINE.matcher(line.strip());
+        if (!match.matches()) return null;
+        String value = match.group(2).strip();
         if (value.startsWith("#")) {
             // The line carries only a comment after the colon, so the key opens a block.
             return "";

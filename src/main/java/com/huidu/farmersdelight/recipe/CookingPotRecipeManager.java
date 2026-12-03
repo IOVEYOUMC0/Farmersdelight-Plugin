@@ -40,7 +40,6 @@ public class CookingPotRecipeManager {
 
     private volatile Generation published = new Generation(new PublishedState(Map.of(), Map.of(), Map.of(),
             Map.of(), List.of(), Map.of(), Map.of(), Map.of(), Set.of(), 0, false), 0);
-    private final VanillaTagItemIdCache vanillaItemIdsByTagCache;
     // LRU access-order LinkedHashMap mutates internal state on get(), so concurrent reads from
     // multiple region threads (Folia) would corrupt the doubly-linked list. Wrap in synchronizedMap;
     // callers MUST synchronize externally when iterating (currently no iteration happens).
@@ -79,7 +78,6 @@ public class CookingPotRecipeManager {
 
     public CookingPotRecipeManager(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
-        this.vanillaItemIdsByTagCache = new VanillaTagItemIdCache(plugin);
     }
 
     public void loadRecipes() {
@@ -278,7 +276,6 @@ public class CookingPotRecipeManager {
     }
 
     private void publishState(PublishedState state) {
-        vanillaItemIdsByTagCache.clear();
         synchronized (recipeCache) {
             recipeCache.clear();
             recipeMisses.clear();
@@ -1042,42 +1039,14 @@ public class CookingPotRecipeManager {
             }
             return false;
         } else if (ingredient instanceof RecipeIngredient.Tag tagIngredient) {
-            String vanillaId = ItemUtils.getVanillaMaterialItemId(item);
-
-            if (tagIngredient.excludedItems().stream().anyMatch(excluded -> ItemUtils.matchesItemId(item, excluded))) {
-                return false;
-            }
-
-            Set<String> itemTags = ItemUtils.getItemTagIds(item);
-            if (itemTags.contains(tagIngredient.key().toString())) {
-                for (Key excludedTag : tagIngredient.excludedTags()) {
-                    if (itemTags.contains(excludedTag.toString())) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-
-            Set<String> vanillaTags = getVanillaItemIdsByTag(tagIngredient.key());
-            boolean matchesBase = vanillaId != null && (vanillaTags.contains(vanillaId)
-                    || ItemUtils.matchesVanillaItemTag(item, tagIngredient.key(),
-                    tagIngredient.excludedItems(), tagIngredient.excludedTags()));
-            if (!matchesBase) {
-                return false;
-            }
-            for (Key excludedTag : tagIngredient.excludedTags()) {
-                boolean blocked = vanillaId != null && getVanillaItemIdsByTag(excludedTag).contains(vanillaId);
-                if (blocked) {
-                    return false;
-                }
-            }
-            return true;
+            return ItemUtils.matchesItemTag(item, tagIngredient.key(),
+                    tagIngredient.excludedItems(), tagIngredient.excludedTags());
         }
         return false;
     }
 
     public Set<String> getVanillaItemIdsByTag(Key tagKey) {
-        return vanillaItemIdsByTagCache.getIds(tagKey);
+        return ItemUtils.getCeVanillaItemIdsByTag(tagKey);
     }
 
     private String getItemKey(ItemStack item) {

@@ -21,6 +21,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -148,7 +151,9 @@ public class CookingPotBlockEntity {
         }
         List<ItemStack> overflow = new ArrayList<>();
         synchronized (inventoryLock) {
-            this.recipeGroupId = normalizeBlank(newRecipeGroupId);
+            String normalizedGroup = normalizeBlank(newRecipeGroupId);
+            boolean groupChanged = !Objects.equals(this.recipeGroupId, normalizedGroup);
+            this.recipeGroupId = normalizedGroup;
             if (this.layout.isDefault() == newLayout.isDefault()
                     && this.layout.size() == newLayout.size()
                     && Arrays.equals(this.layout.inputSlotsInternal(), newLayout.inputSlots())
@@ -156,6 +161,7 @@ public class CookingPotBlockEntity {
                     && Arrays.equals(this.layout.outputSlotsInternal(), newLayout.outputSlots())
                     && Arrays.equals(this.layout.containerSlotsInternal(), newLayout.containerSlots())) {
                 this.layout = newLayout;
+                if (groupChanged) bumpInventoryVersion();
                 return;
             }
             ItemStack[] oldInventory = this.inventory;
@@ -481,20 +487,11 @@ public class CookingPotBlockEntity {
     }
 
     private CookingPotRecipe finishCookingLocked(World world, Location blockLoc) {
+        CookingPotRecipe previous = currentRecipe.get();
+        if (!canCookInternal()) return null;
         CookingPotRecipe recipe = currentRecipe.get();
-        if (recipe == null) {
-            if (!canCookInternal()) return null;
-            recipe = currentRecipe.get();
-            if (recipe == null) return null;
-        } else {
-            // The cached recipe may become invalid between canCook and finishCooking if inputs change (e.g. cross-region GUI sync,
-            // hopper interaction); re-validate under the lock before producing, to avoid conjuring a result from zero/insufficient ingredients (item duping).
-            if (plugin == null || !plugin.getCookingPotRecipes()
-                    .canCraft(recipe, getIngredientSlotsInternal())) {
-                currentRecipe.set(null);
-                return null;
-            }
-        }
+        if (recipe == null || (previous != null && previous != recipe)
+                || plugin.getCookingPotRecipes().recipeGeneration() != canCookRecipeGeneration) return null;
 
         ItemStack resultItem = recipe.getResult();
         if (resultItem == null) return null;
@@ -528,92 +525,72 @@ public class CookingPotBlockEntity {
                 null, "cooking", recipe.getResult(), blockLoc));
     }
 
-    // canCook is asked for every registered pot several times a second, but the answer only depends on the
-    // inventory and on the loaded recipe set. inventoryVersion moves on every inventory write and the
-    // recipe manager publishes a generation on every republish, so the pair is a complete key. Both
-    // callers hold inventoryLock, which is also what guards every write to these fields.
+    // Static results depend on the inventory and the published recipe generation.
+    // These fields are guarded by inventoryLock.
     private long canCookVersion = -1L;
     private long canCookRecipeGeneration = -1L;
     private boolean canCookResult;
 
     private boolean canCookInternal() {
-        long generation = plugin == null || plugin.getCookingPotRecipes() == null
-                ? -1L
-                : plugin.getCookingPotRecipes().recipeGeneration();
-        if (inventoryVersion == canCookVersion && generation == canCookRecipeGeneration) {
+        if (plugin == null || !FarmersDelightPlugin.isEnabled0()) return false;
+        var recipes = plugin.getCookingPotRecipes();
+        if (recipes == null) return false;
+        return canCookInternal(recipes.recipeGeneration(),
+                () -> recipes.matchRecipe(getIngredientSlotsInternal(), getContainerItemInternal(), recipeGroupId),
+                this::hasRoomForResult);
+    }
+
+    boolean canCookInternal(long generation, Supplier<CookingPotRecipe> matchRecipe,
+                            Predicate<CookingPotRecipe> roomForResult) {
+        boolean dynamic = RecipeConditions.hasConditions();
+        if (!dynamic && inventoryVersion == canCookVersion && generation == canCookRecipeGeneration) {
             return canCookResult;
         }
-        canCookResult = computeCanCook();
-        canCookVersion = inventoryVersion;
+        if (generation != canCookRecipeGeneration) {
+            currentRecipe.set(null);
+            pendingCookStart.set(null);
+        }
+        canCookResult = computeCanCook(matchRecipe, roomForResult);
+        canCookVersion = dynamic ? -1L : inventoryVersion;
         canCookRecipeGeneration = generation;
         return canCookResult;
     }
 
-    private boolean computeCanCook() {
+    private boolean computeCanCook(Supplier<CookingPotRecipe> matchRecipe,
+                                   Predicate<CookingPotRecipe> roomForResult) {
         try {
-            if (plugin == null || !FarmersDelightPlugin.isEnabled0()) {
-                return false;
-            }
-
-            List<ItemStack> inputItems = getIngredientSlotsInternal();
-            ItemStack containerItem = getContainerItemInternal();
             CookingPotRecipe previousRecipe = currentRecipe.get();
-            if (previousRecipe != null
-                    && plugin.getCookingPotRecipes().canCraft(previousRecipe, inputItems)) {
-                if (!conditionsAllow(previousRecipe, inputItems, containerItem)) {
-                    currentRecipe.set(null);
-                    return false;
-                }
-                if (!hasRoomForResult(previousRecipe)) {
-                    return false;
-                }
-                currentRecipe.set(previousRecipe);
-                return true;
-            }
-
-            CookingPotRecipe recipe = plugin.getCookingPotRecipes()
-                    .matchRecipe(inputItems, containerItem, recipeGroupId);
-
-            if (recipe == null) {
+            CookingPotRecipe recipe = matchRecipe.get();
+            if (recipe == null || !conditionsAllow(recipe)) {
                 currentRecipe.set(null);
                 return false;
             }
-
-            // Addon conditions are evaluated on the pot's region thread and fail closed. With no
-            // registered condition this branch is skipped, so the hot path keeps its old allocation shape.
-            if (!conditionsAllow(recipe, inputItems, containerItem)) {
+            if (!roomForResult.test(recipe)) {
                 currentRecipe.set(null);
-                return false;
-            }
-
-            if (!hasRoomForResult(recipe)) {
                 return false;
             }
 
             currentRecipe.set(recipe);
-            // Idle to cooking is the only transition worth announcing. Reaching here with a non-null
-            // previousRecipe means the previous recipe stopped being craftable and a different one
-            // matched in the same pass — a recipe swap, not a start — so nothing is parked. The pot
-            // must first fall idle (the recipe == null branch above) for the next match to count.
             if (previousRecipe == null) {
                 pendingCookStart.set(recipe);
             }
             return true;
         } catch (IllegalStateException e) {
+            currentRecipe.set(null);
             return false;
         }
     }
 
     /** Cheap gate: no registered condition means no context allocation on the cooking hot path. */
-    private boolean conditionsAllow(CookingPotRecipe recipe, List<ItemStack> inputItems, ItemStack containerItem) {
+    private boolean conditionsAllow(CookingPotRecipe recipe) {
         if (!RecipeConditions.hasConditions()) {
             return true;
         }
         World conditionWorld = this.world;
         Location conditionLocation = conditionWorld == null ? null
                 : new Location(conditionWorld, posKey.x(), posKey.y(), posKey.z());
-        return RecipeConditions.allMatch(RecipeContext.of(null, conditionLocation, inputItems, containerItem,
-                null, "cooking_pot", recipe == null ? null : recipe.getId()));
+        return RecipeConditions.allMatch(RecipeContext.of(null, conditionLocation, getIngredientSlotsInternal(),
+                getContainerItemInternal(), null, "cooking_pot", recipe.getId()));
     }
 
     private boolean hasRoomForResult(CookingPotRecipe recipe) {

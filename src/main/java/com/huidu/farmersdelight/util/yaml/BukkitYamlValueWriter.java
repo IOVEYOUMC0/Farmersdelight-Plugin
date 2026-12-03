@@ -7,6 +7,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * Renders one entry of a recipe file, and checks the text an edit produced before it is written.
@@ -67,6 +69,55 @@ public final class BukkitYamlValueWriter implements YamlFileTransaction.ValueWri
         };
     }
 
+    static String checkEdit(String original, String edited, List<String> path, Object value,
+                            Predicate<List<String>> hasTextLocation) {
+        YamlConfiguration before = new YamlConfiguration();
+        YamlConfiguration after = new YamlConfiguration();
+        try {
+            before.loadFromString(original);
+            after.loadFromString(edited);
+        } catch (InvalidConfigurationException broken) {
+            return "the YAML edit cannot be verified: " + broken.getMessage();
+        }
+        for (int depth = 1; depth <= path.size(); depth++) {
+            List<String> prefix = path.subList(0, depth);
+            if (read(before, prefix) != null && !hasTextLocation.test(prefix)) {
+                return "the YAML location could not be identified at " + String.join(".", prefix);
+            }
+        }
+        if (!sameValue(read(after, path), value)) {
+            return "the edited file does not carry the requested value at " + String.join(".", path);
+        }
+        if (!withoutPath(before, path, 0).equals(withoutPath(after, path, 0))) {
+            return "the YAML edit would alter data outside " + String.join(".", path);
+        }
+        return null;
+    }
+
+    private static Map<String, Object> withoutPath(ConfigurationSection section, List<String> path, int depth) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        String key = path.get(depth);
+        section.getValues(false).forEach((name, value) -> {
+            if (!name.equals(key)) {
+                values.put(name, value instanceof ConfigurationSection child ? plainValues(child) : value);
+            } else if (depth + 1 < path.size()) {
+                if (value instanceof ConfigurationSection child) {
+                    Map<String, Object> remainder = withoutPath(child, path, depth + 1);
+                    if (!remainder.isEmpty()) values.put(name, remainder);
+                } else if (value != null) {
+                    values.put(name, value);
+                }
+            }
+        });
+        return values;
+    }
+
+    private static Map<String, Object> plainValues(ConfigurationSection section) {
+        Map<String, Object> values = section.getValues(false);
+        values.replaceAll((key, value) -> value instanceof ConfigurationSection child ? plainValues(child) : value);
+        return values;
+    }
+
     private static Object read(ConfigurationSection section, List<String> path) {
         Object current = section;
         for (String segment : path) {
@@ -107,7 +158,7 @@ public final class BukkitYamlValueWriter implements YamlFileTransaction.ValueWri
             }
             return true;
         }
-        if (left != null && left.equals(right)) {
+        if (Objects.equals(left, right)) {
             return true;
         }
         // The parser hands numbers back in its own type, so an int and a long that print the same still match.

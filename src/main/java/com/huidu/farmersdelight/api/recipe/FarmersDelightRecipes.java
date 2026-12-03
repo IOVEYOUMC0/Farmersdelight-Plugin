@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.PluginAccess;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipe;
+import com.huidu.farmersdelight.recipe.RecipeSerializer;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipeManager;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import org.bukkit.inventory.ItemStack;
@@ -107,12 +108,6 @@ public final class FarmersDelightRecipes {
         if (recipe == null) {
             return null;
         }
-        List<String> tools = new ArrayList<>();
-        for (CuttingBoardRecipe.ToolRequirement tool : recipe.getTools()) {
-            if (tool != null && tool.getKey() != null) {
-                tools.add("#" + tool.getKey());
-            }
-        }
         List<ItemStack> results = new ArrayList<>();
         for (CuttingBoardRecipe.ResultEntry entry : recipe.getResults()) {
             if (entry.getItem() != null) {
@@ -120,8 +115,18 @@ public final class FarmersDelightRecipes {
             }
         }
         return new RecipeInfo(recipe.getId(), RecipeInfo.TYPE_CUTTING_BOARD,
-                List.of(ingredientToString(recipe.getInput())), tools,
+                List.of(ingredientToString(recipe.getInput())), cuttingBoardTools(recipe.getTools()),
                 null, results, 0, 0.0d, null);
+    }
+
+    static List<String> cuttingBoardTools(List<CuttingBoardRecipe.ToolRequirement> requirements) {
+        List<String> tools = new ArrayList<>();
+        for (CuttingBoardRecipe.ToolRequirement tool : requirements) {
+            if (tool != null && tool.getKey() != null) {
+                tools.add(RecipeSerializer.serializeTool(tool));
+            }
+        }
+        return tools;
     }
 
     // --- item <-> recipe cross-reference (JEI-style navigation) -------------------------

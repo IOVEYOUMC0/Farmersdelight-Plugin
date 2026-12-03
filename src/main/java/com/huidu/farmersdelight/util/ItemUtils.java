@@ -68,6 +68,7 @@ public final class ItemUtils {
         itemTagIdCache.invalidate();
     }
 
+    private static final Map<Key, Set<String>> ceVanillaTags = new ConcurrentHashMap<>();
     private static final Map<Key, List<ItemStack>> vanillaTagCache = new ConcurrentHashMap<>();
     // Resolved Bukkit item tags stay constant for the server's lifetime; cache them so tag
     // checks during matching skip rerunning NamespacedKey.fromString + Bukkit.getTag per call.
@@ -350,6 +351,7 @@ public final class ItemUtils {
         itemBuildCache.clear();
         itemTagIdCache.invalidate();
         vanillaTagCache.clear();
+        ceVanillaTags.clear();
         vanillaItemTagResolveCache.clear();
         MATERIAL_TAG_INDEX = Map.of();
     }
@@ -996,15 +998,29 @@ public final class ItemUtils {
         if (normalized.startsWith("#")) {
             normalized = normalized.substring(1);
         }
-        Key tagKey = Key.of(normalized);
-        // toString outside the loop: it was being rebuilt once per tag the item carries.
-        String wanted = tagKey.toString();
-        for (String tag : getItemTagIds(item)) {
-            if (tag.equalsIgnoreCase(wanted)) {
-                return true;
+        return matchesItemTag(item, Key.of(normalized), Set.of(), Set.of());
+    }
+
+    public static boolean matchesItemTag(ItemStack item, Key tag, Set<Key> excludedItems, Set<Key> excludedTags) {
+        if (item == null || item.getType().isAir()) return false;
+        Set<String> declaredTags = getItemTagIds(item);
+        if (excludedItems.stream().anyMatch(excluded -> matchesItemId(item, excluded))) return false;
+        if (declaredTags.contains(tag.toString()) && excludedTags.isEmpty()) return true;
+        String vanillaId = getNonVanillaItemId(item) == null ? getVanillaMaterialItemId(item) : null;
+        return CommonTagResolver.matchesItemTag(tag, excludedTags, declaredTags, key -> vanillaId != null
+                && (isVanillaMaterialInTag(item.getType(), key) || getCeVanillaItemIdsByTag(key).contains(vanillaId)));
+    }
+
+    public static Set<String> getCeVanillaItemIdsByTag(Key tag) {
+        BukkitItemManager manager = BukkitItemManager.instance();
+        if (tag == null || manager == null) return Set.of();
+        return ceVanillaTags.computeIfAbsent(tag, key -> {
+            Set<String> ids = new HashSet<>();
+            for (UniqueKey member : manager.vanillaItemIdsByTag(key)) {
+                ids.add(member.toString());
             }
-        }
-        return matchesVanillaItemTag(item, tagKey, Set.of(), Set.of());
+            return Set.copyOf(ids);
+        });
     }
 
     public static List<ItemStack> createVanillaTagDisplayItems(Key tagKey, Set<Key> excludedItems, Set<Key> excludedTags) {

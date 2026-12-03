@@ -31,7 +31,7 @@ public class RecipeDiscoveryListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         RecipeDiscoveryManager manager = plugin.getRecipeDiscoveryManager();
-        if (manager == null || !manager.isEnabled()) {
+        if (manager == null) {
             return;
         }
         // Async because reading one player's unlocks means parsing the whole shared file, which grows with
@@ -40,7 +40,9 @@ public class RecipeDiscoveryListener implements Listener {
         // lost warm-up and needs no fallback here.
         UUID playerId = event.getPlayer().getUniqueId();
         long version = manager.markJoin(playerId);
-        plugin.scheduler().tryRunAsync(() -> manager.ensureLoaded(playerId, version));
+        if (version != 0 && manager.isEnabled()) {
+            plugin.scheduler().tryRunAsync(() -> manager.ensureLoaded(playerId, version));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -55,7 +57,9 @@ public class RecipeDiscoveryListener implements Listener {
         // and dirty, which the next periodic flush writes; nothing is lost by skipping this one.
         UUID playerId = event.getPlayer().getUniqueId();
         long version = manager.markQuit(playerId);
-        plugin.scheduler().tryRunAsync(() -> manager.evict(playerId, version));
+        if (version != 0) {
+            plugin.scheduler().tryRunAsync(() -> manager.evict(playerId, version));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

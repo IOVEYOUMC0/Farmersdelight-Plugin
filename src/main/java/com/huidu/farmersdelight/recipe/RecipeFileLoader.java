@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import com.huidu.farmersdelight.config.DebugCategory;
 
 public final class RecipeFileLoader {
@@ -67,11 +69,20 @@ public final class RecipeFileLoader {
             }
         }
 
+        boolean mergeMissing = reconcileWithBundled
+                && ConfigSectionReader.optionalBoolean(plugin.getConfig(), MERGE_MISSING_SETTING, false);
+        return loadExistingRecipeFile(recipesFile, mergeMissing,
+                yaml -> reconcileWithBundledRecipes(plugin, relativePath, yaml));
+    }
+
+    static YamlConfiguration loadExistingRecipeFile(File recipesFile, boolean mergeMissing,
+                                                    Consumer<YamlConfiguration> reconcile) {
+        String cacheKey = recipesFile.toPath().toAbsolutePath().normalize().toString();
         // Change detection: a reload that finds this file at the same stamp as the last parse reuses that
         // parse instead of reading and parsing it again. The stamp is taken after saveResource below (it may
         // have just created the file) and refreshed after reconciliation (it may have written it).
         RecipeFileStamps.Stamp stamp = RecipeFileStamps.Stamp.of(recipesFile);
-        YamlConfiguration unchanged = RecipeFileStamps.cached(relativePath, stamp);
+        YamlConfiguration unchanged = RecipeFileStamps.cached(cacheKey, stamp, mergeMissing);
         if (unchanged != null) {
             return unchanged;
         }
@@ -86,14 +97,12 @@ public final class RecipeFileLoader {
             yaml.load(reader);
             // Only when the file parsed: on the failure path below the configuration is empty, and every
             // bundled recipe would look missing.
-            if (reconcileWithBundled) {
-                reconcileWithBundledRecipes(plugin, relativePath, yaml);
-            }
+            if (mergeMissing) reconcile.accept(yaml);
             // Re-stamp: reconciliation may have appended missing bundled entries and rewritten the file.
-            RecipeFileStamps.remember(relativePath, RecipeFileStamps.Stamp.of(recipesFile), yaml);
+            RecipeFileStamps.remember(cacheKey, RecipeFileStamps.Stamp.of(recipesFile), yaml, mergeMissing);
             return yaml;
         } catch (Exception e) {
-            I18n.logWarning("plugin.recipe_load_failed", "file", relativePath, "error", e.getMessage());
+            I18n.logWarning("plugin.recipe_load_failed", "file", recipesFile.getName(), "error", e.getMessage());
             return null;
         }
     }
@@ -114,10 +123,6 @@ public final class RecipeFileLoader {
             return;
         }
 
-        if (!ConfigSectionReader.optionalBoolean(plugin.getConfig(), MERGE_MISSING_SETTING, false)) {
-            return;
-        }
-
         for (String path : missing) {
             ConfigurationSection body = bundled.getConfigurationSection(path);
             if (body != null) {
@@ -134,6 +139,7 @@ public final class RecipeFileLoader {
                     "ids", summarizeIds(missing));
         } catch (IOException e) {
             I18n.logWarning("plugin.recipe_bundled_merge_failed", "file", relativePath, "error", e.getMessage());
+            throw new UncheckedIOException(e);
         }
     }
 

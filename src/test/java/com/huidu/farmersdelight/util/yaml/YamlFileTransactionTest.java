@@ -99,6 +99,55 @@ class YamlFileTransactionTest {
     }
 
     @Test
+    void changingOneFieldPreservesBothQuotedSiblingsAndTheirData() throws Exception {
+        Path file = tmp.resolve("quoted.yml");
+        String original = """
+                cooking_pot_recipes:
+                  soup:
+                    cook-time: 100
+                    result: minecraft:beetroot_soup
+                  "stew":
+                    cook-time: 250
+                    result: minecraft:rabbit_stew
+                  'pie':
+                    cook-time: 300
+                    result: minecraft:pumpkin_pie
+                """;
+        Files.writeString(file, original);
+        var edits = List.<YamlFileTransaction.Edit>of(new YamlFileTransaction.SetValue(
+                List.of(SECTION, "soup", "cook-time"), 101));
+        var result = YamlFileTransaction.apply(file, edits, BukkitYamlValueWriter.INSTANCE,
+                BukkitYamlValueWriter.check(edits));
+        assertTrue(result.written(), result.reason());
+        assertEquals(original.replace("cook-time: 100", "cook-time: 101"), Files.readString(file));
+        YamlConfiguration parsed = new YamlConfiguration();
+        parsed.loadFromString(Files.readString(file));
+        assertEquals(101, parsed.getInt(SECTION + ".soup.cook-time"));
+        assertEquals("minecraft:rabbit_stew", parsed.getString(SECTION + ".stew.result"));
+        assertEquals("minecraft:pumpkin_pie", parsed.getString(SECTION + ".pie.result"));
+    }
+
+    @Test
+    void aMappingTheLocatorCannotIdentifyRemainsByteIdentical() throws IOException {
+        Path file = tmp.resolve("explicit-key.yml");
+        String original = """
+                cooking_pot_recipes:
+                  soup:
+                    cook-time: 100
+                  ? "stew"
+                  :
+                    cook-time: 250
+                """;
+        Files.writeString(file, original);
+        var edits = List.<YamlFileTransaction.Edit>of(new YamlFileTransaction.SetValue(
+                List.of(SECTION, "soup", "cook-time"), 101));
+        var result = YamlFileTransaction.apply(file, edits, BukkitYamlValueWriter.INSTANCE, null);
+        assertFalse(result.written());
+        assertNotNull(result.reason());
+        assertEquals(original, Files.readString(file));
+    }
+
+    @Test
     void aRefusedCheckLeavesTheFileByteIdentical() throws IOException {
         Path file = tmp.resolve("recipes.yml");
         byte[] original = copyOfRealRecipeFileBytes(file);
@@ -257,9 +306,10 @@ class YamlFileTransactionTest {
     void removingAnEntryDropsOnlyItsOwnComment() throws IOException {
         Path own = tmp.resolve("own.yml");
         Files.writeString(own, "root:\n  # note for the only entry\n  only:\n    a: 1\n");
-        assertTrue(YamlFileTransaction.apply(own,
+        var removal = YamlFileTransaction.apply(own,
                 List.of(new YamlFileTransaction.RemoveValue(List.of("root", "only"))),
-                BukkitYamlValueWriter.INSTANCE, null).written());
+                BukkitYamlValueWriter.INSTANCE, null);
+        assertTrue(removal.written(), removal.reason());
         assertFalse(Files.readString(own).contains("note for the only entry"),
                 "a comment that belongs to the removed entry goes with it");
 

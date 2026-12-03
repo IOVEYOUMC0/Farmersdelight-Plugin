@@ -43,14 +43,9 @@ public class CuttingBoardRecipeManager {
     private final Map<String, CuttingBoardRecipe> externalRecipes = new ConcurrentHashMap<>();
     // External (un)register republishing is coalesced to the next tick (one loadRecipes() per batch).
     private volatile boolean externalRepublishScheduled = false;
-    // Caches CraftEngine's vanillaItemIdsByTag result per tag so matchesTaggedItem doesn't re-stream
-    // the full vanilla tag membership on every cutting click (mirrors CookingPotRecipeManager).
-    // Cleared in loadRecipes(). Concurrent: read on Folia region/entity threads.
-    private final VanillaTagItemIdCache vanillaItemIdsByTagCache;
 
     public CuttingBoardRecipeManager(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
-        this.vanillaItemIdsByTagCache = new VanillaTagItemIdCache(plugin);
     }
 
     public void loadRecipes() {
@@ -231,7 +226,6 @@ public class CuttingBoardRecipeManager {
 
     /** Drops every cache keyed on the recipe set; a publish and a rollback both need it. */
     private void invalidateRecipeCaches() {
-        vanillaItemIdsByTagCache.clear();
         // Invalidate the recipe-list GUI display cache: this republish path (incl. addon register/
         // unregister) bypasses RecipeViewGui.clearConfigCache.
         RecipeViewGui.clearRecipeDisplayCache();
@@ -434,7 +428,7 @@ public class CuttingBoardRecipeManager {
         }
         if (requirement.isTag()) {
             return !plugin.getCraftEngine().itemManager().itemIdsByTag(requirement.key()).isEmpty()
-                    || !vanillaItemIdsByTagCache.getIds(requirement.key()).isEmpty()
+                    || !ItemUtils.getCeVanillaItemIdsByTag(requirement.key()).isEmpty()
                     || !CommonTagResolver.getMembers(requirement.key()).isEmpty();
         }
         ItemStack item = createItem(requirement.key().toString());
@@ -708,28 +702,7 @@ public class CuttingBoardRecipeManager {
     }
 
     private boolean matchesTaggedItem(ItemStack item, Key tagKey, Set<Key> excludedItems, Set<Key> excludedTags) {
-        String customId = ItemUtils.getNonVanillaItemId(item);
-        String vanillaId = ItemUtils.getVanillaMaterialItemId(item);
-        boolean nonVanillaIdentity = customId != null;
-
-        if (excludedItems.stream().anyMatch(excluded -> ItemUtils.matchesItemId(item, excluded))) {
-            return false;
-        }
-
-        Set<String> itemTags = ItemUtils.getItemTagIds(item);
-        if (itemTags.contains(tagKey.toString())) {
-            return excludedTags.stream().map(Key::toString).noneMatch(itemTags::contains);
-        }
-
-        boolean matchesBase = !nonVanillaIdentity && vanillaId != null
-                && (vanillaItemIdsByTagCache.getIds(tagKey).contains(vanillaId)
-                || ItemUtils.matchesVanillaItemTag(item, tagKey, excludedItems, excludedTags));
-        if (!matchesBase) {
-            return false;
-        }
-        return excludedTags.stream().noneMatch(excludedTag ->
-                !nonVanillaIdentity && vanillaId != null
-                        && vanillaItemIdsByTagCache.getIds(excludedTag).contains(vanillaId));
+        return ItemUtils.matchesItemTag(item, tagKey, excludedItems, excludedTags);
     }
 
     public Map<String, CuttingBoardRecipe> getRecipes() {

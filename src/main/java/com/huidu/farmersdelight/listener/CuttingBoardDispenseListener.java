@@ -51,6 +51,10 @@ public final class CuttingBoardDispenseListener implements Listener {
             return;
         }
         Block target = dispenser.getRelative(directional.getFacing());
+        // A neighboring block can belong to another Folia region. Check before reading its state.
+        if (!plugin.scheduler().isOwnedByCurrentRegion(target.getLocation())) {
+            return;
+        }
         World world = target.getWorld();
         // Use int coordinates directly to skip the Location allocation per event.
         BlockPosKey boardPos = new BlockPosKey(target.getX(), target.getY(), target.getZ());
@@ -58,13 +62,6 @@ public final class CuttingBoardDispenseListener implements Listener {
         // board (its body inverts the has-behavior/has-id checks for the save/load guard paths), so a
         // truthy result means skip the cut; otherwise a non-board would reach the cutter with no tool.
         if (CuttingBoardBlockBehavior.isCuttingBoardBlock(world, boardPos)) {
-            return;
-        }
-
-        // The cut mutates the board's block entity, so only proceed when the board is owned by the region this
-        // event runs on. On Paper that is always true; on Folia it skips a rare cross-region border (the item
-        // stays in the dispenser, un-ejected) rather than risk a region-ownership throw.
-        if (!plugin.scheduler().isOwnedByCurrentRegion(target.getLocation())) {
             return;
         }
 

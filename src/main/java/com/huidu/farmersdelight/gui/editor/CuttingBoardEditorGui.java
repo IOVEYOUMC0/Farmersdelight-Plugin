@@ -40,7 +40,7 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
 
     private boolean dirty;
     private boolean saving;
-    /** The stored recipe has more results than the grid shows, so saving would drop some: refuse to save. */
+    /** The grid cannot represent all entries in the stored recipe. */
     private boolean oversized;
     private Inventory saveInventory;
 
@@ -91,7 +91,12 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
             resultItems[i] = entry.getItem() == null ? null : entry.getItem().clone();
             resultChances[i] = entry.getChance();
         }
-        if (recipeResults.size() > resultItems.length) {
+        if (recipeTools.size() > toolSlots.size()) {
+            this.oversized = true;
+            player.sendMessage(Component.translatable("gui.editor.feedback.recipe_oversized_readonly")
+                    .color(NamedTextColor.RED));
+        }
+        if (recipeResults.size() > resultSlots.size()) {
             // Saving would rewrite the recipe with only the results the grid can show, permanently dropping the
             // rest, so the editor refuses to save at all until the layout holds them.
             this.oversized = true;
@@ -281,10 +286,10 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
                 if (hasCursorItem) {
                     ItemStack placed = cleanCopy(cursor);
                     placed.setAmount(resultItems[idx] != null ? resultItems[idx].getAmount() : 1);
-                    resultItems[idx] = placed;
-                    if (resultChances[idx] <= 0.0) {
+                    if (resultItems[idx] == null) {
                         resultChances[idx] = 1.0;
                     }
+                    resultItems[idx] = placed;
                     selectedResult = idx;
                     clearCursor();
                 } else if (click.isRightClick()) {
@@ -313,7 +318,7 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
                     // Shift-click adjusts by 25%, plain click by 5%.
                     double step = click.isShiftClick() ? 0.25 : 0.05;
                     double chance = resultChances[selectedResult] + (click.isRightClick() ? -step : step);
-                    resultChances[selectedResult] = roundChance(Math.max(0.05, Math.min(1.0, chance)));
+                    resultChances[selectedResult] = roundChance(Math.max(0.0, Math.min(1.0, chance)));
                     render();
                 }
                 return;
@@ -345,6 +350,17 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
 
     }
 
+    private List<CuttingBoardRecipe.ResultEntry> collectResults() {
+        List<CuttingBoardRecipe.ResultEntry> results = new ArrayList<>();
+        for (int i = 0; i < resultItems.length; i++) {
+            ItemStack item = resultItems[i];
+            if (item != null && !item.getType().isAir()) {
+                results.add(new CuttingBoardRecipe.ResultEntry(item.clone(), resultChances[i]));
+            }
+        }
+        return results;
+    }
+
     private void save() {
         if (saving) return;
         if (oversized) {
@@ -357,13 +373,7 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
                     .color(NamedTextColor.RED));
             return;
         }
-        List<CuttingBoardRecipe.ResultEntry> results = new ArrayList<>();
-        for (int i = 0; i < resultItems.length; i++) {
-            ItemStack item = resultItems[i];
-            if (item != null && !item.getType().isAir()) {
-                results.add(new CuttingBoardRecipe.ResultEntry(item.clone(), resultChances[i] <= 0.0 ? 1.0 : resultChances[i]));
-            }
-        }
+        List<CuttingBoardRecipe.ResultEntry> results = collectResults();
         if (results.isEmpty()) {
             player.sendMessage(Component.translatable("gui.editor.feedback.no_result")
                     .color(NamedTextColor.RED));
