@@ -61,7 +61,7 @@ class LootParityFillTest {
         for (int bites = 0; bites <= 6; bites++) {
             Map<?, ?> child = children.get(bites);
             assertEquals("farmersdelight:cake_slice", child.get("item"));
-            assertEquals(7 - bites, ((Number) child.get("count")).intValue(),
+            assertEquals(List.of(Map.of("type", "set_count", "count", 7 - bites)), child.get("functions"),
                     "seven slices for an untouched cake, one for the last bite");
             Map<?, ?> property = firstOf(child.get("conditions"));
             assertEquals("match_block_property", property.get("type"));

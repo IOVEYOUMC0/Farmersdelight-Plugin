@@ -60,6 +60,7 @@ public final class ResourceInstaller {
                 changedFiles = autoComplete ? copyBundledResourceFiles(targetRoot) : 0;
                 changedFiles += migrateKnownResourceFixes(targetRoot);
                 if (autoComplete) {
+                    changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
                     changedFiles += CampfireSignalPackMigration.apply(
                             targetRoot.resolve("configuration").resolve("blocks.yml"));
                 }
@@ -80,6 +81,16 @@ public final class ResourceInstaller {
         int changed = migrateItemsEggTag(targetRoot.resolve("configuration").resolve("items.yml"));
         changed += migrateAnimatedGuiItem(targetRoot.resolve("configuration").resolve("gui.yml"));
         return changed;
+    }
+
+    private int migrateCakeSliceLoot(Path file) throws IOException {
+        try {
+            YamlConfiguration bundled = ConfigFileUpdater.readBundledYaml(
+                    plugin, CRAFTENGINE_RESOURCE_ROOT + "/configuration/vanilla_loots.yml");
+            return bundled == null ? 0 : CakeSlicePackMigration.apply(file, bundled);
+        } catch (InvalidConfigurationException e) {
+            throw new IOException(file + " contains invalid loot configuration", e);
+        }
     }
 
     private int migrateItemsEggTag(Path items) throws IOException {
