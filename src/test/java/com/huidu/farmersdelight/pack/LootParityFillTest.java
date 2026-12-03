@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.pack;
 
 import com.huidu.farmersdelight.util.Constants;
+import org.bukkit.DyeColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,15 +84,34 @@ class LootParityFillTest {
     }
 
     @Test
-    void candleCakeKeepsItsVanillaDrop() throws Exception {
-        assertFalse(Files.readString(LOOTS).contains("minecraft:candle_cake"),
-                "upstream slicing only reaches cake and pie block states, so the candle cake keeps dropping "
-                        + "its candle");
+    void knifeOnEveryCandleCakeAddsSevenSlicesAndKeepsTheVanillaCandle() {
+        ConfigurationSection rule = source(CFG.resolve("candle_cake_loots.yml"),
+                "farmersdelight:candle_cake_slices_from_knife");
+        var targets = new LinkedHashSet<String>();
+        targets.add("minecraft:candle_cake");
+        for (DyeColor color : DyeColor.values()) {
+            targets.add("minecraft:" + color.name().toLowerCase(Locale.ROOT) + "_candle_cake");
+        }
+
+        assertEquals("block", rule.getString("type"));
+        assertEquals(targets.size(), rule.getStringList("targets").size());
+        assertEquals(targets, new LinkedHashSet<>(rule.getStringList("targets")));
+        assertEquals("none", rule.getString("overwrite", "none"));
+        assertEquals(1, pools(rule).size());
+        assertEquals(1, pools(rule).get(0).get("rolls"));
+        assertEquals(List.of(Constants.CONDITION_IS_KNIFE), conditionTypes(rule, 0));
+        assertEquals(List.of(Map.of("type", "item", "item", "farmersdelight:cake_slice",
+                        "functions", List.of(Map.of("type", "set_count", "count", 7)))),
+                list(pools(rule).get(0).get("entries")));
     }
 
     private static ConfigurationSection source(String id) {
-        assertTrue(Files.exists(LOOTS), LOOTS.toString());
-        ConfigurationSection section = YamlConfiguration.loadConfiguration(LOOTS.toFile())
+        return source(LOOTS, id);
+    }
+
+    private static ConfigurationSection source(Path file, String id) {
+        assertTrue(Files.exists(file), file.toString());
+        ConfigurationSection section = YamlConfiguration.loadConfiguration(file.toFile())
                 .getConfigurationSection("vanilla_loots." + id);
         assertNotNull(section, id);
         return section;

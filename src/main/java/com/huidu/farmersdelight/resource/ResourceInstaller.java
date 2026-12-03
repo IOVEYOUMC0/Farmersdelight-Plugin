@@ -56,10 +56,13 @@ public final class ResourceInstaller {
         try {
             int changedFiles;
             if (Files.exists(targetRoot)) {
-                changedFiles = plugin.getConfig().getBoolean("craftengine-resources.auto-completion", true)
-                        ? copyBundledResourceFiles(targetRoot)
-                        : 0;
+                boolean autoComplete = plugin.getConfig().getBoolean("craftengine-resources.auto-completion", true);
+                changedFiles = autoComplete ? copyBundledResourceFiles(targetRoot) : 0;
                 changedFiles += migrateKnownResourceFixes(targetRoot);
+                if (autoComplete) {
+                    changedFiles += CampfireSignalPackMigration.apply(
+                            targetRoot.resolve("configuration").resolve("blocks.yml"));
+                }
             } else {
                 changedFiles = copyBundledResourceDirectory(targetRoot);
             }

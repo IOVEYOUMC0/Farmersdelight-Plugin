@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.registry;
 import com.huidu.farmersdelight.api.config.BehaviorArgRecorder;
 import com.huidu.farmersdelight.api.registry.ContentRegistration;
 import com.huidu.farmersdelight.block.behavior.BasketBlockBehavior;
+import com.huidu.farmersdelight.block.behavior.CampfireSignalSmokeBehavior;
 import com.huidu.farmersdelight.block.behavior.ConnectedRugBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CuttingBoardBlockBehavior;
@@ -59,7 +60,7 @@ public final class BehaviorRegistrar {
     private BehaviorRegistrar() {
     }
 
-    public static void registerBlockBehaviors() {
+    public static void registerBlockBehaviors(FarmersDelightPlugin plugin) {
         registerBehavior(Constants.BEHAVIOR_CONNECTED_RUG, ConnectedRugBlockBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_DOUBLE_BLOCK, DoubleBlockRugBlockBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_BASKET, BasketBlockBehavior.FACTORY);
@@ -75,6 +76,8 @@ public final class BehaviorRegistrar {
         registerBehavior(Constants.BEHAVIOR_MUSHROOM_COLONY, MushroomColonyBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_WILD_PLANT, WildPlantBlockBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_TOMATO_VINE, TomatoVineBlockBehavior.FACTORY);
+        registerBehavior(Constants.BEHAVIOR_CAMPFIRE_SIGNAL_SMOKE,
+                (block, section) -> new CampfireSignalSmokeBehavior(block, plugin));
         registerBehavior(Constants.BEHAVIOR_ORGANIC_COMPOST, OrganicCompostBlockBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_RICH_SOIL, RichSoilBlockBehavior.FACTORY);
         registerBehavior(Constants.BEHAVIOR_RICH_SOIL_FARMLAND, RichSoilFarmlandBlockBehavior.FACTORY);
@@ -132,7 +135,7 @@ public final class BehaviorRegistrar {
      */
     /** The plugin-side replay passes the live instance; there is no static fallback. */
     public static void replayContentRegistrations(FarmersDelightPlugin plugin) {
-        registerBlockBehaviors();
+        registerBlockBehaviors(plugin);
         registerItemBehaviors();
         registerFunctions(plugin);
         registerConditions();

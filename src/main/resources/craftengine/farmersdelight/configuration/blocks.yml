@@ -1801,6 +1801,7 @@ block:
       bounce_height: 0
       sync_player_position: false
       fall_damage_multiplier: 0.2
+    - type: farmersdelight:campfire_signal_smoke
     template:
     - farmersdelight:block_loot_template
     settings:
@@ -1948,6 +1949,7 @@ block:
       bounce_height: 0
       sync_player_position: false
       fall_damage_multiplier: 0.2
+    - type: farmersdelight:campfire_signal_smoke
     template:
     - farmersdelight:block_loot_template
     settings:

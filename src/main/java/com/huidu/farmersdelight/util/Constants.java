@@ -49,6 +49,7 @@ public final class Constants {
     public static final String BEHAVIOR_MUSHROOM_COLONY = "farmersdelight:mushroom_colony";
     public static final String BEHAVIOR_WILD_PLANT = "farmersdelight:wild_plant";
     public static final String BEHAVIOR_TOMATO_VINE = "farmersdelight:tomato_vine";
+    public static final String BEHAVIOR_CAMPFIRE_SIGNAL_SMOKE = "farmersdelight:campfire_signal_smoke";
     public static final String BEHAVIOR_ORGANIC_COMPOST = "farmersdelight:organic_compost";
     public static final String BEHAVIOR_RICH_SOIL = "farmersdelight:rich_soil";
     public static final String BEHAVIOR_RICH_SOIL_FARMLAND = "farmersdelight:rich_soil_farmland";

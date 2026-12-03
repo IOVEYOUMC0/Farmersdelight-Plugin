@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.pack;
 
+import com.huidu.farmersdelight.api.tag.FarmersDelightTags;
+import com.huidu.farmersdelight.util.Constants;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -9,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +23,21 @@ class ParityContentFillTest {
 
     private static final Path CFG = Path.of(
             "src/main/resources/craftengine/farmersdelight/configuration");
+
+    @Test
+    void bothSignalBalesKeepTheirFallDamageBehavior() {
+        YamlConfiguration blocks = YamlConfiguration.loadConfiguration(CFG.resolve("blocks.yml").toFile());
+        for (String bale : List.of("straw_bale", "rice_bale")) {
+            String path = "block.farmersdelight:" + bale + ".";
+            assertTrue(blocks.getStringList(path + "settings.tags")
+                    .contains(FarmersDelightTags.BLOCK_CAMPFIRE_SIGNAL_SMOKE), bale);
+            List<Map<?, ?>> behaviors = blocks.getMapList(path + "behavior");
+            assertEquals(List.of("bouncing_block", Constants.BEHAVIOR_CAMPFIRE_SIGNAL_SMOKE),
+                    behaviors.stream().map(behavior -> behavior.get("type")).toList(), bale);
+            assertEquals(0.2, behaviors.get(0).get("fall_damage_multiplier"), bale);
+        }
+    }
+
     /** Block ids are defined under any of these sections across the shipped pack files. */
     private static boolean isDefinedAnywhere(String id) throws Exception {
         try (var files = Files.list(CFG)) {

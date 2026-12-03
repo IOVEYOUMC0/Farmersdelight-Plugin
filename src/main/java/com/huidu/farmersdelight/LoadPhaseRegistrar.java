@@ -31,7 +31,7 @@ final class LoadPhaseRegistrar {
         CommonTagResolver.reload(plugin);
         new ResourceInstaller(plugin, plugin.pluginJarFile()).installCraftEngineResourcesOnce();
 
-        BehaviorRegistrar.registerBlockBehaviors();
+        BehaviorRegistrar.registerBlockBehaviors(plugin);
         BehaviorRegistrar.registerItemBehaviors();
         BehaviorRegistrar.registerFunctions(plugin);
         BehaviorRegistrar.registerConditions();
