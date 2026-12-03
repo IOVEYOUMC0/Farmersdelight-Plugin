@@ -73,7 +73,7 @@ class BlockBreakListenerTest {
     @Test
     void failedPotPackingFallsBackToDroppingThePlainPotAndContents() throws IOException {
         String source = read("src/main/java/com/huidu/farmersdelight/listener/BlockBreakListener.java");
-        int packCall = source.indexOf("wrapped = packMealInto(");
+        int packCall = source.indexOf("wrapped = PackedCookingPotItem.pack(");
         assertTrue(packCall > 0, "the pot packing call must stay in the base-item helper");
         int packCatch = source.indexOf("catch (Exception | LinkageError failure)", packCall);
         assertTrue(packCatch > packCall, "a failed packing must not escape the break cleanup");

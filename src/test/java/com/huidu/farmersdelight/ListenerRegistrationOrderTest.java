@@ -6,6 +6,7 @@ import com.huidu.farmersdelight.listener.BlockBreakListener;
 import com.huidu.farmersdelight.listener.BlockPlaceListener;
 import com.huidu.farmersdelight.listener.CakeSliceListener;
 import com.huidu.farmersdelight.listener.PumpkinCarveListener;
+import com.huidu.farmersdelight.listener.PackedPotServingListener;
 import com.huidu.farmersdelight.listener.ChunkLoadListener;
 import com.huidu.farmersdelight.listener.CraftEngineWatchdogListener;
 import com.huidu.farmersdelight.listener.CropInteractProtectionListener;
@@ -54,6 +55,7 @@ class ListenerRegistrationOrderTest {
             RecipeDiscoveryListener.class,
             BlockBreakListener.class,
             BlockPlaceListener.class,
+            PackedPotServingListener.class,
             SkilletPlaceListener.class,
             SkilletLifecycleListener.class,
             ToolAttackListener.class,

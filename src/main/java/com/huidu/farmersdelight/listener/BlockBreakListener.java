@@ -5,7 +5,6 @@ import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.api.block.FarmersDelightStation;
 import com.huidu.farmersdelight.api.block.SkilletSnapshot;
 import com.huidu.farmersdelight.api.event.FarmersDelightStationBrokenEvent;
-import com.huidu.farmersdelight.api.text.FarmersDelightText;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntityController;
@@ -17,22 +16,17 @@ import com.huidu.farmersdelight.gui.CookingPotGui;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
-import com.huidu.farmersdelight.storage.PackedCarrierCodec;
+import com.huidu.farmersdelight.storage.PackedCookingPotItem;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.StationTypes;
 import com.huidu.farmersdelight.util.Text;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
 import com.huidu.farmersdelight.util.scheduler.RegionTasks;
-import com.huidu.farmersdelight.api.compat.ce.TooltipUtils;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
-import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
 import net.momirealms.craftengine.bukkit.api.event.CustomBlockBreakEvent;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.item.Item;
-import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
@@ -50,7 +44,6 @@ import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -434,7 +427,7 @@ public class BlockBreakListener implements Listener {
 
         Item wrapped;
         try {
-            wrapped = packMealInto(potItem, behavior, packAll
+            wrapped = PackedCookingPotItem.pack(potItem, behavior.getCustomDataKey(), packAll
                     ? CookingPotBlockEntityController.saveData(entity)
                     : CookingPotBlockEntityController.savePendingMealData(entity), meal);
         } catch (Exception | LinkageError failure) {
@@ -452,28 +445,6 @@ public class BlockBreakListener implements Listener {
         plugin.getLogger().warning("Could not pack a cooking pot at " + world.getName() + " "
                 + dropLocation.getBlockX() + "," + dropLocation.getBlockY() + "," + dropLocation.getBlockZ()
                 + "; dropping its contents instead: " + failure.getMessage());
-    }
-
-    /**
-     * Writes the packed meal data, tooltip lore and fill bar into a pot item, returning the CraftEngine view
-     * that owns them (the same view the drop paths hand to CraftEngine).
-     */
-    private Item packMealInto(ItemStack potItem, CookingPotBlockBehavior behavior, CompoundTag packedData, ItemStack meal) {
-        boolean hasMeal = meal != null && !meal.getType().isAir();
-        if (hasMeal) {
-            applyMealLore(potItem, meal);
-        }
-        Item wrapped = BukkitItemManager.instance().wrap(potItem);
-        PackedCarrierCodec.write(wrapped, DataComponentKeys.CUSTOM_DATA, behavior.getCustomDataKey(), packedData);
-        if (hasMeal) {
-            // max_damage = 64, damage = 64 - servings (clamped >=1 so a full meal still shows a near-full bar;
-            // vanilla hides the bar at damage 0). Bar width then scales with the meal count.
-            int servings = Math.max(1, Math.min(64, meal.getAmount()));
-            wrapped.maxDamage(64);
-            wrapped.damage(Math.max(1, 64 - servings));
-            TooltipUtils.hideDurabilityLine(wrapped);
-        }
-        return wrapped;
     }
 
     /**
@@ -519,7 +490,7 @@ public class BlockBreakListener implements Listener {
             return;
         }
         pendingExplodedMeals.remove(key);
-        Item updated = packMealInto(spawned, pending.behavior(), pending.data(), pending.meal());
+        Item updated = PackedCookingPotItem.pack(spawned, pending.behavior().getCustomDataKey(), pending.data(), pending.meal());
         event.getEntity().setItemStack(updated.minecraftItem() instanceof ItemStack stack ? stack : spawned);
     }
 
@@ -529,74 +500,6 @@ public class BlockBreakListener implements Listener {
         }
         String customId = ItemUtils.getCustomItemId(stack);
         return itemId != null ? itemId.equals(customId) : customId == null;
-    }
-
-    private void applyMealLore(ItemStack item, ItemStack meal) {
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) {
-            return;
-        }
-        int servings = meal.getAmount();
-        List<Component> originalLore = meta.lore();
-        List<Component> lore = originalLore == null ? new ArrayList<>() : new ArrayList<>(originalLore);
-        // Display the serving count, meal icon and name with a readable server fallback.
-        Component servingsLine = FarmersDelightText.translatable(
-                servings == 1
-                        ? "farmersdelight.tooltip.cooking_pot.single_serving"
-                        : "farmersdelight.tooltip.cooking_pot.many_servings",
-                servings
-        ).color(NamedTextColor.GRAY);
-        lore.add(servingsLine.decoration(TextDecoration.ITALIC, false));
-
-        // Name line: the meal name (white), prefixed with the meal's inline icon glyph when its pack registers
-        // one (configuration/meal_icons.yml). Built from an empty root so the name keeps the normal font instead
-        // of inheriting the glyph font, which would render the letters as boxes.
-        Component name = ItemUtils.getTranslatableDisplayComponentNoAnvil(meal).colorIfAbsent(NamedTextColor.WHITE);
-        String glyphId = mealGlyphId(ItemUtils.getCustomItemId(meal), ItemUtils.getVanillaMaterialItemId(meal));
-        if (glyphId == null) {
-            lore.add(name.decoration(TextDecoration.ITALIC, false));
-        } else {
-            // The <image:...> tag stays in the lore instead of being resolved to the glyph character here:
-            // characters are allocated while the pack is generated and move when an icon set changes, whereas
-            // CraftEngine replaces this tag inside the item-lore packet with the current allocation. A pot filled
-            // before an icon update therefore keeps rendering the icon its own pack declares.
-            lore.add(Component.empty()
-                    .append(Text.deserialize("<image:" + glyphId + ">").color(NamedTextColor.WHITE))
-                    .append(Component.space())
-                    .append(name)
-                    .decoration(TextDecoration.ITALIC, false));
-            // The icon is a 16px glyph inside a 9px tooltip line: it is drawn from 8px above the baseline down
-            // to 8px below it, so the empty line after it is what keeps its lower half (and the tooltip box)
-            // inside the tooltip. Dropping it clips the icon against the line below.
-            lore.add(Component.empty());
-        }
-        meta.lore(lore);
-        item.setItemMeta(meta);
-    }
-
-    /**
-     * The inline icon a meal's own pack registers for it: <namespace>:meal_<item>, with the namespace
-     * taken from the meal's CraftEngine id, so addon packs ship icons for their own meals and this plugin only
-     * resolves them. Vanilla meals have no CraftEngine id and cannot own a pack, so they use
-     * farmersdelight:meal_<material> — this plugin owns the pot tooltip and ships those icons itself
-     * (their textures are referenced from the client's own vanilla assets, not redistributed). Returns null when
-     * the meal has no usable id, which the glyph lookup treats as "no icon".
-     */
-    static String mealGlyphId(String customItemId, String vanillaItemId) {
-        if (customItemId != null && !customItemId.isEmpty()) {
-            int separator = customItemId.indexOf(':');
-            // Exactly one colon: CraftEngine ids are namespace:value. MMOItems ids are mmoitems:<TYPE>:<ID> and
-            // have no glyph, and a namespace-less id would build an invalid key.
-            if (separator <= 0 || separator != customItemId.lastIndexOf(':')
-                    || separator == customItemId.length() - 1) {
-                return null;
-            }
-            return customItemId.substring(0, separator) + ":meal_" + customItemId.substring(separator + 1);
-        }
-        if (vanillaItemId == null || !vanillaItemId.startsWith("minecraft:")) {
-            return null;
-        }
-        return "farmersdelight:meal_" + vanillaItemId.substring("minecraft:".length());
     }
 
     private void dropCookingPotContents(World world, Location dropLocation, CookingPotBlockEntity entity,

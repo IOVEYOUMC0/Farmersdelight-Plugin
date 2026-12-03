@@ -15,6 +15,7 @@ import com.huidu.farmersdelight.listener.CraftEngineWatchdogListener;
 import com.huidu.farmersdelight.listener.CropInteractProtectionListener;
 import com.huidu.farmersdelight.listener.CakeSliceListener;
 import com.huidu.farmersdelight.listener.PumpkinCarveListener;
+import com.huidu.farmersdelight.listener.PackedPotServingListener;
 import com.huidu.farmersdelight.listener.CuttingBoardDispenseListener;
 import com.huidu.farmersdelight.listener.CuttingBoardInteractListener;
 import com.huidu.farmersdelight.listener.DamageTypeDatapackInstaller;
@@ -92,6 +93,7 @@ final class ListenerRegistry {
                 new RecipeDiscoveryListener(plugin),
                 new BlockBreakListener(plugin),
                 new BlockPlaceListener(plugin),
+                new PackedPotServingListener(),
                 new SkilletPlaceListener(plugin),
                 new SkilletLifecycleListener(plugin),
                 new ToolAttackListener(plugin),

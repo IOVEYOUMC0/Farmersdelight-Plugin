@@ -18,6 +18,7 @@ import net.momirealms.craftengine.core.entity.player.InteractionResult;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.context.UseOnContext;
+import net.momirealms.craftengine.proxy.minecraft.world.level.LevelProxy;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -73,7 +74,7 @@ public class OrganicCompostBlockBehavior extends FarmersDelightBlockBehavior imp
     static int signalFor(int maxStage, int stage) {
         int clampedMax = Math.max(0, maxStage);
         int clampedStage = Math.min(Math.max(0, stage), clampedMax);
-        return Math.min(15, Math.max(1, clampedMax + 1 - clampedStage));
+        return 1 + Math.min(14, clampedMax - clampedStage);
     }
 
     @Override
@@ -88,6 +89,15 @@ public class OrganicCompostBlockBehavior extends FarmersDelightBlockBehavior imp
         if (state == null || state.isEmpty()) return 0;
         Integer stage = state.get(config.compostingProperty());
         return stage == null ? 0 : signalFor(config.maxStage(), stage);
+    }
+
+    @Override
+    public void affectNeighborsAfterRemoval(Object thisBlock, Object[] args) {
+        // The replacement may have no analog output, so comparators behind a solid block
+        // need the outgoing compost block to trigger the native update.
+        if (args.length >= 3) {
+            LevelProxy.INSTANCE.updateNeighbourForOutputSignal(args[1], args[2], thisBlock);
+        }
     }
 
     public Key getBrownMushroomColonyId() {
