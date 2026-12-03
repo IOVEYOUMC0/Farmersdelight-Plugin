@@ -345,7 +345,8 @@ public class CuttingBoardRecipeManager {
 
         String sound = normalizeSound(ConfigSectionReader.optionalString(section, "sound", Constants.SOUND_CUTTING_BOARD_KNIFE));
         int priority = ConfigSectionReader.optionalInt(section, "priority", 0);
-        return new CuttingBoardRecipe(id, input, inputDisplay, tools, results, sound, priority);
+        return new CuttingBoardRecipe(id, input, inputDisplay, tools, results, sound, priority,
+                RecipeDiscoveryManager.discoveryTags(section));
     }
 
     private String normalizeSound(String soundStr) {

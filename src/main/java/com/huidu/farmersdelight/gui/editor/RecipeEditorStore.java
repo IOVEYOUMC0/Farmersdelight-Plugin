@@ -335,6 +335,9 @@ public final class RecipeEditorStore {
         if (recipe.getCategory() != null && !recipe.getCategory().isBlank()) {
             body.put("category", recipe.getCategory());
         }
+        if (!recipe.discoveryTags().isEmpty()) {
+            body.put("discover-on-tags", recipe.discoveryTags());
+        }
         if (recipe.getPriority() != 0) {
             body.put("priority", recipe.getPriority());
         }
@@ -381,6 +384,9 @@ public final class RecipeEditorStore {
         if (recipe.getSound() != null && !recipe.getSound().isBlank()
                 && !recipe.getSound().equals(Constants.SOUND_CUTTING_BOARD_KNIFE)) {
             body.put("sound", recipe.getSound());
+        }
+        if (!recipe.discoveryTags().isEmpty()) {
+            body.put("discover-on-tags", recipe.discoveryTags());
         }
         if (recipe.getPriority() != 0) {
             body.put("priority", recipe.getPriority());

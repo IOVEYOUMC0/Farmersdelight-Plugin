@@ -7,8 +7,14 @@ import java.util.List;
 /** A loaded cooking-pot recipe. The ingredient list and item stacks are defensively copied. */
 public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, ItemStack container,
                                boolean needsContainer, ItemStack result, float experience, int cookTime,
-                               String category, int priority) {
+                               String category, int priority, List<String> discoveryTags) {
+    public CookingPotRecipe(String id, List<RecipeIngredient> ingredients, ItemStack container, boolean needsContainer,
+                            ItemStack result, float experience, int cookTime, String category, int priority) {
+        this(id, ingredients, container, needsContainer, result, experience, cookTime, category, priority, List.of());
+    }
+
     public CookingPotRecipe {
+        discoveryTags = List.copyOf(discoveryTags);
         ingredients = ingredients == null ? List.of() : List.copyOf(ingredients);
         container = cloneOrNull(container);
         result = cloneOrNull(result);

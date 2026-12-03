@@ -12,6 +12,7 @@ import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.util.ItemUtils;
 import net.kyori.adventure.text.Component;
+import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
@@ -65,7 +66,7 @@ public final class RecipeDiscoveryManager {
     private final Map<UUID, Long> lifecycleVersions = new HashMap<>();
     private long lifecycleSequence;
     // itemId -> keys of recipes whose result or an exact-item ingredient is that item (obtain trigger). Lazy.
-    private volatile Map<String, Set<String>> obtainIndex;
+    private volatile ObtainIndex obtainIndex;
     // Every known recipe id by type. Lazy, and dropped by the same invalidation as obtainIndex.
     private volatile KnownRecipes known;
 
@@ -343,14 +344,19 @@ public final class RecipeDiscoveryManager {
     // ------------------------------------------------------------------ obtain trigger
 
     public void onObtain(Player player, String itemId) {
-        if (!enabled || !unlockOnObtain || player == null || itemId == null) {
-            return;
-        }
-        Map<String, Set<String>> index = obtainIndex();
-        Set<String> keys = index.get(itemId);
-        if (keys == null || keys.isEmpty()) {
-            return;
-        }
+        if (!enabled || !unlockOnObtain || player == null || itemId == null) return;
+        ObtainIndex index = obtainIndex();
+        ItemStack item = index.tags().isEmpty() ? null : ItemUtils.createItem(itemId);
+        unlockObtained(player, index.keysFor(itemId, tag -> ItemUtils.matchesCustomOrVanillaTag(item, tag)));
+    }
+
+    public void onObtain(Player player, ItemStack item) {
+        if (!enabled || !unlockOnObtain || player == null || item == null) return;
+        unlockObtained(player, obtainIndex().keysFor(idOf(item),
+                tag -> ItemUtils.matchesCustomOrVanillaTag(item, tag)));
+    }
+
+    private void unlockObtained(Player player, Set<String> keys) {
         // Collect newly-unlocked recipes and notify once per pickup (one item may unlock several). The
         // whole key is kept rather than the recipe id alone, because naming the recipe in the message
         // needs its type to find the recipe again.
@@ -430,27 +436,53 @@ public final class RecipeDiscoveryManager {
         return null;
     }
 
-    public void invalidateIndex() {
+    public synchronized void invalidateIndex() {
         obtainIndex = null;
         known = null;
     }
 
-    private Map<String, Set<String>> obtainIndex() {
-        Map<String, Set<String>> index = obtainIndex;
-        if (index == null) {
-            index = buildObtainIndex();
-            obtainIndex = index;
+    record ObtainIndex(Map<String, Set<String>> items, Map<String, Set<String>> tags) {
+        Set<String> keysFor(String itemId, Predicate<String> matchesTag) {
+            Set<String> exact = itemId == null ? Set.of() : items.getOrDefault(itemId, Set.of());
+            if (tags.isEmpty()) return exact;
+            Set<String> matching = new LinkedHashSet<>(exact);
+            tags.forEach((tag, keys) -> {
+                if (matchesTag.test(tag)) matching.addAll(keys);
+            });
+            return matching;
         }
-        return index;
     }
 
-    private Map<String, Set<String>> buildObtainIndex() {
-        Map<String, Set<String>> index = new ConcurrentHashMap<>();
+    static List<String> discoveryTags(ConfigurationSection recipe) {
+        return ConfigSectionReader.optionalStringList(recipe, "discover-on-tags").stream()
+                .map(String::strip)
+                .map(tag -> tag.startsWith("#") ? tag.substring(1) : tag)
+                .map(tag -> {
+                    if (!tag.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                        throw new IllegalArgumentException("Invalid item tag in discover-on-tags: " + tag);
+                    }
+                    return Key.of(tag).toString();
+                }).distinct().toList();
+    }
+
+    private ObtainIndex obtainIndex() {
+        ObtainIndex index = obtainIndex;
+        if (index != null) return index;
+        synchronized (this) {
+            if (obtainIndex == null) obtainIndex = buildObtainIndex();
+            return obtainIndex;
+        }
+    }
+
+    private ObtainIndex buildObtainIndex() {
+        Map<String, Set<String>> index = new HashMap<>();
+        Map<String, Set<String>> tags = new HashMap<>();
         // FarmersDelight cooking pot: result + exact-item ingredients. Walks the custom groups' recipes as
         // well as the default ones, because the books display the group-merged list — indexing only the
         // defaults would leave every group-only recipe permanently locked with no way to trigger it.
         for (CookingPotRecipe recipe : plugin.getCookingPotRecipes().getAllRecipes()) {
             String key = key(TYPE_COOKING_POT, recipe.getId());
+            recipe.discoveryTags().forEach(tag -> indexItem(tags, tag, key));
             indexItem(index, idOf(recipe.getResult()), key);
             for (RecipeIngredient ingredient : recipe.getIngredients()) {
                 for (String id : exactItemIds(ingredient)) {
@@ -461,6 +493,7 @@ public final class RecipeDiscoveryManager {
         // FarmersDelight cutting board: results + exact-item input.
         for (CuttingBoardRecipe recipe : plugin.getCuttingBoardRecipes().getRecipes().values()) {
             String key = key(TYPE_CUTTING_BOARD, recipe.getId());
+            recipe.discoveryTags().forEach(tag -> indexItem(tags, tag, key));
             for (CuttingBoardRecipe.ResultEntry entry : recipe.getResults()) {
                 indexItem(index, idOf(entry.getItem()), key);
             }
@@ -478,12 +511,12 @@ public final class RecipeDiscoveryManager {
                 }
             }
         }
-        return index;
+        return new ObtainIndex(Map.copyOf(index), Map.copyOf(tags));
     }
 
     private static void indexItem(Map<String, Set<String>> index, String itemId, String key) {
         if (itemId != null) {
-            index.computeIfAbsent(itemId, k -> ConcurrentHashMap.newKeySet()).add(key);
+            index.computeIfAbsent(itemId, k -> new LinkedHashSet<>()).add(key);
         }
     }
 

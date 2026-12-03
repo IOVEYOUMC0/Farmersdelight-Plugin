@@ -7,7 +7,16 @@ import java.util.List;
 import java.util.Set;
 
 public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack inputDisplay, List<ToolRequirement> tools,
-                                 List<ResultEntry> results, String sound, int priority) {
+                                 List<ResultEntry> results, String sound, int priority, List<String> discoveryTags) {
+    public CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack inputDisplay, List<ToolRequirement> tools,
+                             List<ResultEntry> results, String sound, int priority) {
+        this(id, input, inputDisplay, tools, results, sound, priority, List.of());
+    }
+
+    public CuttingBoardRecipe {
+        discoveryTags = List.copyOf(discoveryTags);
+    }
+
     public String getId() {
         return id;
     }

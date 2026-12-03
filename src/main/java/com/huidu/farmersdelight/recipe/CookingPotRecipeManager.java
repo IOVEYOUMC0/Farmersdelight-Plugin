@@ -482,7 +482,8 @@ public class CookingPotRecipeManager {
         String category = ConfigSectionReader.optionalString(section, "category", "misc");
         int priority = ConfigSectionReader.optionalInt(section, "priority", 0);
 
-        return new CookingPotRecipe(id, ingredients, container, needsContainer, result, experience, cookTime, category, priority);
+        return new CookingPotRecipe(id, ingredients, container, needsContainer, result, experience, cookTime, category,
+                priority, RecipeDiscoveryManager.discoveryTags(section));
     }
 
     /**

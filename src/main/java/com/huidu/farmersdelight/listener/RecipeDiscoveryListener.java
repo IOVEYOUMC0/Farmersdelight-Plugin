@@ -3,7 +3,6 @@ package com.huidu.farmersdelight.listener;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.event.FarmersDelightProduceEvent;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
-import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -74,10 +73,7 @@ public class RecipeDiscoveryListener implements Listener {
             return;
         }
         ItemStack stack = event.getItem().getItemStack();
-        String itemId = ItemUtils.resolveItemId(stack);
-        if (itemId != null) {
-            manager.onObtain(player, itemId);
-        }
+        manager.onObtain(player, stack);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -102,11 +98,6 @@ public class RecipeDiscoveryListener implements Listener {
         // A station may fire this event while holding its own per-block lock (BrewinAndChewin's keg pours inside
         // its per-keg monitor). Only the cheap gates above run on the firing thread; the rest is handed to the
         // player's own scheduler so no foreign lock is held and third-party listeners stay off it.
-        player.getScheduler().run(plugin, task -> {
-            String itemId = ItemUtils.resolveItemId(result);
-            if (itemId != null) {
-                manager.onObtain(player, itemId);
-            }
-        }, null);
+        player.getScheduler().run(plugin, task -> manager.onObtain(player, result), null);
     }
 }

@@ -206,7 +206,7 @@ recipes:
     locked-display: placeholder
     # Item id used for the 'placeholder' locked icon.
     locked-icon: BARRIER
-    # Auto-unlock a recipe when the player obtains its result item or one of its exact (non-tag) ingredients.
+    # Auto-unlock on the result, an exact ingredient, or a tag explicitly listed under discover-on-tags.
     unlock-on-obtain: true
     # Send the player a chat message when a recipe unlocks.
     notify: true
