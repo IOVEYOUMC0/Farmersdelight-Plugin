@@ -769,14 +769,6 @@ items:
         nutrition: 3
         saturation: 2
         can-always-eat: true
-    events:
-      - on: consume
-        functions:
-          - type: potion_effect
-            potion-effect: minecraft:speed
-            duration: 600
-            amplifier: 0
-            particles: false
     settings:
       tags:
         - c:foods/pie

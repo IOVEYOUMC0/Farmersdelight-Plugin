@@ -5,6 +5,8 @@ import com.huidu.farmersdelight.api.advancement.FarmersDelightAdvancements;
 import com.huidu.farmersdelight.api.buff.CustomBuff;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.util.scheduler.SchedulerAdapter;
+import io.papermc.paper.registry.RegistryKey;
+import io.papermc.paper.registry.tag.TagKey;
 import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.context.CommonConditions;
@@ -26,6 +28,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Collection;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -51,6 +55,7 @@ public final class ContentEffectFunction extends AbstractConditionalFunction<Con
     private final NumberProvider maximum;
     private final NumberProvider duration;
     private final boolean harmfulOnly;
+    private final TagKey<PotionEffectType> ignoredEffectTag;
     private final FarmersDelightPlugin plugin;
 
     private ContentEffectFunction(FarmersDelightPlugin plugin, ConfigSection config,
@@ -63,6 +68,8 @@ public final class ContentEffectFunction extends AbstractConditionalFunction<Con
         this.maximum = config.getNumber("max_amplifier", ConstantNumberProvider.constant(4));
         this.duration = config.getNumber("duration", ConfigConstants.CONSTANT_ZERO);
         this.harmfulOnly = config.getBoolean("harmful_only", harmfulOnlyDefault);
+        NamespacedKey ignoredTag = NamespacedKey.fromString(config.getString("ignored_effect_tag", ""));
+        this.ignoredEffectTag = ignoredTag == null ? null : TagKey.create(RegistryKey.MOB_EFFECT, ignoredTag);
     }
 
     public static Map<String, FunctionFactory<Context, ContentEffectFunction>> factories() {
@@ -121,7 +128,8 @@ public final class ContentEffectFunction extends AbstractConditionalFunction<Con
                     }
                     FarmersDelightAdvancements.award(player, id);
                 }
-                case REMOVE, REMOVE_RANDOM, UPGRADE -> mutateEffects(player, action, effect, inc, max, ticks, harmfulOnly);
+                case REMOVE_RANDOM -> removeOneRandom(player, harmfulOnly, ignoredEffectTag);
+                case REMOVE, UPGRADE -> mutateEffects(player, action, effect, inc, max, ticks);
             }
         });
     }
@@ -155,12 +163,7 @@ public final class ContentEffectFunction extends AbstractConditionalFunction<Con
     }
 
     /** Applies one effect mutation; the caller already runs on the player's owner. */
-    static void mutateEffects(Player player, Action action, String effect, int increment, int maximum,
-                              int ticks, boolean harmfulOnly) {
-        if (action == Action.REMOVE_RANDOM) {
-            removeOneRandom(player, harmfulOnly);
-            return;
-        }
+    static void mutateEffects(Player player, Action action, String effect, int increment, int maximum, int ticks) {
         String id = canonicalEffectId(effect);
         CustomBuff custom = CustomBuffRegistry.byId(id);
         boolean builtin = "farmersdelight:comfort".equals(id) || "farmersdelight:nourishment".equals(id);
@@ -190,11 +193,16 @@ public final class ContentEffectFunction extends AbstractConditionalFunction<Con
      * registered buff whose owner did not declare itself harmful; a throwing reporter is skipped so one broken
      * addon cannot make the whole action fail.
      */
-    private static void removeOneRandom(Player player, boolean harmfulOnly) {
+    private static void removeOneRandom(Player player, boolean harmfulOnly, TagKey<PotionEffectType> ignoredTag) {
+        Registry<PotionEffectType> effects = Registry.EFFECT;
+        Collection<PotionEffectType> ignored = ignoredTag != null && effects.hasTag(ignoredTag)
+                ? Set.copyOf(effects.getTagValues(ignoredTag)) : Set.of();
         List<Runnable> ordinary = new ArrayList<>();
         List<Runnable> fallback = new ArrayList<>();
         for (PotionEffect present : player.getActivePotionEffects()) {
-            if (!harmfulOnly || isHarmful(present.getType().getKey().getKey())) {
+            boolean harmful = ignoredTag == null ? isHarmful(present.getType().getKey().getKey())
+                    : present.getType().getEffectCategory() == PotionEffectType.Category.HARMFUL;
+            if (!ignored.contains(present.getType()) && (!harmfulOnly || harmful)) {
                 ordinary.add(() -> player.removePotionEffect(present.getType()));
             }
         }

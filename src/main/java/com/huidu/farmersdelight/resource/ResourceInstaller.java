@@ -3,6 +3,8 @@ package com.huidu.farmersdelight.resource;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.config.ConfigFileUpdater;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.util.yaml.BukkitYamlValueWriter;
+import com.huidu.farmersdelight.util.yaml.YamlFileTransaction;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -61,6 +63,7 @@ public final class ResourceInstaller {
                 changedFiles += migrateKnownResourceFixes(targetRoot);
                 if (autoComplete) {
                     changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
+                    changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
                     changedFiles += CampfireSignalPackMigration.apply(
                             targetRoot.resolve("configuration").resolve("blocks.yml"));
                 }
@@ -91,6 +94,39 @@ public final class ResourceInstaller {
         } catch (InvalidConfigurationException e) {
             throw new IOException(file + " contains invalid loot configuration", e);
         }
+    }
+
+    private int migratePumpkinSliceEffect(Path file) throws IOException {
+        try {
+            var bundled = ConfigFileUpdater.readBundledYaml(plugin, CRAFTENGINE_RESOURCE_ROOT + "/configuration/items.yml");
+            return bundled == null ? 0 : removeDuplicatePumpkinSliceEffect(file, bundled);
+        } catch (InvalidConfigurationException e) {
+            throw new IOException(file + " contains invalid item configuration", e);
+        }
+    }
+
+    static int removeDuplicatePumpkinSliceEffect(Path file, ConfigurationSection bundled)
+            throws IOException, InvalidConfigurationException {
+        if (!Files.isRegularFile(file)) {
+            return 0;
+        }
+        var installed = ConfigFileUpdater.readYamlFile(file);
+        String item = "farmersdelight:pumpkin_pie_slice";
+        String template = "farmersdelight:pie_slice_template";
+        String itemPath = "items." + item;
+        String templateEvents = "templates." + template + ".events";
+        List<?> defaultEvents = bundled.getList(templateEvents);
+        if (defaultEvents == null || defaultEvents.isEmpty() || !template.equals(installed.getString(itemPath + ".template"))
+                || !defaultEvents.equals(installed.getList(itemPath + ".events"))
+                || !defaultEvents.equals(installed.getList(templateEvents))) {
+            return 0;
+        }
+        var edit = new YamlFileTransaction.RemoveValue(List.of("items", item, "events"));
+        var result = YamlFileTransaction.apply(file, List.of(edit), BukkitYamlValueWriter.INSTANCE, null);
+        if (!result.written()) {
+            throw new IOException(file + ": " + result.reason());
+        }
+        return 1;
     }
 
     private int migrateItemsEggTag(Path items) throws IOException {
