@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.listener;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.event.FarmersDelightProduceEvent;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
+import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -74,6 +75,15 @@ public class RecipeDiscoveryListener implements Listener {
         }
         ItemStack stack = event.getItem().getItemStack();
         manager.onObtain(player, stack);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInventorySlotChange(PlayerInventorySlotChangeEvent event) {
+        // CraftEngine suppresses vanilla criteria for custom stacks. Recipe discovery uses their custom IDs.
+        RecipeDiscoveryManager manager = plugin.getRecipeDiscoveryManager();
+        if (manager != null && manager.isEnabled() && manager.isUnlockOnObtain()) {
+            manager.onInventoryChange(event.getPlayer(), event.getNewItemStack());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

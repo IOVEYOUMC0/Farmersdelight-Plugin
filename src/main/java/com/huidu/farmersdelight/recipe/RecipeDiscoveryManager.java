@@ -24,8 +24,11 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -45,6 +48,7 @@ public final class RecipeDiscoveryManager {
     public static final String TYPE_CUTTING_BOARD = "farmersdelight:cutting_board";
 
     private static final String DATA_FILE = "recipe-discovery.yml";
+    private static final String TRIGGERS_FILE = "recipes/discovery_triggers.json";
 
     private final FarmersDelightPlugin plugin;
     private final File dataFile;
@@ -67,6 +71,8 @@ public final class RecipeDiscoveryManager {
     private long lifecycleSequence;
     // itemId -> keys of recipes whose result or an exact-item ingredient is that item (obtain trigger). Lazy.
     private volatile ObtainIndex obtainIndex;
+    private volatile RecipeUnlockRules rules = RecipeUnlockRules.EMPTY;
+    private boolean syncVanillaBook; // captured in the obtain index under this monitor
     // Every known recipe id by type. Lazy, and dropped by the same invalidation as obtainIndex.
     private volatile KnownRecipes known;
 
@@ -129,7 +135,6 @@ public final class RecipeDiscoveryManager {
         boolean wasEnabled = enabled;
         runAsync.test(this::save);
         readConfig();
-        invalidateIndex();
         if (enabled && !wasEnabled) {
             loadData();
         }
@@ -137,13 +142,40 @@ public final class RecipeDiscoveryManager {
 
     private void readConfig() {
         ConfigurationSection section = config.get();
-        enabled = section != null && ConfigSectionReader.optionalBoolean(section, "enabled", false);
+        boolean discoveryEnabled = section != null && ConfigSectionReader.optionalBoolean(section, "enabled", false);
+        boolean useUpstream = section == null || ConfigSectionReader.optionalBoolean(section, "use-upstream-triggers", true);
+        RecipeUnlockRules nextRules = rules;
+        if (!discoveryEnabled || !useUpstream) {
+            nextRules = RecipeUnlockRules.EMPTY;
+        } else if (nextRules == RecipeUnlockRules.EMPTY && plugin != null) {
+            nextRules = loadRules();
+        }
         String lockedDisplay = section == null ? "placeholder" : ConfigSectionReader.optionalString(section, "locked-display", "placeholder");
-        hideLocked = "hidden".equalsIgnoreCase(lockedDisplay);
-        unlockOnObtain = section == null || ConfigSectionReader.optionalBoolean(section, "unlock-on-obtain", true);
-        notifyOnUnlock = section == null || ConfigSectionReader.optionalBoolean(section, "notify", true);
         Material icon = section == null ? null : Material.matchMaterial(ConfigSectionReader.optionalString(section, "locked-icon", "BARRIER"));
-        lockedIcon = icon != null ? icon : Material.BARRIER;
+        synchronized (this) {
+            hideLocked = "hidden".equalsIgnoreCase(lockedDisplay);
+            unlockOnObtain = section == null || ConfigSectionReader.optionalBoolean(section, "unlock-on-obtain", true);
+            notifyOnUnlock = section == null || ConfigSectionReader.optionalBoolean(section, "notify", true);
+            lockedIcon = icon != null ? icon : Material.BARRIER;
+            syncVanillaBook = section != null && ConfigSectionReader.optionalBoolean(section, "sync-vanilla-book", false);
+            rules = nextRules;
+            invalidateIndex();
+            enabled = discoveryEnabled;
+        }
+    }
+
+    private RecipeUnlockRules loadRules() {
+        try (var stream = plugin.getResource(TRIGGERS_FILE)) {
+            if (stream == null) {
+                throw new IOException("Missing bundled trigger rules");
+            }
+            try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+                return RecipeUnlockRules.read(reader);
+            }
+        } catch (IOException | RuntimeException e) {
+            I18n.logWarning("plugin.recipe_load_failed", "file", TRIGGERS_FILE, "error", e.getMessage());
+            return RecipeUnlockRules.EMPTY;
+        }
     }
 
     public ItemStack lockedPlaceholder(Player viewer) {
@@ -346,14 +378,49 @@ public final class RecipeDiscoveryManager {
     public void onObtain(Player player, String itemId) {
         if (!enabled || !unlockOnObtain || player == null || itemId == null) return;
         ObtainIndex index = obtainIndex();
-        ItemStack item = index.tags().isEmpty() ? null : ItemUtils.createItem(itemId);
-        unlockObtained(player, index.keysFor(itemId, tag -> ItemUtils.matchesCustomOrVanillaTag(item, tag)));
+        ItemStack item = index.tags().isEmpty() && index.rules() == RecipeUnlockRules.EMPTY ? null : ItemUtils.createItem(itemId);
+        processInventoryItem(player, item, itemId, index, false);
     }
 
     public void onObtain(Player player, ItemStack item) {
         if (!enabled || !unlockOnObtain || player == null || item == null) return;
         unlockObtained(player, obtainIndex().keysFor(idOf(item),
                 tag -> ItemUtils.matchesCustomOrVanillaTag(item, tag)));
+    }
+
+    public void onInventoryChange(Player player, ItemStack item) {
+        if (!enabled || !unlockOnObtain || item == null || item.isEmpty()) return;
+        processInventoryItem(player, item, idOf(item), obtainIndex(), true);
+    }
+
+    private void processInventoryItem(Player player, ItemStack item, String itemId, ObtainIndex index,
+                                      boolean includeVanillaBook) {
+        Predicate<String> hasTag = tag -> ItemUtils.matchesCustomOrVanillaTag(item, tag);
+        Set<String> legacy = index.keysFor(itemId, hasTag);
+        RecipeUnlockRules.Matches matches = index.rules().match(itemId, hasTag,
+                () -> inventoryMatcher(player.getInventory().getContents()), includeVanillaBook && index.syncVanillaBook());
+        if (matches.stations().isEmpty()) {
+            unlockObtained(player, legacy);
+        } else {
+            Set<String> stationKeys = new LinkedHashSet<>(legacy);
+            stationKeys.addAll(matches.stations());
+            unlockObtained(player, stationKeys);
+        }
+        if (!matches.vanilla().isEmpty()) {
+            player.discoverRecipes(matches.vanilla());
+        }
+    }
+
+    private static Predicate<String> inventoryMatcher(ItemStack[] contents) {
+        Set<String> ids = new HashSet<>();
+        for (ItemStack item : contents) {
+            if (item != null && !item.isEmpty()) {
+                ids.add(idOf(item));
+            }
+        }
+        return selector -> selector.startsWith("#")
+                ? Arrays.stream(contents).anyMatch(item -> ItemUtils.matchesCustomOrVanillaTag(item, selector))
+                : ids.contains(selector);
     }
 
     private void unlockObtained(Player player, Set<String> keys) {
@@ -368,7 +435,7 @@ public final class RecipeDiscoveryManager {
             }
             String typeId = key.substring(0, sep);
             String recipeId = key.substring(sep + 1);
-            if (unlock(player.getUniqueId(), typeId, recipeId, Source.OBTAIN)) {
+            if (isKnownRecipe(typeId, recipeId) && unlock(player.getUniqueId(), typeId, recipeId, Source.OBTAIN)) {
                 newlyUnlocked.add(key);
             }
         }
@@ -441,7 +508,8 @@ public final class RecipeDiscoveryManager {
         known = null;
     }
 
-    record ObtainIndex(Map<String, Set<String>> items, Map<String, Set<String>> tags) {
+    record ObtainIndex(Map<String, Set<String>> items, Map<String, Set<String>> tags,
+                       RecipeUnlockRules rules, boolean syncVanillaBook) {
         Set<String> keysFor(String itemId, Predicate<String> matchesTag) {
             Set<String> exact = itemId == null ? Set.of() : items.getOrDefault(itemId, Set.of());
             if (tags.isEmpty()) return exact;
@@ -483,6 +551,7 @@ public final class RecipeDiscoveryManager {
         for (CookingPotRecipe recipe : plugin.getCookingPotRecipes().getAllRecipes()) {
             String key = key(TYPE_COOKING_POT, recipe.getId());
             recipe.discoveryTags().forEach(tag -> indexItem(tags, tag, key));
+            if (rules.hasStationRule(key)) continue;
             indexItem(index, idOf(recipe.getResult()), key);
             for (RecipeIngredient ingredient : recipe.getIngredients()) {
                 for (String id : exactItemIds(ingredient)) {
@@ -494,6 +563,7 @@ public final class RecipeDiscoveryManager {
         for (CuttingBoardRecipe recipe : plugin.getCuttingBoardRecipes().getRecipes().values()) {
             String key = key(TYPE_CUTTING_BOARD, recipe.getId());
             recipe.discoveryTags().forEach(tag -> indexItem(tags, tag, key));
+            if (rules.hasStationRule(key)) continue;
             for (CuttingBoardRecipe.ResultEntry entry : recipe.getResults()) {
                 indexItem(index, idOf(entry.getItem()), key);
             }
@@ -505,13 +575,14 @@ public final class RecipeDiscoveryManager {
         for (RecipeType type : FarmersDelightApi.get().recipeTypes()) {
             for (ViewableRecipe recipe : type.recipes()) {
                 String key = key(type.id(), recipe.id());
+                if (rules.hasStationRule(key)) continue;
                 indexItem(index, idOf(recipe.result()), key);
                 for (ItemStack input : recipe.inputs()) {
                     indexItem(index, idOf(input), key);
                 }
             }
         }
-        return new ObtainIndex(Map.copyOf(index), Map.copyOf(tags));
+        return new ObtainIndex(Map.copyOf(index), Map.copyOf(tags), rules, syncVanillaBook);
     }
 
     private static void indexItem(Map<String, Set<String>> index, String itemId, String key) {
@@ -561,11 +632,11 @@ public final class RecipeDiscoveryManager {
     // index runs on, so an addon that mutates its own recipe list without telling the api is stale in both.
     private KnownRecipes known() {
         KnownRecipes cached = known;
-        if (cached == null) {
-            cached = buildKnownRecipes();
-            known = cached;
+        if (cached != null) return cached;
+        synchronized (this) {
+            if (known == null) known = buildKnownRecipes();
+            return known;
         }
-        return cached;
     }
 
     private KnownRecipes buildKnownRecipes() {

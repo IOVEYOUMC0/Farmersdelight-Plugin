@@ -206,8 +206,14 @@ recipes:
     locked-display: placeholder
     # Item id used for the 'placeholder' locked icon.
     locked-icon: BARRIER
-    # Auto-unlock on the result, an exact ingredient, or a tag explicitly listed under discover-on-tags.
+    # Discover recipes when the relevant items enter the inventory.
     unlock-on-obtain: true
+    # Use bundled upstream inventory criteria where available.
+    # Other station recipes use their result, exact ingredients, and any explicit discover-on-tags.
+    use-upstream-triggers: true
+    # Also grant matching recipes in the vanilla book. Requires use-upstream-triggers.
+    # Disable CraftEngine's own auto-unlock for these recipes to use only upstream criteria.
+    sync-vanilla-book: false
     # Send the player a chat message when a recipe unlocks.
     notify: true
 

@@ -24,7 +24,7 @@ class RecipeDiscoveryTagTest {
                 RecipeDiscoveryManager.discoveryTags(yaml.getConfigurationSection("sauce")));
         var index = new RecipeDiscoveryManager.ObtainIndex(
                 Map.of("demo:cherry_tomato", Set.of("pot sauce", "pot existing_exact")),
-                Map.of("c:crops/tomato", Set.of("pot sauce")));
+                Map.of("c:crops/tomato", Set.of("pot sauce")), RecipeUnlockRules.EMPTY, false);
         assertEquals(Set.of("pot sauce", "pot existing_exact"),
                 index.keysFor("demo:cherry_tomato", "c:crops/tomato"::equals));
         assertEquals(Set.of("pot sauce"), index.keysFor("demo:second_tomato", "c:crops/tomato"::equals));
