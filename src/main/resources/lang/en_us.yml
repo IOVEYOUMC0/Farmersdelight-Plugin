@@ -416,6 +416,7 @@ command:
   runtime_management_refused: "<yellow>[{plugin}]</yellow> <red>This plugin does not support runtime management. /stop and restart the server to apply changes."
   recipe_discovery_usage: "<yellow>/fd recipe discovery unlock|lock <type> <recipeId|all> [player]</yellow> <gray>|</gray> <yellow>/fd recipe discovery unlock|lock all [player]</yellow> <gray>|</gray> <yellow>/fd recipe discovery list [type] [player]</yellow> <gray>|</gray> <yellow>/fd recipe discovery status [player]</yellow>"
   recipe_discovery_unavailable: "<red>Recipe discovery is not available right now."
+  recipe_discovery_storage_unavailable: "Could not read recipe discovery data. Try again shortly."
   recipe_discovery_feature_off: "<gold>⚠ </gold><gray>Recipe discovery is disabled in the config — the stored state is still updated, but every recipe reads as unlocked until you enable it.</gray>"
   recipe_discovery_unlocked: "{prefix}<white>Unlocked <white>{count}</white> <gray>recipe(s) of</gray> <yellow>{type}</yellow> <gray>for</gray> <white>{player}</white></white>"
   recipe_discovery_locked: "{prefix}<white>Locked <white>{count}</white> <gray>recipe(s) of</gray> <yellow>{type}</yellow> <gray>for</gray> <white>{player}</white></white>"

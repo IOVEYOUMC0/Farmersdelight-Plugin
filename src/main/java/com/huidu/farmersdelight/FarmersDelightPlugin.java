@@ -383,22 +383,11 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
         specialRecipeRegistry = new SpecialRecipeRegistry();
         SpecialRecipeLoader.load(this, specialRecipeRegistry);
-        // Periodic flush so unlocks survive a crash (no-op while unchanged, ~5 min). File write runs async,
-        // off the Folia global region thread.
+        // Coalesce changes, including quits, into one asynchronous SQLite batch.
         scheduler().runRepeating(() -> {
             RecipeDiscoveryManager manager = recipeDiscoveryManager;
-            // Skip the async hop entirely while the feature is off: there is nothing to flush, and the
-            // flag can be turned on by a reload, so the task stays registered rather than being cancelled.
-            if (manager != null && manager.isEnabled()) {
-                // A refused task is not a lost flush: the state stays dirty and the next round retries.
-                scheduler().tryRunAsync(() -> {
-                    RecipeDiscoveryManager current = recipeDiscoveryManager;
-                    if (current != null && current.isEnabled()) {
-                        current.save();
-                    }
-                });
-            }
-        }, 6000L, 6000L);
+            if (manager != null) manager.queueSave();
+        }, 100L, 100L);
     }
 
     /** Listeners, tick manager and the block managers that own per-chunk state. */

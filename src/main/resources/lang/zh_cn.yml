@@ -416,6 +416,7 @@ command:
   runtime_management_refused: "<yellow>[{plugin}]</yellow> <red>本插件不支持在运行时卸载或重载。请执行 /stop 停服后重新启动服务器以应用改动。"
   recipe_discovery_usage: "<yellow>/fd recipe discovery unlock|lock <类型> <配方id|all> [玩家]</yellow> <gray>|</gray> <yellow>/fd recipe discovery unlock|lock all [玩家]</yellow> <gray>|</gray> <yellow>/fd recipe discovery list [类型] [玩家]</yellow> <gray>|</gray> <yellow>/fd recipe discovery status [玩家]</yellow>"
   recipe_discovery_unavailable: "<red>配方解锁功能当前不可用。"
+  recipe_discovery_storage_unavailable: "暂时无法读取配方发现记录，请稍后重试。"
   recipe_discovery_feature_off: "<gold>⚠ </gold><gray>配置中未启用配方解锁——数据仍会写入，但在启用之前所有配方都显示为已解锁。</gray>"
   recipe_discovery_unlocked: "{prefix}<white>已为 <white>{player}</white> <gray>解锁</gray> <yellow>{type}</yellow> <gray>的</gray> <white>{count}</white> <gray>个配方</gray></white>"
   recipe_discovery_locked: "{prefix}<white>已为 <white>{player}</white> <gray>锁定</gray> <yellow>{type}</yellow> <gray>的</gray> <white>{count}</white> <gray>个配方</gray></white>"

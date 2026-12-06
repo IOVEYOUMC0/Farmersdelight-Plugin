@@ -19,6 +19,7 @@ AGPL 第 13 条还要求：**如果你修改后的版本通过网络对外提供
 |---|---|---|---|
 | 贴图、配方、数值、游戏行为 | Farmer's Delight（Minecraft 模组） | vectorwing | MIT |
 | bStats（shade 进 jar，重定位到 `com.huidu.farmersdelight.libs`） | bStats | Bastian Oppermann | MIT |
+| SQLite JDBC 驱动和原生库 | [Xerial SQLite JDBC](https://github.com/xerial/sqlite-jdbc) | Xerial 项目贡献者 | Apache-2.0。随 JAR 保留驱动附带的授权文本。 |
 
 MIT 与 AGPL-3.0 兼容，第三方内容的 MIT 声明随 jar 分发，完整文本见
 `src/main/resources/NOTICE.txt`（也就是打进发布 jar 的那一份）。

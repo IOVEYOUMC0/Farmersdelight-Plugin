@@ -1,6 +1,5 @@
 package com.huidu.farmersdelight.recipe;
 
-import com.huidu.farmersdelight.api.config.ConfigFileUpdater;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
@@ -16,17 +15,15 @@ import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -37,7 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -47,28 +45,37 @@ public final class RecipeDiscoveryManager {
     public static final String TYPE_COOKING_POT = "farmersdelight:cooking_pot";
     public static final String TYPE_CUTTING_BOARD = "farmersdelight:cutting_board";
 
-    private static final String DATA_FILE = "recipe-discovery.yml";
+    private static final long RETRY_DELAY = TimeUnit.SECONDS.toNanos(5);
+    private static final int LOADS_PER_TASK = 64;
     private static final String TRIGGERS_FILE = "recipes/discovery_triggers.json";
 
     private final FarmersDelightPlugin plugin;
-    private final File dataFile;
+    private final RecipeDiscoveryStore store;
     private final Supplier<ConfigurationSection> config;
     private final Predicate<Runnable> runAsync;
     private final Consumer<FarmersDelightRecipeDiscoveryEvent> eventSink;
-    private final SnapshotWriter writer;
 
-    @FunctionalInterface
-    interface SnapshotWriter {
-        void write(Path path, String yaml) throws IOException;
+    private static final class PlayerData {
+        final Set<String> unlocked = new HashSet<>();
+        final Map<String, Boolean> changes = new HashMap<>();
+        CompletableFuture<Boolean> loading;
+        long retryAfter;
+        boolean loaded;
+        boolean online;
+        boolean evict;
+        int commandUsers;
     }
-    private volatile Map<UUID, Set<String>> diskSnapshot;
-    private boolean diskLoadPending;
-    private final Map<UUID, Set<String>> pendingLocks = new HashMap<>();
-    // playerId -> set of "<typeId> <recipeId>" keys (space-separated; neither id contains a space).
-    private final Map<UUID, Set<String>> unlocked = new ConcurrentHashMap<>();
-    // Join/quit work is asynchronous; a generation lets stale tasks become no-ops after a fast reconnect.
-    private final Map<UUID, Long> lifecycleVersions = new HashMap<>();
-    private long lifecycleSequence;
+
+    private record PlayerLoad(UUID playerId, PlayerData data, CompletableFuture<Boolean> ready) {}
+
+    // Player state is guarded by this monitor. Storage never runs while it is held.
+    private final Map<UUID, PlayerData> players = new HashMap<>();
+    private final Set<UUID> dirtyPlayers = new HashSet<>();
+    private final ArrayDeque<PlayerLoad> pendingLoads = new ArrayDeque<>();
+    private final Object storageLock = new Object();
+    private boolean saveQueued;
+    private boolean loadQueued;
+    private long nextStorageWarning;
     // itemId -> keys of recipes whose result or an exact-item ingredient is that item (obtain trigger). Lazy.
     private volatile ObtainIndex obtainIndex;
     private volatile RecipeUnlockRules rules = RecipeUnlockRules.EMPTY;
@@ -83,22 +90,9 @@ public final class RecipeDiscoveryManager {
     private volatile boolean unlockOnObtain; // unlock when a recipe's result / exact ingredient is obtained
     private volatile boolean notifyOnUnlock; // chat message when a recipe unlocks
     private volatile Material lockedIcon = Material.BARRIER;
-    private volatile boolean dirty;
-    // Players whose cache entry has to go, but only once a flush has actually written them. A failed write
-    // leaves the file stale, and `unlocked` then holds the only copy of everything discovered since the last
-    // successful one, so dropping the entry at quit time would throw those unlocks away for good.
-    private final Set<UUID> pendingEvictions = new HashSet<>();
-    // Serializes the disk-write half of save() only. The monitor that guards the unlock table must never be
-    // held across file I/O: region threads call isUnlocked/unlock/ensureLoaded while a flush is running.
-    private final Object writeLock = new Object();
-    // Flush ordering. Snapshots are taken under the monitor, writes happen outside it, so two flushes can
-    // overlap; a flush that captured an older view must not overwrite the file (or diskSnapshot) after a
-    // newer flush already committed, even when it loses the writeLock race.
-    private long saveSequence;      // guarded by this
-    private long writtenSequence;   // guarded by this (read/updated while holding writeLock for ordering)
-
     public RecipeDiscoveryManager(FarmersDelightPlugin plugin) {
-        this(plugin, new File(plugin.getDataFolder(), DATA_FILE),
+        this(plugin, new RecipeDiscoveryStore(plugin.getDataFolder().toPath().resolve("recipe-discovery.db"),
+                        plugin.getDataFolder().toPath().resolve("recipe-discovery.yml")),
                 () -> plugin.getFirstConfigSection("recipes.discovery", "recipe-discovery"),
                 task -> plugin.scheduler().tryRunAsync(task),
                 event -> {
@@ -107,36 +101,32 @@ public final class RecipeDiscoveryManager {
                     } else {
                         plugin.scheduler().run(() -> Bukkit.getPluginManager().callEvent(event));
                     }
-                },
-                (path, yaml) -> ConfigFileUpdater.writeStringAtomically(path, yaml, true));
+                });
     }
 
-    RecipeDiscoveryManager(FarmersDelightPlugin plugin, File dataFile, Supplier<ConfigurationSection> config,
-                           Predicate<Runnable> runAsync, Consumer<FarmersDelightRecipeDiscoveryEvent> eventSink,
-                           SnapshotWriter writer) {
+    RecipeDiscoveryManager(FarmersDelightPlugin plugin, RecipeDiscoveryStore store,
+                           Supplier<ConfigurationSection> config, Predicate<Runnable> runAsync,
+                           Consumer<FarmersDelightRecipeDiscoveryEvent> eventSink) {
         this.plugin = plugin;
-        this.dataFile = dataFile;
+        this.store = store;
         this.config = config;
         this.runAsync = runAsync;
         this.eventSink = eventSink;
-        this.writer = writer;
     }
 
     public void load() {
         readConfig();
-        // With the feature off nothing ever reads the unlock table, so parsing the whole player file at
-        // boot buys nothing. It is loaded on the reload that turns the feature on instead.
         if (enabled) {
-            loadData();
+            runAsync.test(this::initializeStore);
         }
     }
 
     public void reloadConfig() {
         boolean wasEnabled = enabled;
-        runAsync.test(this::save);
+        queueSave();
         readConfig();
         if (enabled && !wasEnabled) {
-            loadData();
+            runAsync.test(this::initializeStore);
         }
     }
 
@@ -201,88 +191,80 @@ public final class RecipeDiscoveryManager {
         return unlockOnObtain;
     }
 
-    public synchronized long markJoin(UUID playerId) {
-        boolean wasPending = pendingEvictions.remove(playerId);
-        if (!enabled && !wasPending && !lifecycleVersions.containsKey(playerId)) {
-            return 0;
-        }
-        return markLifecycle(playerId);
+    public synchronized void join(UUID playerId) {
+        PlayerData existing = players.get(playerId);
+        if (!enabled && existing == null) return;
+        PlayerData data = existing != null ? existing : playerData(playerId);
+        data.online = true;
+        data.evict = false;
+        if (enabled) requestLoad(playerId, data);
     }
 
-    public synchronized long markQuit(UUID playerId) {
-        if (!lifecycleVersions.containsKey(playerId)
-                && !unlocked.containsKey(playerId) && !pendingLocks.containsKey(playerId)) {
-            return 0;
-        }
-        long version = markLifecycle(playerId);
-        retainUntilWritten(playerId, version);
-        return lifecycleVersions.containsKey(playerId) ? version : 0;
+    public synchronized void quit(UUID playerId) {
+        PlayerData data = players.get(playerId);
+        if (data == null) return;
+        data.online = false;
+        data.evict = true;
+        discardIfIdle(playerId, data);
     }
 
-    private long markLifecycle(UUID playerId) {
-        long version = ++lifecycleSequence;
-        lifecycleVersions.put(playerId, version);
-        return version;
+    public synchronized CompletableFuture<Boolean> prepareCommand(UUID playerId) {
+        PlayerData data = playerData(playerId);
+        data.commandUsers++;
+        return requestLoad(playerId, data);
     }
 
-    private boolean isCurrent(UUID playerId, long version) {
-        return version != 0 && lifecycleVersions.getOrDefault(playerId, 0L) == version;
+    public synchronized void releaseCommand(UUID playerId) {
+        PlayerData data = players.get(playerId);
+        data.commandUsers--;
+        if (!data.online) data.evict = true;
+        discardIfIdle(playerId, data);
     }
 
-    public boolean isUnlocked(UUID playerId, String typeId, String recipeId) {
-        if (!enabled) {
-            return true;
-        }
-        if (playerId == null || typeId == null || recipeId == null) {
-            return true;
-        }
-        ensureLoaded(playerId);
-        Set<String> set = unlocked.get(playerId);
-        return set != null && set.contains(key(typeId, recipeId));
+    public synchronized boolean isUnlocked(UUID playerId, String typeId, String recipeId) {
+        if (!enabled || playerId == null || typeId == null || recipeId == null) return true;
+        PlayerData data = playerData(playerId);
+        if (!data.loaded) requestLoad(playerId, data);
+        return data.unlocked.contains(key(typeId, recipeId));
     }
 
     public boolean unlock(UUID playerId, String typeId, String recipeId) {
         return unlock(playerId, typeId, recipeId, Source.API);
     }
 
-    public synchronized boolean unlock(UUID playerId, String typeId, String recipeId, Source source) {
-        if (playerId == null || typeId == null || recipeId == null) {
-            return false;
+    public boolean unlock(UUID playerId, String typeId, String recipeId, Source source) {
+        if (playerId == null || typeId == null || recipeId == null) return false;
+        synchronized (this) {
+            PlayerData data = playerData(playerId);
+            if (!data.loaded) requestLoad(playerId, data);
+            String key = key(typeId, recipeId);
+            if (!data.unlocked.add(key)) return false;
+            rememberChange(playerId, data, key, true);
         }
-        // Before computeIfAbsent, or an unlock for an evicted player would start from an empty set and the
-        // next flush would write that back over everything they had already discovered.
-        ensureLoaded(playerId);
-        Set<String> set = unlocked.computeIfAbsent(playerId, k -> ConcurrentHashMap.newKeySet());
-        // add() runs after computeIfAbsent has returned, so no map bin lock is held while the event fires.
-        Set<String> locks = pendingLocks.get(playerId);
-        if (locks != null) locks.remove(key(typeId, recipeId));
-        boolean added = set.add(key(typeId, recipeId));
-        if (added) {
-            dirty = true;
-            fireChanged(playerId, typeId, recipeId, Action.UNLOCK, source);
-        }
-        return added;
+        fireChanged(playerId, typeId, recipeId, Action.UNLOCK, source);
+        return true;
     }
 
     public void lock(UUID playerId, String typeId, String recipeId) {
         lock(playerId, typeId, recipeId, Source.API);
     }
 
-    public synchronized boolean lock(UUID playerId, String typeId, String recipeId, Source source) {
-        if (playerId == null || typeId == null || recipeId == null) {
-            return false;
+    public boolean lock(UUID playerId, String typeId, String recipeId, Source source) {
+        if (playerId == null || typeId == null || recipeId == null) return false;
+        synchronized (this) {
+            PlayerData data = playerData(playerId);
+            if (!data.loaded) requestLoad(playerId, data);
+            String key = key(typeId, recipeId);
+            if (!data.unlocked.remove(key) && data.loaded) return false;
+            rememberChange(playerId, data, key, false);
         }
-        ensureLoaded(playerId);
-        Set<String> set = unlocked.get(playerId);
-        boolean pending = diskSnapshot == null;
-        if (pending) pendingLocks.computeIfAbsent(playerId, ignored -> new HashSet<>()).add(key(typeId, recipeId));
-        boolean removed = set != null && set.remove(key(typeId, recipeId));
-        removed |= pending;
-        if (removed) {
-            dirty = true;
-            fireChanged(playerId, typeId, recipeId, Action.LOCK, source);
-        }
-        return removed;
+        fireChanged(playerId, typeId, recipeId, Action.LOCK, source);
+        return true;
+    }
+
+    private void rememberChange(UUID playerId, PlayerData data, String key, boolean unlocked) {
+        data.changes.put(key, unlocked);
+        dirtyPlayers.add(playerId);
     }
 
     public int unlockAll(UUID playerId) {
@@ -357,18 +339,14 @@ public final class RecipeDiscoveryManager {
         eventSink.accept(new FarmersDelightRecipeDiscoveryEvent(playerId, typeId, recipeId, action, source));
     }
 
-    public Set<String> unlockedOf(UUID playerId, String typeId) {
+    public synchronized Set<String> unlockedOf(UUID playerId, String typeId) {
+        if (playerId == null) return Set.of();
+        PlayerData data = playerData(playerId);
+        if (!data.loaded) requestLoad(playerId, data);
         Set<String> result = new HashSet<>();
-        ensureLoaded(playerId);
-        Set<String> set = unlocked.get(playerId);
-        if (set == null) {
-            return result;
-        }
         String prefix = typeId + " ";
-        for (String entry : set) {
-            if (entry.startsWith(prefix)) {
-                result.add(entry.substring(prefix.length()));
-            }
+        for (String entry : data.unlocked) {
+            if (entry.startsWith(prefix)) result.add(entry.substring(prefix.length()));
         }
         return result;
     }
@@ -678,168 +656,146 @@ public final class RecipeDiscoveryManager {
         return typeId + " " + recipeId;
     }
 
-    private void loadData() {
-        requestDiskSnapshot();
+    private PlayerData playerData(UUID playerId) {
+        return players.computeIfAbsent(playerId, ignored -> new PlayerData());
     }
 
-    private synchronized void requestDiskSnapshot() {
-        if (diskSnapshot != null || diskLoadPending) return;
-        diskLoadPending = true;
+    private void initializeStore() {
+        synchronized (storageLock) {
+            try {
+                store.initialize();
+            } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                reportStorageFailure(failure);
+            }
+        }
+    }
+
+    private CompletableFuture<Boolean> requestLoad(UUID playerId, PlayerData data) {
+        if (data.loaded) return CompletableFuture.completedFuture(true);
+        if (data.loading != null) return data.loading;
+        if (data.retryAfter != 0 && System.nanoTime() - data.retryAfter < 0) {
+            return CompletableFuture.completedFuture(false);
+        }
+        CompletableFuture<Boolean> ready = new CompletableFuture<>();
+        data.loading = ready;
+        pendingLoads.addLast(new PlayerLoad(playerId, data, ready));
+        queueLoads();
+        return ready;
+    }
+
+    private void queueLoads() {
+        if (loadQueued || pendingLoads.isEmpty()) return;
+        loadQueued = true;
+        if (!runAsync.test(this::drainLoads)) loadQueued = false;
+    }
+
+    private void drainLoads() {
+        try {
+            for (int i = 0; i < LOADS_PER_TASK; i++) {
+                PlayerLoad load;
+                boolean current;
+                synchronized (this) {
+                    load = pendingLoads.pollFirst();
+                    if (load == null) return;
+                    current = players.get(load.playerId()) == load.data();
+                }
+                if (current) loadPlayer(load.playerId(), load.data(), load.ready());
+                else load.ready().complete(false);
+            }
+        } finally {
+            synchronized (this) {
+                loadQueued = false;
+                queueLoads();
+            }
+        }
+    }
+
+    private void loadPlayer(UUID playerId, PlayerData data, CompletableFuture<Boolean> ready) {
+        boolean loaded = false;
+        synchronized (storageLock) {
+            try {
+                Set<String> stored = store.load(playerId);
+                synchronized (this) {
+                    if (players.get(playerId) == data) {
+                        data.unlocked.clear();
+                        data.unlocked.addAll(stored);
+                        data.changes.forEach((key, unlocked) -> {
+                            if (unlocked) data.unlocked.add(key);
+                            else data.unlocked.remove(key);
+                        });
+                        data.loaded = true;
+                        loaded = true;
+                    }
+                }
+            } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                reportStorageFailure(failure);
+                synchronized (this) {
+                    data.retryAfter = System.nanoTime() + RETRY_DELAY;
+                }
+            } finally {
+                synchronized (this) {
+                    data.loading = null;
+                }
+            }
+        }
+        ready.complete(loaded);
+    }
+
+    private void discardIfIdle(UUID playerId, PlayerData data) {
+        if (data.evict && data.commandUsers == 0 && data.changes.isEmpty()) {
+            players.remove(playerId, data);
+        }
+    }
+
+    public synchronized void queueSave() {
+        queueLoads();
+        if (dirtyPlayers.isEmpty() || saveQueued) return;
+        saveQueued = true;
         if (!runAsync.test(() -> {
             try {
-                YamlConfiguration yaml = new YamlConfiguration();
-                if (dataFile.exists()) yaml.load(dataFile);
-                Map<UUID, Set<String>> loaded = new HashMap<>();
-                for (String key : yaml.getKeys(false)) {
-                    try {
-                        loaded.put(UUID.fromString(key), Set.copyOf(yaml.getStringList(key)));
-                    } catch (IllegalArgumentException invalidId) {
-                        throw new InvalidConfigurationException("Invalid player id: " + key, invalidId);
-                    }
-                }
-                synchronized (this) {
-                    diskSnapshot = Map.copyOf(loaded);
-                    for (var entry : unlocked.entrySet()) {
-                        entry.getValue().addAll(mergeStoredUnlocks(loaded.getOrDefault(entry.getKey(), Set.of()),
-                                pendingLocks.getOrDefault(entry.getKey(), Set.of())));
-                    }
-                    pendingLocks.clear();
-                }
-            } catch (IOException | InvalidConfigurationException failure) {
-                I18n.logWarning("recipe-discovery.save_failed", "error", String.valueOf(failure.getMessage()));
+                save();
             } finally {
-                synchronized (this) { diskLoadPending = false; }
+                synchronized (this) {
+                    saveQueued = false;
+                }
             }
-        })) diskLoadPending = false;
-    }
-
-    static Set<String> mergeStoredUnlocks(Set<String> stored, Set<String> locks) {
-        Set<String> merged = new HashSet<>(stored);
-        merged.removeAll(locks);
-        return merged;
-    }
-
-    /** Never reads files on the caller's thread; pending mutations are merged when the shared load completes. */
-    public synchronized void ensureLoaded(UUID playerId) {
-        if (playerId == null) return;
-        requestDiskSnapshot();
-        unlocked.computeIfAbsent(playerId, ignored -> {
-            Set<String> keys = ConcurrentHashMap.newKeySet();
-            Map<UUID, Set<String>> snapshot = diskSnapshot;
-            if (snapshot != null) keys.addAll(snapshot.getOrDefault(playerId, Set.of()));
-            return keys;
-        });
-    }
-
-    public synchronized void ensureLoaded(UUID playerId, long version) {
-        if (enabled && playerId != null && isCurrent(playerId, version)) ensureLoaded(playerId);
-    }
-
-    /**
-     * Writes pending unlocks out and drops this player from memory, for when they leave. save merges into
-     * the file rather than replacing it, so a dropped player is still there for an offline lookup to read
-     * back.
-     */
-    public void evict(UUID playerId) {
-        if (playerId == null) {
-            return;
-        }
-        save();
-        retainUntilWritten(playerId, null);
-    }
-
-    public void evict(UUID playerId, long version) {
-        if (playerId == null) {
-            return;
-        }
-        // Always flush first: a stale quit task must not discard pending unlocks when a rejoin
-        // has already advanced the lifecycle version.
-        save();
-        retainUntilWritten(playerId, version);
-    }
-
-    /**
-     * Drops a player's cached unlocks, unless the flush that should have persisted them failed.
-     *
-     * @param version the lifecycle version the caller evicted for, or null to skip that check
-     */
-    private void retainUntilWritten(UUID playerId, Long version) {
-        synchronized (this) {
-            if (version != null && !isCurrent(playerId, version)) {
-                return;
-            }
-            if ((dirty || saveSequence != writtenSequence)
-                    && (unlocked.containsKey(playerId) || pendingLocks.containsKey(playerId))) {
-                pendingEvictions.add(playerId);
-                return;
-            }
-            pendingEvictions.remove(playerId);
-            unlocked.remove(playerId);
-            lifecycleVersions.remove(playerId);
+        })) {
+            saveQueued = false;
         }
     }
 
-    /**
-     * Captures the unlock table under its monitor, then serializes and writes it without that monitor.
-     * Only a successfully written snapshot advances the persisted sequence.
-     */
     public void save() {
-        Map<UUID, Set<String>> saved;
-        long sequence;
-        synchronized (this) {
-            if (!dirty) return;
-            if (diskSnapshot == null) {
-                requestDiskSnapshot();
-                return;
-            }
-            saved = new HashMap<>(diskSnapshot);
-            for (Map.Entry<UUID, Set<String>> entry : unlocked.entrySet()) {
-                // An in-memory player with nothing unlocked is an explicit "everything locked" state, so the
-                // stored key is cleared rather than leaving a stale list behind (null below).
-                saved.put(entry.getKey(), Set.copyOf(entry.getValue()));
-            }
-            dirty = false;
-            sequence = ++saveSequence;
-        }
-
-        synchronized (writeLock) {
+        synchronized (storageLock) {
+            Map<UUID, Map<String, Boolean>> batch = new HashMap<>();
             synchronized (this) {
-                // A later flush already committed a newer view, and that view is a superset of this snapshot.
-                if (!isNewerSnapshot(sequence, writtenSequence)) {
-                    return;
+                for (UUID playerId : dirtyPlayers) {
+                    batch.put(playerId, Map.copyOf(players.get(playerId).changes));
                 }
             }
+            if (batch.isEmpty()) return;
             try {
-                YamlConfiguration configuration = new YamlConfiguration();
-                saved.forEach((id, keys) -> configuration.set(id.toString(),
-                        keys.isEmpty() ? null : new ArrayList<>(keys)));
-                writer.write(dataFile.toPath(), configuration.saveToString());
-            } catch (IOException | RuntimeException e) {
-                // Failed write: keep state dirty so the next flush retries. The file still holds the last
-                // successful flush, which is exactly why `unlocked` must keep its entries (pendingEvictions).
-                synchronized (this) { dirty = true; }
-                I18n.logWarning("recipe-discovery.save_failed", "error", String.valueOf(e.getMessage()));
+                store.write(batch);
+            } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                reportStorageFailure(failure);
                 return;
             }
             synchronized (this) {
-                writtenSequence = sequence;
-                diskSnapshot = Map.copyOf(saved);
-                // The file carries everyone now, so the evictions that waited for a successful write can run. Only
-                // when nothing was unlocked while the write ran: that newer state lives in `unlocked` alone, and
-                // dropping it here would lose it exactly the way this bookkeeping exists to prevent.
-                if (!dirty && sequence == saveSequence && !pendingEvictions.isEmpty()) {
-                    for (UUID id : pendingEvictions) {
-                        unlocked.remove(id);
-                        lifecycleVersions.remove(id);
+                batch.forEach((playerId, stored) -> {
+                    PlayerData data = players.get(playerId);
+                    stored.forEach(data.changes::remove);
+                    if (data.changes.isEmpty()) {
+                        dirtyPlayers.remove(playerId);
+                        discardIfIdle(playerId, data);
                     }
-                    pendingEvictions.clear();
-                }
+                });
             }
         }
     }
 
-    /** Ordering rule between overlapping flushes: a snapshot may only be committed if no newer one did. */
-    static boolean isNewerSnapshot(long sequence, long writtenSequence) {
-        return sequence > writtenSequence;
+    private void reportStorageFailure(Throwable failure) {
+        long now = System.nanoTime();
+        if (nextStorageWarning != 0 && now - nextStorageWarning < 0) return;
+        nextStorageWarning = now + RETRY_DELAY;
+        I18n.logWarning("recipe-discovery.save_failed", "error", String.valueOf(failure.getMessage()));
     }
 }

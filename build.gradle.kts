@@ -100,6 +100,8 @@ dependencies {
     // bStats metrics (Maven Central). Relocated for the same reason, which is also what bStats itself
     // requires of every plugin that bundles it.
     implementation("org.bstats:bstats-bukkit:3.1.0")
+    // Bundle the SQLite driver with its native resources. The JNI classes keep their upstream package.
+    implementation("org.xerial:sqlite-jdbc:3.49.1.0") { isTransitive = false }
     // UltimateAdvancementAPI: separate server plugin; vendored only for offline compile against its API.
     // The file name is deliberately version-neutral: the jar is the local fork's build (its plugin.yml reports
     // the upstream version it backports, plus Folia support and the automatic advancement-layout overload),

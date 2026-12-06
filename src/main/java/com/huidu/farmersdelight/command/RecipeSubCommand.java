@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.huidu.farmersdelight.command.CommandSupport.ADMIN_PERMISSION;
 import static com.huidu.farmersdelight.command.CommandSupport.DISCOVERY_PERMISSION;
@@ -40,6 +42,7 @@ final class RecipeSubCommand extends SubCommand {
             "edit", "discovery", "cooking_pot", "cutting_board");
 
     private final FarmersDelightPlugin plugin;
+    private final Map<UUID, CompletableFuture<Void>> discoveryCommands = new HashMap<>();
 
     RecipeSubCommand(FarmersDelightPlugin plugin) {
         super("recipe", List.of("recipes"), "farmersdelight.command.recipe", "command.help_recipe");
@@ -188,10 +191,12 @@ final class RecipeSubCommand extends SubCommand {
                 return;
             }
             warnIfDiscoveryDisabled(sender, manager);
-            int changed = unlock
-                    ? manager.unlockAll(target.id(), Source.COMMAND)
-                    : manager.lockAll(target.id(), Source.COMMAND);
-            sendDiscoveryChange(sender, unlock, changed, "all", target.name());
+            withDiscoveryData(sender, manager, target, () -> {
+                int changed = unlock
+                        ? manager.unlockAll(target.id(), Source.COMMAND)
+                        : manager.lockAll(target.id(), Source.COMMAND);
+                sendDiscoveryChange(sender, unlock, changed, "all", target.name());
+            });
             return;
         }
 
@@ -224,18 +229,59 @@ final class RecipeSubCommand extends SubCommand {
             return;
         }
         warnIfDiscoveryDisabled(sender, manager);
-        int changed;
-        if (everyRecipe) {
-            changed = unlock
-                    ? manager.unlockAllOfType(target.id(), typeId, Source.COMMAND)
-                    : manager.lockAllOfType(target.id(), typeId, Source.COMMAND);
-        } else {
-            boolean moved = unlock
-                    ? manager.unlock(target.id(), typeId, resolvedRecipe, Source.COMMAND)
-                    : manager.lock(target.id(), typeId, resolvedRecipe, Source.COMMAND);
-            changed = moved ? 1 : 0;
+        withDiscoveryData(sender, manager, target, () -> {
+            int changed;
+            if (everyRecipe) {
+                changed = unlock
+                        ? manager.unlockAllOfType(target.id(), typeId, Source.COMMAND)
+                        : manager.lockAllOfType(target.id(), typeId, Source.COMMAND);
+            } else {
+                boolean moved = unlock
+                        ? manager.unlock(target.id(), typeId, resolvedRecipe, Source.COMMAND)
+                        : manager.lock(target.id(), typeId, resolvedRecipe, Source.COMMAND);
+                changed = moved ? 1 : 0;
+            }
+            sendDiscoveryChange(sender, unlock, changed, typeId, target.name());
+        });
+    }
+
+    private void withDiscoveryData(CommandSender sender, RecipeDiscoveryManager manager,
+                                   DiscoveryTarget target, Runnable action) {
+        UUID playerId = target.id();
+        var completed = new CompletableFuture<Void>();
+        CompletableFuture<Void> previous;
+        synchronized (discoveryCommands) {
+            previous = discoveryCommands.put(playerId, completed);
         }
-        sendDiscoveryChange(sender, unlock, changed, typeId, target.name());
+        Runnable start = () -> manager.prepareCommand(playerId).thenAccept(loaded -> {
+            var released = new AtomicBoolean();
+            Runnable release = () -> {
+                if (!released.compareAndSet(false, true)) return;
+                manager.releaseCommand(playerId);
+                completed.complete(null);
+                synchronized (discoveryCommands) {
+                    discoveryCommands.remove(playerId, completed);
+                }
+            };
+            Runnable onSender = () -> {
+                try {
+                    if (loaded) {
+                        action.run();
+                    } else {
+                        sender.sendMessage(I18n.getComponent("command.recipe_discovery_storage_unavailable"));
+                    }
+                } finally {
+                    release.run();
+                }
+            };
+            if (sender instanceof Player player) {
+                plugin.scheduler().runForEntity(player, onSender, release);
+            } else {
+                plugin.scheduler().run(onSender);
+            }
+        });
+        if (previous == null) start.run();
+        else previous.thenRun(start);
     }
 
     private void warnIfDiscoveryDisabled(CommandSender sender, RecipeDiscoveryManager manager) {
@@ -272,7 +318,13 @@ final class RecipeSubCommand extends SubCommand {
         if (target == null) {
             return;
         }
-        List<String> all = known.getOrDefault(typeId, List.of());
+        String selectedType = typeId;
+        withDiscoveryData(sender, manager, target,
+                () -> sendDiscoveryList(sender, manager, target, selectedType, known.getOrDefault(selectedType, List.of())));
+    }
+
+    private void sendDiscoveryList(CommandSender sender, RecipeDiscoveryManager manager, DiscoveryTarget target,
+                                   String typeId, List<String> all) {
         Set<String> unlockedIds = manager.unlockedOf(target.id(), typeId);
         List<String> shown = new ArrayList<>();
         for (String recipeId : all) {
@@ -301,6 +353,10 @@ final class RecipeSubCommand extends SubCommand {
         if (target == null) {
             return;
         }
+        withDiscoveryData(sender, manager, target, () -> sendDiscoveryStatus(sender, manager, target));
+    }
+
+    private void sendDiscoveryStatus(CommandSender sender, RecipeDiscoveryManager manager, DiscoveryTarget target) {
         Map<String, List<String>> known = manager.allRecipeKeysByType();
         int unlockedTotal = 0;
         int total = 0;

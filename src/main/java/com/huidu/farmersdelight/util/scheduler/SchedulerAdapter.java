@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class SchedulerAdapter implements RegionDispatcher {
 
-    // Queued async work is per-player file IO (recipe-discovery loads and flushes, datapack removal). A
+    // Queued async work includes storage batches and datapack removal. A
     // server with more than this many tasks waiting has a disk problem rather than a burst, and holding the
     // rest would only delay the work while it keeps growing, so the pool refuses it and the caller decides.
     private static final int ASYNC_QUEUE_CAPACITY = 256;
