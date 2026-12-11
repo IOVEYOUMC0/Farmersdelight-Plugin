@@ -42,6 +42,21 @@ public final class BuffBossbar {
         }
     }
 
+    /** Refreshes the shared icon HUD from every registered active buff when that backend is selected. */
+    public static void refresh(Player player) {
+        BuffBossbarManager manager = manager();
+        if (manager != null) {
+            manager.refreshRegisteredBuffs(player);
+        }
+    }
+
+    public static void refreshRegisteredBuffs() {
+        BuffBossbarManager manager = manager();
+        if (manager != null) {
+            manager.refreshOnlineRegisteredBuffs();
+        }
+    }
+
     private static BuffBossbarManager manager() {
         // Single volatile read; null before the manager starts and after it stops.
         return BuffBossbarManager.active();

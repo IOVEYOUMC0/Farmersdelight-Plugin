@@ -15,6 +15,9 @@ public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack in
 
     public CuttingBoardRecipe {
         discoveryTags = List.copyOf(discoveryTags);
+        inputDisplay = cloneOrNull(inputDisplay);
+        tools = tools == null ? List.of() : List.copyOf(tools);
+        results = results == null ? List.of() : List.copyOf(results);
     }
 
     public String getId() {
@@ -26,15 +29,30 @@ public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack in
     }
 
     public ItemStack getInputDisplay() {
-        return inputDisplay;
+        return inputDisplay();
+    }
+
+    @Override
+    public ItemStack inputDisplay() {
+        return cloneOrNull(inputDisplay);
     }
 
     public List<ToolRequirement> getTools() {
-        return tools;
+        return tools();
+    }
+
+    @Override
+    public List<ToolRequirement> tools() {
+        return List.copyOf(tools);
     }
 
     public List<ResultEntry> getResults() {
-        return results;
+        return results();
+    }
+
+    @Override
+    public List<ResultEntry> results() {
+        return List.copyOf(results);
     }
 
     public String getSound() {
@@ -43,6 +61,10 @@ public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack in
 
     public int getPriority() {
         return priority;
+    }
+
+    private static ItemStack cloneOrNull(ItemStack stack) {
+        return stack == null ? null : stack.clone();
     }
 
     public record ToolRequirement(Key key, boolean tag, Set<Key> excludedItems, Set<Key> excludedTags) {
@@ -59,8 +81,8 @@ public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack in
         }
 
         public ToolRequirement {
-            excludedItems = Set.copyOf(excludedItems);
-            excludedTags = Set.copyOf(excludedTags);
+            excludedItems = excludedItems == null ? Set.of() : Set.copyOf(excludedItems);
+            excludedTags = excludedTags == null ? Set.of() : Set.copyOf(excludedTags);
         }
 
         public Key getKey() {
@@ -87,12 +109,21 @@ public record CuttingBoardRecipe(String id, RecipeIngredient input, ItemStack in
     }
 
     public record ResultEntry(ItemStack item, double chance) {
+        public ResultEntry {
+            item = cloneOrNull(item);
+        }
+
         public ResultEntry(ItemStack item) {
             this(item, 1.0d);
         }
 
         public ItemStack getItem() {
-            return item;
+            return item();
+        }
+
+        @Override
+        public ItemStack item() {
+            return cloneOrNull(item);
         }
 
         public double getChance() {

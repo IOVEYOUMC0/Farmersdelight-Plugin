@@ -25,6 +25,7 @@ public final class ConfigBootstrap {
     private static final String WORLD_DATA_FILE = "world-data.yml";
     private static final String DROPS_FILE = "drops.yml";
     private static final String DISPLAY_OVERRIDES_FILE = "display-overrides.yml";
+    private static final String BUFF_CONFIG_FILE = "buff-config.yml";
 
     private static final ConfigUpdatePolicy CONFIG_POLICY = ConfigUpdatePolicy.builder()
             .migrate("knife-config", "drops.knife-items")
@@ -43,6 +44,8 @@ public final class ConfigBootstrap {
             .migrate("cutting-board.hopper-interactions", "cutting-board.allow-hopper")
             .migrate("cooking-pot.hopper-interactions", "cooking-pot.allow-hopper")
             .migrate("skillet.hopper-interactions", "skillet.allow-hopper")
+            .migrate("comfort-foods-enabled", "buff.comfort.enabled")
+            .migrate("nourishment-foods-enabled", "buff.nourishment.enabled")
             // The performance knobs group by kind: warnings, per-tick work budgets and proxy display sync.
             .migrate("performance.warnings-enabled", "performance.warnings.enabled")
             .migrate("performance.warning-cooldown-seconds", "performance.warnings.cooldown-seconds")
@@ -69,13 +72,7 @@ public final class ConfigBootstrap {
             .migrate("bossbar", "buff.display")
             .migrate("comfort-foods", "buff.comfort")
             .migrate("nourishment-foods", "buff.nourishment")
-            // Comfort and Nourishment report themselves through the buff bossbar, which replaced the chat
-            // reminder that was sent this many ticks before the effect ran out.
-            .retire("buff.comfort.fade-warning-ticks",
-                    "comfort-foods.fade-warning-ticks",
-                    "buff.nourishment.fade-warning-ticks",
-                    "nourishment-foods.fade-warning-ticks",
-                    "tray",
+            .retire("tray",
                     "cooking-pot.tray",
                     "handle",
                     "cooking-pot.handle",
@@ -92,10 +89,6 @@ public final class ConfigBootstrap {
                     // the merge would write the bundled entries back one by one. The cost is that a genuinely
                     // new setting added under these two parents in a later version is not merged into an
                     // existing file.
-                    "buff.comfort",
-                    "comfort-foods",
-                    "buff.nourishment",
-                    "nourishment-foods",
                     "container-returns",
                     "cooking-pot.container-returns")
             .build();
@@ -110,9 +103,14 @@ public final class ConfigBootstrap {
     private static final List<String> DISPLAY_OVERRIDES_REGISTRY_SECTIONS = List.of(
             "items",
             "tags");
+    private static final List<String> BUFF_CONFIG_REGISTRY_SECTIONS = List.of(
+            "display.buffs",
+            "display.styles",
+            "comfort.foods",
+            "nourishment.foods");
 
     /**
-     * The four auxiliary files plus config.yml, all treated the same way: install when missing or
+     * The five auxiliary files plus config.yml, all treated the same way: install when missing or
      * unreadable, back up before replacing, never overwrite an existing file. Only the first install differs:
      * config.yml is written through Bukkit so the plugin's own defaults stay in sync with the file.
      */
@@ -121,7 +119,8 @@ public final class ConfigBootstrap {
             new ManagedFile("gui.yml", false),
             new ManagedFile(WORLD_DATA_FILE, false),
             new ManagedFile(DROPS_FILE, false),
-            new ManagedFile(DISPLAY_OVERRIDES_FILE, false));
+            new ManagedFile(DISPLAY_OVERRIDES_FILE, false),
+            new ManagedFile(BUFF_CONFIG_FILE, false));
 
     private record ManagedFile(String fileName, boolean mainConfig) {
 
@@ -174,6 +173,7 @@ public final class ConfigBootstrap {
         validateExternalTypes(WORLD_DATA_FILE, WORLD_DATA_REGISTRY_SECTIONS);
         validateExternalTypes(DROPS_FILE, DROPS_REGISTRY_SECTIONS);
         validateExternalTypes(DISPLAY_OVERRIDES_FILE, DISPLAY_OVERRIDES_REGISTRY_SECTIONS);
+        validateExternalTypes(BUFF_CONFIG_FILE, BUFF_CONFIG_REGISTRY_SECTIONS);
         Path guiPath = plugin.getDataFolder().toPath().resolve("gui.yml");
         if (Files.exists(guiPath)) {
             try {
@@ -291,6 +291,7 @@ public final class ConfigBootstrap {
             ConfigUpdateNotices.log(plugin, ConfigUpdateNotices.migrated(rename));
             changed = true;
         }
+        changed |= migrateLegacyBuffConfig();
         changed |= migrateLegacyDrops();
         changed |= removeRetiredConfigKeys();
         int addedKeys = mergeMissingConfigKeys();
@@ -304,6 +305,10 @@ public final class ConfigBootstrap {
 
     public YamlConfiguration loadDisplayOverridesConfig() {
         return loadExternalConfig(DISPLAY_OVERRIDES_FILE, DISPLAY_OVERRIDES_REGISTRY_SECTIONS);
+    }
+
+    public YamlConfiguration loadBuffConfig() {
+        return loadExternalConfig(BUFF_CONFIG_FILE, BUFF_CONFIG_REGISTRY_SECTIONS);
     }
 
     public YamlConfiguration loadWorldDataConfig() {
@@ -412,6 +417,119 @@ public final class ConfigBootstrap {
         ConfigFileUpdater.copyMissingKeys(legacy, worldData, List.of());
         ConfigFileUpdater.tidy(worldData);
         ConfigFileUpdater.writeStringAtomically(worldDataPath, worldData.saveToString(), true);
+    }
+
+    private boolean migrateLegacyBuffConfig() {
+        ConfigurationSection legacy = collectLegacyBuffConfig(plugin.getConfig());
+        if (legacy == null) {
+            return false;
+        }
+        Path mainConfigPath = plugin.getDataFolder().toPath().resolve("config.yml");
+        Path buffConfigPath = plugin.getDataFolder().toPath().resolve(BUFF_CONFIG_FILE);
+        try {
+            backupQuietly(mainConfigPath);
+            backupQuietly(buffConfigPath);
+            YamlConfiguration buffConfig = ConfigFileUpdater.readYamlFile(buffConfigPath);
+            mergeLegacyBuffConfig(legacy, buffConfig);
+            ConfigFileUpdater.tidy(buffConfig);
+            ConfigFileUpdater.writeStringAtomically(buffConfigPath, buffConfig.saveToString(), true);
+            rememberReloadRead(buffConfigPath, buffConfig);
+            for (String path : List.of("buff", "bossbar", "buff-persistence", "comfort-foods",
+                    "nourishment-foods", "comfort-foods-enabled", "nourishment-foods-enabled")) {
+                plugin.getConfig().set(path, null);
+            }
+            ConfigUpdateNotices.log(plugin, ConfigUpdateNotices.migrated("buff", BUFF_CONFIG_FILE));
+            return true;
+        } catch (Exception e) {
+            I18n.logWarning("plugin.config_merge_failed", "file", BUFF_CONFIG_FILE,
+                    "error", e.getMessage());
+            return false;
+        }
+    }
+
+    static ConfigurationSection collectLegacyBuffConfig(ConfigurationSection mainConfig) {
+        YamlConfiguration collected = new YamlConfiguration();
+        ConfigurationSection buff = collected.createSection("buff");
+        boolean found = false;
+
+        ConfigurationSection current = mainConfig.getConfigurationSection("buff");
+        if (current != null) {
+            mergeMissingBuffConfig(current, buff);
+            found = true;
+        }
+        found |= mergeBuffAlias(mainConfig, "bossbar", buff, "display");
+        found |= mergeBuffAlias(mainConfig, "buff-persistence", buff, "persistence");
+        found |= mergeBuffAlias(mainConfig, "comfort-foods", buff, "comfort");
+        found |= mergeBuffAlias(mainConfig, "nourishment-foods", buff, "nourishment");
+        found |= copyBuffAlias(mainConfig, "comfort-foods-enabled", buff, "comfort.enabled");
+        found |= copyBuffAlias(mainConfig, "nourishment-foods-enabled", buff, "nourishment.enabled");
+        return found ? buff : null;
+    }
+
+    private static boolean mergeBuffAlias(ConfigurationSection source, String sourcePath,
+                                          ConfigurationSection buff, String targetPath) {
+        ConfigurationSection legacy = source.getConfigurationSection(sourcePath);
+        if (legacy == null) {
+            return false;
+        }
+        ConfigurationSection target = buff.getConfigurationSection(targetPath);
+        if (target == null) {
+            buff.set(targetPath, null);
+            target = buff.createSection(targetPath);
+        }
+        mergeMissingBuffConfig(legacy, target);
+        return true;
+    }
+
+    private static boolean copyBuffAlias(ConfigurationSection source, String sourcePath,
+                                         ConfigurationSection buff, String targetPath) {
+        if (!source.isSet(sourcePath)) {
+            return false;
+        }
+        if (!buff.isSet(targetPath)) {
+            buff.set(targetPath, source.get(sourcePath));
+        }
+        return true;
+    }
+
+    private static int mergeMissingBuffConfig(ConfigurationSection source, ConfigurationSection target) {
+        int copied = 0;
+        for (String key : source.getKeys(false)) {
+            if (source.isConfigurationSection(key)) {
+                ConfigurationSection sourceChild = source.getConfigurationSection(key);
+                ConfigurationSection targetChild = target.getConfigurationSection(key);
+                if (targetChild == null) {
+                    target.set(key, null);
+                    targetChild = target.createSection(key);
+                    copied++;
+                }
+                copied += mergeMissingBuffConfig(sourceChild, targetChild);
+            } else if (!target.isSet(key)) {
+                target.set(key, source.get(key));
+                copied++;
+            }
+        }
+        return copied;
+    }
+
+    static int mergeLegacyBuffConfig(ConfigurationSection legacy, ConfigurationSection target) {
+        int copied = 0;
+        for (String key : legacy.getKeys(false)) {
+            if (legacy.isConfigurationSection(key)) {
+                ConfigurationSection legacyChild = legacy.getConfigurationSection(key);
+                ConfigurationSection targetChild = target.getConfigurationSection(key);
+                if (targetChild == null) {
+                    target.set(key, null);
+                    targetChild = target.createSection(key);
+                    copied++;
+                }
+                copied += mergeLegacyBuffConfig(legacyChild, targetChild);
+            } else {
+                target.set(key, legacy.get(key));
+                copied++;
+            }
+        }
+        return copied;
     }
 
     // The two display tables used to live under cutting-board in config.yml; they move to their own file so the
@@ -614,7 +732,7 @@ public final class ConfigBootstrap {
     /** Parses the files a reload needs up front, so validation and the load pass share one read each. */
     public void prefetchReloadFiles() {
         for (String fileName : new String[]{"config.yml", "gui.yml", DROPS_FILE, WORLD_DATA_FILE,
-                DISPLAY_OVERRIDES_FILE}) {
+                DISPLAY_OVERRIDES_FILE, BUFF_CONFIG_FILE}) {
             Path path = plugin.getDataFolder().toPath().resolve(fileName);
             if (Files.notExists(path)) {
                 continue;

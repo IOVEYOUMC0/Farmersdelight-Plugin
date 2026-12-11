@@ -43,6 +43,11 @@ public record AdvancementDef(String id, String parentId, ItemStack icon, String 
         return parentId == null;
     }
 
+    @Override
+    public ItemStack icon() {
+        return icon == null ? null : icon.clone();
+    }
+
     public boolean isMulti() {
         return !criteria.isEmpty();
     }

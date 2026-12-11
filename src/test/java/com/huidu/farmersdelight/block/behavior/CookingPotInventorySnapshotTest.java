@@ -7,6 +7,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class CookingPotInventorySnapshotTest {
 
@@ -14,13 +15,29 @@ class CookingPotInventorySnapshotTest {
     void getInventoryReturnsADeepSnapshot() {
         CookingPotBlockEntity pot = new CookingPotBlockEntity(null, new BlockPosKey(0, 0, 0), null,
                 CookingPotLayout.DEFAULT, null);
-        pot.setInventorySlot(8, new StubStack(3));
+        pot.setInventorySlotInternal(8, new StubStack(3));
 
         ItemStack[] snapshot = pot.getInventory();
         snapshot[8].setAmount(64);
 
         assertEquals(3, pot.getInventory()[8].getAmount(),
                 "mutating a returned snapshot must not change the pot inventory");
+    }
+
+    @Test
+    void publicWritesAreLimitedToInputAndContainerSlots() {
+        CookingPotBlockEntity pot = new CookingPotBlockEntity(null, new BlockPosKey(0, 0, 0), null,
+                CookingPotLayout.DEFAULT, null);
+
+        pot.setInventorySlot(0, new StubStack(2));
+        pot.setInventorySlot(7, new StubStack(1));
+        pot.setInventorySlot(6, new StubStack(3));
+        pot.setInventorySlot(8, new StubStack(4));
+
+        assertEquals(2, pot.getInventorySlot(0).getAmount());
+        assertEquals(1, pot.getInventorySlot(7).getAmount());
+        assertNull(pot.getInventorySlot(6), "pending output is owned by cooking settlement");
+        assertNull(pot.getInventorySlot(8), "output is owned by cooking settlement");
     }
 
     private static final class StubStack extends ItemStack {

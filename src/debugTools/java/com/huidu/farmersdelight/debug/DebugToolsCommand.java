@@ -61,6 +61,7 @@ import java.util.Objects;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.logging.Level;
 import java.util.concurrent.ConcurrentHashMap;
@@ -99,9 +100,11 @@ public final class DebugToolsCommand {
     // Basket has no Constants block-id entry (only a behavior constant); its block id equals its behavior id.
     private static final String BLOCK_BASKET = "farmersdelight:basket";
     private static final int UNDO_HISTORY_LIMIT = 8;
+    private static final int UNDO_OWNER_LIMIT = 128;
+    private static final int UNDO_ENTRY_LIMIT = 16_384;
     // Reports whose line count follows the loaded content are cut to this many lines with the hidden count
     // appended; one line per loaded recipe would otherwise flood the chat. See sendCapped.
-    private final Map<UUID, Deque<PlacementBatch>> undoHistory = new HashMap<>();
+    private final Map<UUID, Deque<PlacementBatch>> undoHistory = new LinkedHashMap<>(16, 0.75f, true);
 
     private final FarmersDelightPlugin plugin;
     private final DebugBatchRunner batches;
@@ -354,6 +357,7 @@ public final class DebugToolsCommand {
 
     private void stop(Player player) {
         boolean stopped = batches.stop(player);
+        if (stopped) trimUndoHistory();
         removeEmptyBatches(player.getUniqueId());
         stopped |= profiles.stop(player);
         HandheldTest job = handheldTests.get(player.getUniqueId());
@@ -425,19 +429,29 @@ public final class DebugToolsCommand {
                     2 + index / count * 3, 2 + layerIndex / grid * spacing);
             String selectedTarget = selected.get(index % selected.size());
             if (!isBuiltInTarget(selectedTarget)) {
-                placeAddon(player, batch, location, selectedTarget);
+                if (!canEdit(player, location)) {
+                    batch.skipped++;
+                } else if (!placeAddon(player, batch, location, selectedTarget)) {
+                    batch.failed++;
+                }
                 return;
             }
-            if (!canEdit(player, location)) return;
+            if (!canEdit(player, location)) {
+                batch.skipped++;
+                return;
+            }
             PlaceResult result = placeOne(player, location, selectedTarget);
             batch.entries.addAll(result.undoEntries());
             if (result.placed()) batch.placed++;
+            else batch.failed++;
             if (result.activated()) {
                 batch.activations.add(new PendingActivation(location, result.activationTarget()));
             }
         }, () -> {
             player.sendMessage(I18n.getComponent("command.debug_batch_placed", player,
-                    Map.of("count", String.valueOf(batch.placed), "total", String.valueOf(total))));
+                    Map.of("count", String.valueOf(batch.placed), "total", String.valueOf(total),
+                            "failed", String.valueOf(batch.failed), "skipped", String.valueOf(batch.skipped))));
+            trimUndoHistory();
             if (activate) {
                 activateBatch(player, batch, "all", () -> {
                     if (batch.placed > 0) finished.run();
@@ -448,6 +462,7 @@ public final class DebugToolsCommand {
         });
         if (started) {
             rememberBatch(batch);
+            trimUndoHistory();
             player.sendMessage(I18n.getComponent("command.debug_batch_started", player,
                     Map.of("count", String.valueOf(total))));
         } else {
@@ -646,6 +661,7 @@ public final class DebugToolsCommand {
             return 0;
         }
         rememberBatch(batch);
+        trimUndoHistory();
         player.sendMessage(MINI_MESSAGE.deserialize("<green>Recipe setup</green> <gray>station=" + type
                 + " loaded=" + loaded + " requested=" + placements.size() + "</gray>"));
         player.sendMessage(MINI_MESSAGE.deserialize("<gray>Placing " + placements.size() + " station(s) in"
@@ -656,15 +672,20 @@ public final class DebugToolsCommand {
     /** Second half of a recipe setup: fill each placed station with the recipe's exact ingredients. */
     private void fillRecipeSetups(Player player, String type, int loaded, List<RecipeSetup> setups, int skipped, PlacementBatch batch) {
         List<RecipeSetup> filled = new ArrayList<>();
+        Map<BlockKey, List<UndoEntry>> entriesByPosition = indexEntries(batch.entries);
         if (!batches.start(player, setups.size(), index -> {
             RecipeSetup setup = setups.get(index);
             if (!canEdit(player, setup.location())) return;
-            UndoEntry entry = batch.entries.stream().filter(Objects::nonNull)
-                    .filter(saved -> saved.location().equals(setup.location())).findFirst().orElse(null);
-            if (!isStillOwned(entry)) return;
+            List<UndoEntry> entries = entriesByPosition.get(BlockKey.of(setup.location()));
+            UndoEntry entry = entries == null ? null : entries.stream().filter(this::isStillOwned)
+                    .findFirst().orElse(null);
+            if (entry == null) return;
             if (fillRecipeStation(player, setup.location(), setup)) filled.add(setup);
             entry.after = currentState(setup.location());
-        }, () -> reportRecipeSummary(player, type, loaded, filled, skipped + setups.size() - filled.size()))) {
+        }, () -> {
+            trimUndoHistory();
+            reportRecipeSummary(player, type, loaded, filled, skipped + setups.size() - filled.size());
+        })) {
             player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
         }
     }
@@ -743,7 +764,32 @@ public final class DebugToolsCommand {
             Deque<PlacementBatch> history = undoHistory.computeIfAbsent(batch.owner, ignored -> new ArrayDeque<>());
             history.addFirst(batch);
             while (history.size() > UNDO_HISTORY_LIMIT) history.removeLast();
+            while (undoHistory.size() > UNDO_OWNER_LIMIT) {
+                UUID oldestOwner = undoHistory.keySet().iterator().next();
+                if (oldestOwner.equals(batch.owner) && undoHistory.size() == 1) break;
+                undoHistory.remove(oldestOwner);
+            }
         }
+    }
+
+    private void trimUndoHistory() {
+        synchronized (undoHistory) {
+            int retained = undoHistory.values().stream().flatMap(Deque::stream)
+                    .mapToInt(DebugToolsCommand::undoEntryCount).sum();
+            while (retained > UNDO_ENTRY_LIMIT) {
+                var owners = undoHistory.entrySet().iterator();
+                if (!owners.hasNext()) return;
+                var owner = owners.next();
+                Deque<PlacementBatch> history = owner.getValue();
+                PlacementBatch oldest = history.pollLast();
+                if (oldest != null) retained -= undoEntryCount(oldest);
+                if (history.isEmpty()) owners.remove();
+            }
+        }
+    }
+
+    private static int undoEntryCount(PlacementBatch batch) {
+        return (int) batch.entries.stream().filter(Objects::nonNull).count();
     }
 
     private void removeEmptyBatches(UUID owner) {
@@ -767,39 +813,78 @@ public final class DebugToolsCommand {
     }
 
     private void activateBatch(Player player, PlacementBatch batch, String target, Runnable finished) {
-        int[] activated = {0};
-        int[] failed = {0};
+        ActivationCounts counts = new ActivationCounts();
+        Map<BlockKey, List<UndoEntry>> entriesByPosition = indexEntries(batch.entries);
         if (!batches.start(player, batch.activations.size(), index -> {
             PendingActivation activation = batch.activations.get(index);
-            if (!("all".equals(target) || target.equals(activation.target()))
-                    || !canEdit(player, activation.location())) return;
-            UndoEntry owned = batch.entries.stream().filter(Objects::nonNull)
-                    .filter(entry -> entry.location().equals(activation.location()) && isStillOwned(entry)).findFirst().orElse(null);
-            if (owned == null) return;
+            if (!("all".equals(target) || target.equals(activation.target()))) return;
+            if (!canEdit(player, activation.location())) {
+                counts.skipped++;
+                return;
+            }
+            List<UndoEntry> positionEntries = entriesByPosition.get(BlockKey.of(activation.location()));
+            UndoEntry owned = positionEntries == null ? null : positionEntries.stream()
+                    .filter(this::isStillOwned).findFirst().orElse(null);
+            if (owned == null) {
+                counts.failed++;
+                return;
+            }
             if ("basket".equals(activation.target())) {
-                if (owned.generatedEntity != null) return;
+                if (owned.generatedEntity != null) {
+                    counts.skipped++;
+                    return;
+                }
                 owned.generatedEntity = activation.location().getWorld().dropItem(
                         activation.location().clone().add(0.5, 0.5, 0.5), new ItemStack(Material.WHEAT_SEEDS, 16));
-                activated[0]++;
+                counts.activated++;
             } else if (isBuiltInTarget(activation.target())) {
                 // Count only a verified activation: the counter must move after the station actually changed
                 // state, or a failed reflection write reads as a success.
-                if (activateScheduled(activation)) activated[0]++;
-                else failed[0]++;
+                if (activateScheduled(activation)) counts.activated++;
+                else counts.failed++;
             } else {
                 DebugToolExtension extension = DebugToolRegistry.find(activation.target());
                 if (extension != null && extension.supportsActivation()) {
-                    activated[0] += extension.activateAt(player, activation.location(), this::resolveDebugItem);
+                    try {
+                        int result = extension.activateAt(player, activation.location(), this::resolveDebugItem);
+                        if (result > 0) counts.activated += result;
+                        else {
+                            counts.failed++;
+                            counts.addonFailed++;
+                        }
+                    } catch (RuntimeException | LinkageError failure) {
+                        counts.failed++;
+                        counts.addonFailed++;
+                        plugin.getLogger().log(Level.WARNING,
+                                "Debug addon activation failed for " + activation.target() + " at "
+                                        + ManagerSupport.formatLocation(activation.location()), failure);
+                    }
+                } else {
+                    counts.failed++;
+                    counts.addonFailed++;
                 }
             }
-            for (UndoEntry entry : batch.entries) {
-                if (entry != null && entry.location().equals(activation.location())) entry.after = currentState(entry.location());
+            if (positionEntries != null) {
+                DebugUndoGuard.State state = currentState(activation.location());
+                for (UndoEntry entry : positionEntries) {
+                    entry.after = state;
+                }
             }
         }, () -> {
-            player.sendMessage(I18n.getComponent("command.debug_batch_activated", player,
-                    Map.of("count", String.valueOf(activated[0]), "failed", String.valueOf(failed[0]))));
+            player.sendMessage(I18n.getComponent("command.debug_batch_activated", player, Map.of(
+                    "count", String.valueOf(counts.activated), "failed", String.valueOf(counts.failed),
+                    "skipped", String.valueOf(counts.skipped), "addonFailed", String.valueOf(counts.addonFailed))));
             finished.run();
         })) player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
+    }
+
+    private static Map<BlockKey, List<UndoEntry>> indexEntries(List<UndoEntry> entries) {
+        Map<BlockKey, List<UndoEntry>> indexed = new HashMap<>();
+        for (UndoEntry entry : entries) {
+            if (entry == null || entry.location() == null || entry.location().getWorld() == null) continue;
+            indexed.computeIfAbsent(BlockKey.of(entry.location()), ignored -> new ArrayList<>()).add(entry);
+        }
+        return indexed;
     }
 
     private boolean canEdit(Player player, Location location) {
@@ -811,13 +896,14 @@ public final class DebugToolsCommand {
                 && ProtectionChecks.canBuild(player, location);
     }
 
-    private void placeAddon(Player player, PlacementBatch batch, Location location, String target) {
-        if (!canEdit(player, location) || !canReplace(location.getBlock())) return;
+    private boolean placeAddon(Player player, PlacementBatch batch, Location location, String target) {
+        if (!canReplace(location.getBlock())) return false;
         DebugToolExtension extension = DebugToolRegistry.find(target);
-        if (extension == null || !extension.supportsPlacement()) return;
+        if (extension == null || !extension.supportsPlacement()) return false;
         List<UndoEntry> captured = new ArrayList<>();
+        int placed;
         try {
-            batch.placed += extension.place(player, location.clone().subtract(0, 1, 0), 1, 1, 1, loc -> {
+            placed = extension.place(player, location.clone().subtract(0, 1, 0), 1, 1, 1, loc -> {
                 if (!canEdit(player, loc) || !canReplace(loc.getBlock())) {
                     throw new IllegalStateException("Addon debug placement must use an empty, editable cell");
                 }
@@ -829,6 +915,8 @@ public final class DebugToolsCommand {
                 if (entry != null && entry.after != null && extension.supportsActivation()) batch.activations.add(new PendingActivation(entry.location(), target));
             }
         }
+        batch.placed += placed;
+        return placed > 0;
     }
 
     private PlaceResult placeOne(Player player, Location location, String target) {
@@ -1590,7 +1678,8 @@ public final class DebugToolsCommand {
     }
 
     private int getMaxPlaceCount() {
-        return Math.max(1, plugin.getConfig().getInt(CONFIG_MAX_PLACE_COUNT, DEFAULT_MAX_PLACE_COUNT));
+        return Math.max(1, Math.min(UNDO_ENTRY_LIMIT,
+                plugin.getConfig().getInt(CONFIG_MAX_PLACE_COUNT, DEFAULT_MAX_PLACE_COUNT)));
     }
 
     private void sendUsage(CommandSender sender) {
@@ -1608,6 +1697,20 @@ public final class DebugToolsCommand {
     }
 
     private record PendingActivation(Location location, String target) {
+    }
+
+    private record BlockKey(UUID worldId, int x, int y, int z) {
+        private static BlockKey of(Location location) {
+            return new BlockKey(location.getWorld().getUID(), location.getBlockX(), location.getBlockY(),
+                    location.getBlockZ());
+        }
+    }
+
+    private static final class ActivationCounts {
+        private int activated;
+        private int failed;
+        private int skipped;
+        private int addonFailed;
     }
 
     /**
@@ -1632,6 +1735,8 @@ public final class DebugToolsCommand {
         private final List<UndoEntry> entries = new ArrayList<>();
         private final List<PendingActivation> activations = new ArrayList<>();
         private int placed;
+        private int failed;
+        private int skipped;
 
         private PlacementBatch(UUID owner) {
             this.owner = owner;

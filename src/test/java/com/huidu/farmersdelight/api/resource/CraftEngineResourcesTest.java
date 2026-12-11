@@ -24,6 +24,8 @@ class CraftEngineResourcesTest {
         Path jar = createJar();
         Path plugins = directory.resolve("plugins");
 
+        assertEquals(0, CraftEngineResources.release(jar, plugins, "demo", false));
+        assertFalse(Files.exists(plugins.resolve("CraftEngine/resources/demo/nested/file.txt")));
         assertEquals(1, CraftEngineResources.release(jar, plugins, "demo", true));
         Path target = plugins.resolve("CraftEngine/resources/demo/nested/file.txt");
         assertEquals("bundled", Files.readString(target));

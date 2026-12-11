@@ -741,8 +741,14 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     }
 
     public void reloadRecipesWhenReady(String reason) {
+        reloadRecipesWhenReady(reason, null);
+    }
+
+    public void reloadRecipesWhenReady(String reason, Consumer<Boolean> completion) {
         if (craftEngineReadinessCoordinator != null) {
-            craftEngineReadinessCoordinator.loadRecipesWhenReady(reason);
+            craftEngineReadinessCoordinator.loadRecipesWhenReady(reason, completion);
+        } else if (completion != null) {
+            completion.accept(false);
         }
     }
 
@@ -915,17 +921,23 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     }
 
     public void reloadAll() {
-        reloadCommon(true);
-        reloadRecipesWhenReady("plugin.reloading_recipes");
-        // The per-type recipe line is on the recipe detail channel, so the reloaded counts would otherwise
-        // never reach the operator who just edited a recipe file. The summary dedupes on its counts digest,
-        // so a reload that changed nothing stays silent.
-        reportContentSummaryWhenReady();
+        reloadAll(null);
+    }
 
-        // Addons rebuild their own content off this event, synchronously. It runs on the next tick so their work
-        // does not stack onto this command's tick; see notifyAddonsOfReload for why that is safe.
-        notifyAddonsOfReload("reloadAll");
-        logReloadEvent("plugin.configuration_reloaded");
+    public void reloadAll(Consumer<Boolean> completion) {
+        reloadCommon(true);
+        reloadRecipesWhenReady("plugin.reloading_recipes", published -> {
+            if (published) {
+                // The per-type recipe line is on the recipe detail channel, so the reloaded counts would otherwise
+                // never reach the operator who just edited a recipe file. The summary dedupes on its counts digest.
+                reportContentSummaryWhenReady();
+                notifyAddonsOfReload("reloadAll");
+                logReloadEvent("plugin.configuration_reloaded");
+            }
+            if (completion != null) {
+                completion.accept(published);
+            }
+        });
     }
 
     public void reloadMainConfigOnly() {
@@ -1071,7 +1083,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
                     logReloadEvent("plugin.recipe_files_reloaded");
                 }
                 if (completion != null) {
-                    completion.accept(published && RecipeFileLoader.reportedIssueCount() == 0);
+                    completion.accept(published);
                 }
             });
         });
@@ -1140,16 +1152,32 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         return configAccess.firstSection(paths);
     }
 
+    public ConfigurationSection getBuffConfigSection(String... paths) {
+        return configAccess.firstBuffSection(paths);
+    }
+
     public boolean getConfigBoolean(boolean defaultValue, String... paths) {
         return configAccess.booleanValue(defaultValue, paths);
+    }
+
+    public boolean getBuffConfigBoolean(boolean defaultValue, String... paths) {
+        return configAccess.buffBooleanValue(defaultValue, paths);
     }
 
     public double getConfigDouble(double defaultValue, String... paths) {
         return configAccess.doubleValue(defaultValue, paths);
     }
 
+    public double getBuffConfigDouble(double defaultValue, String... paths) {
+        return configAccess.buffDoubleValue(defaultValue, paths);
+    }
+
     public int getConfigInt(int defaultValue, String... paths) {
         return configAccess.intValue(defaultValue, paths);
+    }
+
+    public int getBuffConfigInt(int defaultValue, String... paths) {
+        return configAccess.buffIntValue(defaultValue, paths);
     }
 
     public List<String> getConfigStringList(String... paths) {

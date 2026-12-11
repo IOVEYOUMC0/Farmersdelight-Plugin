@@ -25,10 +25,20 @@ public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, It
     }
 
     public List<RecipeIngredient> getIngredients() {
+        return ingredients();
+    }
+
+    @Override
+    public List<RecipeIngredient> ingredients() {
         return List.copyOf(ingredients);
     }
 
     public ItemStack getContainer() {
+        return container();
+    }
+
+    @Override
+    public ItemStack container() {
         return cloneOrNull(container);
     }
 
@@ -37,6 +47,11 @@ public record CookingPotRecipe(String id, List<RecipeIngredient> ingredients, It
     }
 
     public ItemStack getResult() {
+        return result();
+    }
+
+    @Override
+    public ItemStack result() {
         return cloneOrNull(result);
     }
 

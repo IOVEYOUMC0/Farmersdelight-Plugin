@@ -246,12 +246,28 @@ public class CookingPotBlockEntity {
 
     public void setInventorySlot(int slot, ItemStack item) {
         synchronized (inventoryLock) {
+            if (isInvalidSlot(slot) || !isExternallyWritableSlot(slot)) {
+                return;
+            }
+            setSlot(slot, copyOrNull(item));
+        }
+        syncWorldlyContainer();
+    }
+
+    /** Internal persistence/controller path that may restore every serialized slot role. */
+    void setInventorySlotInternal(int slot, ItemStack item) {
+        synchronized (inventoryLock) {
             if (isInvalidSlot(slot)) {
                 return;
             }
             setSlot(slot, copyOrNull(item));
         }
         syncWorldlyContainer();
+    }
+
+    private boolean isExternallyWritableSlot(int slot) {
+        CookingPotLayout currentLayout = layout;
+        return currentLayout.isInputSlot(slot) || currentLayout.isContainerSlot(slot);
     }
 
     public List<ItemStack> getIngredientSlots() {
@@ -472,21 +488,24 @@ public class CookingPotBlockEntity {
     }
 
     public boolean finishCooking(World world, Location blockLoc) {
-        CookingPotRecipe finished;
+        Settlement settlement;
         synchronized (inventoryLock) {
             synchronized (cookingLock) {
-                finished = finishCookingLocked(world, blockLoc);
+                settlement = finishCookingLocked();
             }
         }
+        // World state and plugin events stay outside both monitors.
+        syncWorldlyContainer();
         // Same reason as canCook: dispatch after both monitors are released.
         firePendingCookStart();
-        if (finished != null) {
-            fireCookFinished(world, blockLoc, finished);
+        if (settlement != null) {
+            craftingHandler.ejectRemainders(world, blockLoc, settlement.remainders());
+            fireCookFinished(world, blockLoc, settlement.recipe());
         }
-        return finished != null;
+        return settlement != null;
     }
 
-    private CookingPotRecipe finishCookingLocked(World world, Location blockLoc) {
+    private Settlement finishCookingLocked() {
         CookingPotRecipe previous = currentRecipe.get();
         if (!canCookInternal()) return null;
         CookingPotRecipe recipe = currentRecipe.get();
@@ -503,16 +522,32 @@ public class CookingPotBlockEntity {
         boolean stored = storeCookedResult(outputItem, recipe);
         if (!stored) {
             cookingProgress.set(getCookingDuration());
-            syncWorldlyContainer();
             return null;
         }
 
-        craftingHandler.consumeIngredientsInternal(consumption, world, blockLoc);
+        List<ItemStack> remainders = craftingHandler.consumeIngredientsInternal(consumption);
         cookingProgress.set(0);
         currentRecipe.set(null);
+        return new Settlement(recipe, remainders);
+    }
 
-        syncWorldlyContainer();
-        return recipe;
+    private record Settlement(CookingPotRecipe recipe, List<ItemStack> remainders) {
+        Settlement {
+            remainders = copyStacks(remainders);
+        }
+
+        @Override
+        public List<ItemStack> remainders() {
+            return copyStacks(remainders);
+        }
+
+        private static List<ItemStack> copyStacks(List<ItemStack> stacks) {
+            List<ItemStack> copy = new ArrayList<>(stacks.size());
+            for (ItemStack stack : stacks) {
+                copy.add(stack == null ? null : stack.clone());
+            }
+            return List.copyOf(copy);
+        }
     }
 
     private void fireCookFinished(World world, Location blockLoc, CookingPotRecipe recipe) {

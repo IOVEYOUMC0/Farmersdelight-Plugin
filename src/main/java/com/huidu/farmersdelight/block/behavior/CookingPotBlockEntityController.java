@@ -235,7 +235,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
             }
         }
         for (int i = 0; i < entity.getInventorySize(); i++) {
-            entity.setInventorySlot(i, items[i]);
+            entity.setInventorySlotInternal(i, items[i]);
         }
 
         entity.loadUsedRecipes(data.getCompound(RECIPES_USED));
@@ -375,7 +375,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
                     }
                     continue;
                 }
-                entity.setInventorySlot(i, toBukkitPreserving(i));
+                entity.setInventorySlotInternal(i, toBukkitPreserving(i));
             }
             clearDirtySlots();
         }

@@ -18,7 +18,7 @@ class CookingPotEventDispatchContractTest {
     @Test
     void completionEventIsNotFiredInsideTheLockedSettlement() throws IOException {
         String source = Files.readString(ENTITY);
-        String locked = methodBody(source, "private CookingPotRecipe finishCookingLocked(");
+        String locked = methodBody(source, "private Settlement finishCookingLocked(");
         assertFalse(locked.contains("callEvent"), "no plugin event may run while the pot locks are held");
         assertFalse(locked.contains("fireCookFinished"), "the event dispatch must stay outside the monitors");
 

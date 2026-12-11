@@ -50,6 +50,8 @@ final class PluginConfigAssembly {
         ConfigRollback rollback = new ConfigRollback();
         var oldDrops = plugin.configAccess.dropsConfig;
         rollback.capture(() -> plugin.configAccess.dropsConfig = oldDrops);
+        var oldBuffConfig = plugin.configAccess.buffConfig;
+        rollback.capture(() -> plugin.configAccess.buffConfig = oldBuffConfig);
         var oldEnchantments = plugin.enchantmentCompatibility.settings();
         var oldBackstab = plugin.enchantmentCompatibility.backstabEnabled();
         rollback.capture(() -> plugin.enchantmentCompatibility.restore(oldEnchantments, oldBackstab));
@@ -94,10 +96,11 @@ final class PluginConfigAssembly {
     /** Reads every config file once; the enable path and every reload pass share this sequence. */
     void apply() {        YamlConfiguration worldDataConfig = plugin.configFiles.loadWorldData();
         YamlConfiguration loadedDropsConfig = plugin.configFiles.loadDrops();
+        YamlConfiguration loadedBuffConfig = plugin.configFiles.loadBuffConfig();
         plugin.configAccess.dropsConfig = loadedDropsConfig;
+        plugin.configAccess.buffConfig = loadedBuffConfig;
         plugin.advancementSystem.setEnabled(plugin.getConfig().getBoolean("advancements.enabled", true));
-        // Missing buff.enabled preserves the enabled default.
-        plugin.buffSystem.setEnabled(plugin.getConfigBoolean(true, "buff.enabled"));
+        plugin.buffSystem.setEnabled(loadedBuffConfig.getBoolean("enabled", true));
         plugin.enchantmentCompatibility.reload(plugin.getConfig().getConfigurationSection("enchantments"));
         // Re-read on every reload so a debug switch edited in config.yml takes effect; the enable path
         // has already read it once, earlier, for the startup lines that precede this method.

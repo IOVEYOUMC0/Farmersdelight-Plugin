@@ -416,11 +416,15 @@ public class I18n {
 
     private static String craftEngineTranslate(String key, String locale) {
         try {
+            TranslationManager manager = TranslationManager.instance();
+            if (manager == null) {
+                return null;
+            }
             Locale loc = locale != null && !locale.isEmpty()
                     ? Locale.forLanguageTag(locale.replace('_', '-'))
                     : null;
-            return TranslationManager.instance().plainTranslation(key, loc);
-        } catch (LinkageError ignored) {
+            return manager.plainTranslation(key, loc);
+        } catch (LinkageError | RuntimeException ignored) {
             return null;
         }
     }

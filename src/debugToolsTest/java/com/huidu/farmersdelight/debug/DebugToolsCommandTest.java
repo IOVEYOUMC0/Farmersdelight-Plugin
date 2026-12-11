@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Deque;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -127,6 +128,64 @@ class DebugToolsCommandTest {
         var history = DebugToolsCommand.class.getDeclaredField("undoHistory");
         history.setAccessible(true);
         assertTrue(((Map<?, ?>) history.get(command)).isEmpty());
+    }
+
+    @Test
+    void undoHistoryIsBoundedAcrossDistinctOwners() throws Exception {
+        DebugToolsCommand command = new DebugToolsCommand(null);
+        var batchType = Class.forName(DebugToolsCommand.class.getName() + "$PlacementBatch");
+        var constructor = batchType.getDeclaredConstructor(UUID.class);
+        constructor.setAccessible(true);
+        var remember = DebugToolsCommand.class.getDeclaredMethod("rememberBatch", batchType);
+        remember.setAccessible(true);
+        UUID firstOwner = null;
+        for (int index = 0; index < 160; index++) {
+            UUID owner = UUID.randomUUID();
+            if (index == 0) firstOwner = owner;
+            remember.invoke(command, constructor.newInstance(owner));
+        }
+
+        var historyField = DebugToolsCommand.class.getDeclaredField("undoHistory");
+        historyField.setAccessible(true);
+        Map<?, ?> history = (Map<?, ?>) historyField.get(command);
+        assertEquals(128, history.size());
+        assertFalse(history.containsKey(firstOwner));
+    }
+
+    @Test
+    void undoHistoryEvictsOldBatchesWhenSnapshotBudgetIsExceeded() throws Exception {
+        DebugToolsCommand command = new DebugToolsCommand(null);
+        UUID owner = UUID.randomUUID();
+        Class<?> batchType = Class.forName(DebugToolsCommand.class.getName() + "$PlacementBatch");
+        var constructor = batchType.getDeclaredConstructor(UUID.class);
+        constructor.setAccessible(true);
+        Class<?> entryType = Class.forName(DebugToolsCommand.class.getName() + "$UndoEntry");
+        var entryConstructor = entryType.getDeclaredConstructors()[0];
+        entryConstructor.setAccessible(true);
+        Object entry = entryConstructor.newInstance(null, null, null, null);
+        var entriesField = batchType.getDeclaredField("entries");
+        entriesField.setAccessible(true);
+        Object older = constructor.newInstance(owner);
+        Object newer = constructor.newInstance(owner);
+        for (Object batch : List.of(older, newer)) {
+            @SuppressWarnings("unchecked")
+            List<Object> entries = (List<Object>) entriesField.get(batch);
+            for (int index = 0; index < 8_193; index++) entries.add(entry);
+        }
+        var remember = DebugToolsCommand.class.getDeclaredMethod("rememberBatch", batchType);
+        remember.setAccessible(true);
+        remember.invoke(command, older);
+        remember.invoke(command, newer);
+        var trim = DebugToolsCommand.class.getDeclaredMethod("trimUndoHistory");
+        trim.setAccessible(true);
+        trim.invoke(command);
+
+        var historyField = DebugToolsCommand.class.getDeclaredField("undoHistory");
+        historyField.setAccessible(true);
+        Map<?, ?> history = (Map<?, ?>) historyField.get(command);
+        Deque<?> retained = (Deque<?>) history.get(owner);
+        assertEquals(1, retained.size());
+        assertSame(newer, retained.getFirst());
     }
 
     @Test

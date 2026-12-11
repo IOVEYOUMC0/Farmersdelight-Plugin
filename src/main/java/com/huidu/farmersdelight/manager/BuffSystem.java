@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * Owns the buff system's lifecycle: the `buff.enabled` switch, the bossbar manager and the online-player
+ * Owns the buff system's lifecycle: the buff-config `enabled` switch, the bossbar manager and the online-player
  * buff flush that runs before the effect listener is torn down. The plugin keeps only the enable/disable call
  * sites and the config read.
  */
@@ -52,8 +52,8 @@ public final class BuffSystem {
 
     public void start(Consumer<BuffBossbarManager> registerVisualHandlers) {
         bossbarManager = new BuffBossbarManager(plugin);
-        bossbarManager.applyConfig(plugin.getFirstConfigSection("buff.display", "bossbar"), enabled);
-        EffectManager.applyBossbarStyles(plugin.getFirstConfigSection("buff.display.styles", "bossbar.styles"));
+        bossbarManager.applyConfig(plugin.getBuffConfigSection("display"), enabled);
+        EffectManager.applyBossbarStyles(plugin.getBuffConfigSection("display.styles"));
         bossbarManager.start();
         registerVisualHandlers.accept(bossbarManager);
     }

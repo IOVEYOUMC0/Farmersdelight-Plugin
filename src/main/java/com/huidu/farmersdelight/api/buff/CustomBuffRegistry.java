@@ -30,7 +30,7 @@ public final class CustomBuffRegistry {
     // to remember. An entry is dropped as soon as the level returns to 0, so the map holds only
     // currently-buffed players; forget drops what is left when a player disconnects still buffed.
     private static final Map<UUID, Map<String, Integer>> LAST_LEVELS = new ConcurrentHashMap<>();
-    // Cache buff.enabled for a single-field check at every entry point.
+    // Cache the buff-config enabled switch for a single-field check at every entry point.
     // The reload path publishes this volatile value to region and tick threads.
     // Addons may still register buffs while disabled; only granting buffs is suppressed.
     private static volatile boolean systemEnabled = true;
@@ -98,6 +98,7 @@ public final class CustomBuffRegistry {
             return false;
         }
         fireChange(new FarmersDelightBuffChangeEvent(player, buff.id(), previousLevel, level, remaining));
+        BuffBossbar.refresh(player);
         return true;
     }
 
@@ -129,6 +130,7 @@ public final class CustomBuffRegistry {
         for (CustomBuff buff : ENTRIES) {
             syncState(player, buff);
         }
+        BuffBossbar.refresh(player);
     }
 
     @ApiStatus.Internal

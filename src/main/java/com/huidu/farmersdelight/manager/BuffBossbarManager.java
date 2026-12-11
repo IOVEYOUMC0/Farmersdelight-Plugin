@@ -1,6 +1,9 @@
 package com.huidu.farmersdelight.manager;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
+import com.huidu.farmersdelight.api.buff.CustomBuff;
+import com.huidu.farmersdelight.api.buff.BuffDisplaySettings;
+import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.kyori.adventure.bossbar.BossBar;
@@ -28,14 +31,29 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BuffBossbarManager implements Listener {
 
     public enum LayoutMode {
-        STACKED, ROTATING;
+        STACKED, ROTATING, COMBINED;
 
         static LayoutMode parse(String s) {
             if (s == null) return STACKED;
             String norm = s.trim().toLowerCase(Locale.ROOT);
             return switch (norm) {
                 case "rotating", "rotate", "cycle" -> ROTATING;
+                case "combined", "single", "compact" -> COMBINED;
                 default -> STACKED;
+            };
+        }
+    }
+
+    public enum Backend {
+        ICON_HUD, BOSSBAR, BETTERHUD, NONE;
+
+        static Backend parse(String value) {
+            if (value == null) return BOSSBAR;
+            return switch (value.trim().toLowerCase(Locale.ROOT).replace('-', '_')) {
+                case "icon_hud", "icon" -> ICON_HUD;
+                case "betterhud", "better_hud" -> BETTERHUD;
+                case "none", "off", "disabled" -> NONE;
+                default -> BOSSBAR;
             };
         }
     }
@@ -61,15 +79,18 @@ public final class BuffBossbarManager implements Listener {
     // the visible resolution while collapsing the majority of those packets into no-ops. Applied here
     // rather than in the feeds: this is the single choke point every addon's bar passes through.
     private static final int PROGRESS_STEPS = 128;
+    private static final long ICON_HUD_REFRESH_TICKS = 20L;
 
     private final FarmersDelightPlugin plugin;
     private final Map<UUID, PlayerBars> players = new ConcurrentHashMap<>();
-    // Display switch (buff.display.enabled): silences every channel while the effects themselves keep
+    // Display switch (display.enabled in buff-config.yml): silences every channel while the effects themselves keep
     // running and ticking.
     private volatile boolean enabled = true;
-    // The volatile buff.enabled snapshot controls display updates across reload, tick and addon threads.
+    // The volatile buff-config enabled snapshot controls display updates across reload, tick and addon threads.
     private volatile boolean systemEnabled = true;
+    private volatile Backend backend = Backend.BOSSBAR;
     private volatile LayoutMode layoutMode = LayoutMode.STACKED;
+    private volatile Map<String, DisplayOverride> displayOverrides = Map.of();
     private volatile long rotationIntervalTicks = 80L;
     // Action bar messages fade after ~3s, so the rotation tick re-sends them this often when the
     // ACTIONBAR channel is active. Boss bar / tab footer persist and need no refresh.
@@ -99,23 +120,34 @@ public final class BuffBossbarManager implements Listener {
     public void applyConfig(ConfigurationSection section, boolean systemEnabled) {
         boolean wasRendering = renderingEnabled();
         Set<Channel> oldChannels = this.channels;
+        Backend oldBackend = this.backend;
         this.systemEnabled = systemEnabled;
         if (section == null) {
             this.enabled = true;
+            this.backend = Backend.BOSSBAR;
             this.layoutMode = LayoutMode.STACKED;
+            this.displayOverrides = Map.of();
             this.rotationIntervalTicks = 80L;
             this.actionbarRefreshTicks = 30L;
             this.channels = EnumSet.of(Channel.BOSSBAR);
             this.actionbarSeparator = Component.text("   ");
         } else {
             this.enabled = ConfigSectionReader.optionalBoolean(section, "enabled", true);
+            this.backend = Backend.parse(ConfigSectionReader.optionalString(section, "backend", "bossbar"));
             this.layoutMode = LayoutMode.parse(ConfigSectionReader.optionalString(section, "layout-mode", "stacked"));
+            this.displayOverrides = readDisplayOverrides(section.getConfigurationSection("buffs"));
             this.rotationIntervalTicks = Math.max(20L,
                     ConfigSectionReader.optionalLong(section, "rotation-interval-ticks", 80L));
             this.actionbarRefreshTicks = Math.max(1L,
                     ConfigSectionReader.optionalLong(section, "actionbar-refresh-ticks", 30L));
             this.channels = parseChannels(ConfigSectionReader.optionalStringList(section, "channels"));
             this.actionbarSeparator = Component.text(ConfigSectionReader.optionalString(section, "actionbar-separator", "   "));
+        }
+        if (this.backend == Backend.ICON_HUD) {
+            this.layoutMode = LayoutMode.COMBINED;
+        }
+        if (oldBackend != this.backend) {
+            hideAndClearAll();
         }
         if (wasRendering && !renderingEnabled()) {
             hideAndClearAll();
@@ -136,6 +168,11 @@ public final class BuffBossbarManager implements Listener {
                         render(p, state);
                     }
                 });
+            }
+        }
+        if (usesCombinedDisplay()) {
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                refreshRegisteredBuffs(player);
             }
         }
         ensureTickTask();
@@ -188,7 +225,9 @@ public final class BuffBossbarManager implements Listener {
         // update() re-arms it the moment the first bar appears.
         boolean want = started && renderingEnabled()
                 && !players.isEmpty()
-                && ((channels.contains(Channel.BOSSBAR) && layoutMode == LayoutMode.ROTATING)
+                && ((backend == Backend.ICON_HUD
+                        || backend == Backend.BOSSBAR && layoutMode == LayoutMode.COMBINED)
+                    || (channels.contains(Channel.BOSSBAR) && layoutMode == LayoutMode.ROTATING)
                     || channels.contains(Channel.ACTIONBAR));
         if (want && tickTask == null) {
             tickTask = plugin.scheduler().runRepeating(this::tick, 1L, 1L);
@@ -199,18 +238,169 @@ public final class BuffBossbarManager implements Listener {
     }
 
     private boolean renderingEnabled() {
-        return systemEnabled && enabled;
+        return systemEnabled && enabled && backend != Backend.BETTERHUD && backend != Backend.NONE;
     }
 
     public boolean isEnabled() {
-        return renderingEnabled();
+        return renderingEnabled() && (backend == Backend.BOSSBAR || backend == Backend.ICON_HUD);
     }
 
     public void update(Plugin owner, Player player, NamespacedKey key,
                        Component title, float progress,
                        BossBar.Color color, BossBar.Overlay overlay) {
         if (!renderingEnabled() || player == null || key == null) return;
+        if (backend == Backend.ICON_HUD) {
+            refreshRegisteredBuffs(player);
+            return;
+        }
+        if (backend != Backend.BOSSBAR) return;
         dispatchToPlayer(player, () -> updateOnPlayer(owner, player, key, title, progress, color, overlay));
+    }
+
+    public void refreshRegisteredBuffs(Player player) {
+        if (!usesCombinedDisplay() || player == null) return;
+        dispatchToPlayer(player, () -> refreshRegisteredBuffsOnPlayer(player));
+    }
+
+    public void refreshOnlineRegisteredBuffs() {
+        if (!usesCombinedDisplay()) return;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            refreshRegisteredBuffs(player);
+        }
+    }
+
+    private void refreshRegisteredBuffsOnPlayer(Player player) {
+        if (!usesCombinedDisplay() || !player.isOnline()) return;
+        List<CustomBuff> registered = CustomBuffRegistry.all().stream()
+                .filter(buff -> displaySettings(buff).visible())
+                .sorted((left, right) -> {
+                    int priority = Integer.compare(displaySettings(right).priority(), displaySettings(left).priority());
+                    return priority != 0 ? priority : left.id().compareTo(right.id());
+                })
+                .toList();
+        List<CustomBuff> active = new java.util.ArrayList<>();
+        for (CustomBuff buff : registered) {
+            try {
+                if (buff.isActive(player)) active.add(buff);
+            } catch (RuntimeException | LinkageError ignored) {
+                // Skip a failing addon so the other registered buffs can still be synchronized.
+            }
+        }
+        UUID id = player.getUniqueId();
+        PlayerBars state = players.get(id);
+        if (active.isEmpty() && state == null) return;
+        boolean wasEmpty = players.isEmpty();
+        if (state == null) {
+            state = players.computeIfAbsent(id, ignored -> new PlayerBars());
+        }
+        synchronized (state) {
+            Set<NamespacedKey> nextKeys = new java.util.HashSet<>();
+            for (CustomBuff buff : active) {
+                NamespacedKey key = NamespacedKey.fromString(buff.id());
+                if (key == null) continue;
+                int seconds;
+                int level;
+                try {
+                    seconds = Math.max(0, buff.remainingSeconds(player));
+                    level = Math.max(0, buff.level(player));
+                } catch (RuntimeException | LinkageError ignored) {
+                    continue;
+                }
+                nextKeys.add(key);
+                Component name = buff.nameKey().isEmpty()
+                        ? Component.text(buff.id())
+                        : com.huidu.farmersdelight.api.text.FarmersDelightText.translatable(buff.nameKey());
+                BuffDisplaySettings display = displaySettings(buff);
+                float progress = Math.min(1F, seconds / 300F);
+                Component title = name.append(Component.text(" "
+                        + com.huidu.farmersdelight.api.text.FarmersDelightText.formatDuration(seconds)));
+                float clamped = quantize(clamp(progress));
+                BossBar.Color color = colorFor(display.category());
+                BossBar.Overlay overlay = BossBar.Overlay.PROGRESS;
+                BossBar bar = state.bars.get(key);
+                BarSnapshot previous = state.snapshots.get(key);
+                if (bar == null) {
+                    state.bars.put(key, BossBar.bossBar(title, clamped, color, overlay));
+                    state.snapshots.put(key, new BarSnapshot(title, clamped, color, overlay));
+                } else if (previous == null || !previous.matches(title, clamped, color, overlay)) {
+                    bar.name(title);
+                    bar.progress(clamped);
+                    bar.color(color);
+                    bar.overlay(overlay);
+                    state.snapshots.put(key, new BarSnapshot(title, clamped, color, overlay));
+                }
+            }
+            for (NamespacedKey oldKey : new java.util.HashSet<>(state.iconHudKeys)) {
+                if (!nextKeys.contains(oldKey)) {
+                    state.bars.remove(oldKey);
+                    state.snapshots.remove(oldKey);
+                }
+            }
+            state.iconHudKeys.clear();
+            state.iconHudKeys.addAll(nextKeys);
+            render(player, state);
+        }
+        if (wasEmpty) ensureTickTask();
+    }
+
+    private static BossBar.Color colorFor(String category) {
+        return switch (category) {
+            case "harmful" -> BossBar.Color.RED;
+            case "neutral" -> BossBar.Color.WHITE;
+            default -> BossBar.Color.GREEN;
+        };
+    }
+
+    private boolean usesCombinedDisplay() {
+        return renderingEnabled() && (backend == Backend.ICON_HUD
+                || backend == Backend.BOSSBAR && layoutMode == LayoutMode.COMBINED);
+    }
+
+    public BuffDisplaySettings displaySettings(CustomBuff buff) {
+        try {
+            BuffDisplaySettings settings = buff.display();
+            if (settings == null) settings = BuffDisplaySettings.DEFAULT;
+            DisplayOverride override = displayOverrides.get(buff.id());
+            return override == null ? settings : override.apply(settings);
+        } catch (RuntimeException | LinkageError ignored) {
+            return BuffDisplaySettings.DEFAULT;
+        }
+    }
+
+    private static Map<String, DisplayOverride> readDisplayOverrides(ConfigurationSection section) {
+        if (section == null) return Map.of();
+        Map<String, DisplayOverride> overrides = new LinkedHashMap<>();
+        for (String id : section.getKeys(false)) {
+            ConfigurationSection entry = section.getConfigurationSection(id);
+            if (entry == null) continue;
+            overrides.put(id, new DisplayOverride(
+                    entry.contains("icon") ? ConfigSectionReader.optionalString(entry, "icon", "") : null,
+                    entry.contains("priority") ? ConfigSectionReader.optionalInt(entry, "priority", 0) : null,
+                    entry.contains("show-duration") ? ConfigSectionReader.optionalBoolean(entry, "show-duration", true) : null,
+                    entry.contains("show-amplifier") ? ConfigSectionReader.optionalBoolean(entry, "show-amplifier", false) : null,
+                    entry.contains("category") ? ConfigSectionReader.optionalString(entry, "category", "beneficial") : null,
+                    entry.contains("visible") ? ConfigSectionReader.optionalBoolean(entry, "visible", true) : null));
+        }
+        return Map.copyOf(overrides);
+    }
+
+    private record DisplayOverride(
+            String icon,
+            Integer priority,
+            Boolean showDuration,
+            Boolean showAmplifier,
+            String category,
+            Boolean visible
+    ) {
+        BuffDisplaySettings apply(BuffDisplaySettings base) {
+            return new BuffDisplaySettings(
+                    icon == null ? base.icon() : icon,
+                    priority == null ? base.priority() : priority,
+                    showDuration == null ? base.showDuration() : showDuration,
+                    showAmplifier == null ? base.showAmplifier() : showAmplifier,
+                    category == null ? base.category() : category,
+                    visible == null ? base.visible() : visible);
+        }
     }
 
     private void updateOnPlayer(Plugin owner, Player player, NamespacedKey key,
@@ -247,8 +437,12 @@ public final class BuffBossbarManager implements Listener {
                 bar.color(c);
                 bar.overlay(o);
                 state.snapshots.put(key, new BarSnapshot(t, clamped, c, o));
-                // Boss bar already mutated in place above; refresh the push-only channels with the new text.
-                renderAuxiliary(player, state);
+                if (layoutMode == LayoutMode.COMBINED) {
+                    render(player, state);
+                } else {
+                    // Boss bar already mutated in place above; refresh the push-only channels with the new text.
+                    renderAuxiliary(player, state);
+                }
             }
         }
         // First bar of the session: the tick task may have self-cancelled while nobody had a bar;
@@ -261,6 +455,10 @@ public final class BuffBossbarManager implements Listener {
 
     public void hide(Plugin owner, Player player, NamespacedKey key) {
         if (player == null || key == null) return;
+        if (backend == Backend.ICON_HUD) {
+            return;
+        }
+        if (backend != Backend.BOSSBAR) return;
         PlayerBars state = players.get(player.getUniqueId());
         if (state == null) return;
         dispatchToPlayer(player, () -> hideOnPlayer(player, key, state));
@@ -308,6 +506,10 @@ public final class BuffBossbarManager implements Listener {
             for (BossBar bar : state.bars.values()) {
                 player.hideBossBar(bar);
             }
+            if (state.combinedBar != null) {
+                player.hideBossBar(state.combinedBar);
+                state.combinedVisible = false;
+            }
         }
         clearAuxiliary(player);
     }
@@ -326,6 +528,10 @@ public final class BuffBossbarManager implements Listener {
         synchronized (state) {
             for (BossBar bar : state.bars.values()) {
                 player.hideBossBar(bar);
+            }
+            if (state.combinedBar != null) {
+                player.hideBossBar(state.combinedBar);
+                state.combinedVisible = false;
             }
         }
     }
@@ -353,7 +559,7 @@ public final class BuffBossbarManager implements Listener {
     private void render(Player player, PlayerBars state) {
         if (!renderingEnabled()) return;
         Set<Channel> ch = channels;
-        if (ch.contains(Channel.BOSSBAR)) {
+        if (backend == Backend.ICON_HUD || ch.contains(Channel.BOSSBAR)) {
             syncBossbars(player, state);
         }
         renderAuxiliary(player, state, ch);
@@ -388,13 +594,29 @@ public final class BuffBossbarManager implements Listener {
         for (BossBar bar : state.bars.values()) {
             player.hideBossBar(bar);
         }
+        if (state.combinedBar != null) {
+            player.hideBossBar(state.combinedBar);
+            state.combinedVisible = false;
+        }
         state.currentVisible = null;
     }
 
     private void syncBossbars(Player player, PlayerBars state) {
         if (state.bars.isEmpty()) {
+            if (state.combinedBar != null && state.combinedVisible) {
+                player.hideBossBar(state.combinedBar);
+                state.combinedVisible = false;
+            }
             state.currentVisible = null;
             return;
+        }
+        if (layoutMode == LayoutMode.COMBINED) {
+            syncCombinedBossbar(player, state);
+            return;
+        }
+        if (state.combinedVisible && state.combinedBar != null) {
+            player.hideBossBar(state.combinedBar);
+            state.combinedVisible = false;
         }
         if (layoutMode == LayoutMode.STACKED) {
             for (BossBar bar : state.bars.values()) {
@@ -417,6 +639,92 @@ public final class BuffBossbarManager implements Listener {
         }
     }
 
+    private void syncCombinedBossbar(Player player, PlayerBars state) {
+        List<Map.Entry<NamespacedKey, BarSnapshot>> visible = state.snapshots.entrySet().stream()
+                .filter(this::visibleInCombinedDisplay)
+                .toList();
+        if (visible.isEmpty()) {
+            if (state.combinedBar != null && state.combinedVisible) {
+                player.hideBossBar(state.combinedBar);
+                state.combinedVisible = false;
+            }
+            for (BossBar bar : state.bars.values()) player.hideBossBar(bar);
+            return;
+        }
+        Component title = combinedTitle(player, state);
+        float progress = visible.stream()
+                .map(entry -> entry.getValue().progress())
+                .min(Float::compare)
+                .orElse(1F);
+        BossBar.Color color = BossBar.Color.PURPLE;
+        BossBar.Overlay overlay = BossBar.Overlay.PROGRESS;
+        if (state.combinedBar == null) {
+            state.combinedBar = BossBar.bossBar(title, progress, color, overlay);
+            state.combinedSnapshot = new BarSnapshot(title, progress, color, overlay);
+        } else if (state.combinedSnapshot == null
+                || !state.combinedSnapshot.matches(title, progress, color, overlay)) {
+            state.combinedBar.name(title);
+            state.combinedBar.progress(progress);
+            state.combinedBar.color(color);
+            state.combinedBar.overlay(overlay);
+            state.combinedSnapshot = new BarSnapshot(title, progress, color, overlay);
+        }
+        if (!state.combinedVisible) {
+            for (BossBar bar : state.bars.values()) {
+                player.hideBossBar(bar);
+            }
+            player.showBossBar(state.combinedBar);
+            state.combinedVisible = true;
+        }
+    }
+
+    private Component combinedTitle(Player player, PlayerBars state) {
+        Component title = Component.empty();
+        boolean first = true;
+        for (Map.Entry<NamespacedKey, BarSnapshot> entry : state.snapshots.entrySet()) {
+            if (!visibleInCombinedDisplay(entry)) continue;
+            if (!first) title = title.append(Component.text("   "));
+            first = false;
+            CustomBuff buff = CustomBuffRegistry.byId(entry.getKey().toString());
+            Component icon = null;
+            int remaining = 0;
+            int level = 0;
+            if (buff != null) {
+                try {
+                    BuffDisplaySettings display = displaySettings(buff);
+                    icon = display.icon().isEmpty()
+                            ? Component.empty()
+                            : com.huidu.farmersdelight.api.text.FarmersDelightText.glyph(display.icon());
+                    remaining = Math.max(0, buff.remainingSeconds(player));
+                    level = Math.max(0, buff.level(player));
+                    if (!display.showDuration()) remaining = 0;
+                    if (!display.showAmplifier()) level = 0;
+                } catch (RuntimeException | LinkageError ignored) {
+                    // A failing addon must not prevent other registered buffs from rendering.
+                    icon = null;
+                }
+            }
+            if (icon == null || Component.empty().equals(icon)) {
+                title = title.append(entry.getValue().title());
+                continue;
+            }
+            title = title.append(icon);
+            if (remaining > 0) {
+                title = title.append(Component.text(" "
+                        + com.huidu.farmersdelight.api.text.FarmersDelightText.formatDuration(remaining)));
+            }
+            if (level > 1) {
+                title = title.append(Component.text(" ×" + level));
+            }
+        }
+        return title;
+    }
+
+    private boolean visibleInCombinedDisplay(Map.Entry<NamespacedKey, BarSnapshot> entry) {
+        CustomBuff buff = CustomBuffRegistry.byId(entry.getKey().toString());
+        return buff == null || displaySettings(buff).visible();
+    }
+
     private void tick() {
         currentTick++;
         if (!renderingEnabled()) {
@@ -429,22 +737,28 @@ public final class BuffBossbarManager implements Listener {
             return;
         }
         Set<Channel> ch = channels;
-        boolean rotate = ch.contains(Channel.BOSSBAR) && layoutMode == LayoutMode.ROTATING;
+        boolean refreshCombined = (backend == Backend.ICON_HUD
+                || backend == Backend.BOSSBAR && layoutMode == LayoutMode.COMBINED)
+                && currentTick % ICON_HUD_REFRESH_TICKS == 0;
+        boolean rotate = backend == Backend.BOSSBAR && ch.contains(Channel.BOSSBAR)
+                && layoutMode == LayoutMode.ROTATING;
         boolean refreshActionBar = ch.contains(Channel.ACTIONBAR)
                 && currentTick % actionbarRefreshTicks == 0;
-        if (!rotate && !refreshActionBar) {
+        if (!rotate && !refreshActionBar && !refreshCombined) {
             return;
         }
         for (Map.Entry<UUID, PlayerBars> entry : players.entrySet()) {
             PlayerBars state = entry.getValue();
             boolean canRotate;
             boolean canRefresh;
+            boolean canRefreshCombined;
             synchronized (state) {
                 canRotate = rotate && state.bars.size() > 1
                         && currentTick - state.lastRotationTick >= rotationIntervalTicks;
                 canRefresh = refreshActionBar && !state.snapshots.isEmpty();
+                canRefreshCombined = refreshCombined && !state.snapshots.isEmpty();
             }
-            if (!canRotate && !canRefresh) continue;
+            if (!canRotate && !canRefresh && !canRefreshCombined) continue;
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player == null) continue;
             dispatchToPlayer(player, () -> {
@@ -465,6 +779,9 @@ public final class BuffBossbarManager implements Listener {
                     // Re-send the action bar so it doesn't fade; it always shows all active buffs.
                     if (refreshActionBar && !state.snapshots.isEmpty()) {
                         player.sendActionBar(joinTitles(state, actionbarSeparator));
+                    }
+                    if (refreshCombined && !state.snapshots.isEmpty()) {
+                        refreshRegisteredBuffsOnPlayer(player);
                     }
                 }
             });
@@ -520,6 +837,10 @@ public final class BuffBossbarManager implements Listener {
         // is identical — Adventure's setters compare on equals() too, but a Component.equals() walk
         // is not free and BAC's per-tick feeders re-build the same title every tick.
         final Map<NamespacedKey, BarSnapshot> snapshots = new LinkedHashMap<>();
+        final Set<NamespacedKey> iconHudKeys = new java.util.HashSet<>();
+        BossBar combinedBar;
+        BarSnapshot combinedSnapshot;
+        boolean combinedVisible;
         NamespacedKey currentVisible;
         long lastRotationTick;
     }

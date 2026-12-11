@@ -31,10 +31,10 @@ public final class CraftEngineResources {
 
     /**
      * Installs the addon's bundled pack into the CraftEngine resources directory. When
-     * completeExisting is false, an existing namespace directory is left untouched.
+     * completeExisting is false, no files are released at all.
      */
     public static int release(JavaPlugin plugin, String namespace, boolean completeExisting) {
-        if (plugin == null) {
+        if (plugin == null || !completeExisting) {
             return 0;
         }
         try {
@@ -62,16 +62,15 @@ public final class CraftEngineResources {
 
     static int release(Path jar, Path pluginsDirectory, String namespace, boolean completeExisting)
             throws IOException {
+        if (!completeExisting) {
+            return 0;
+        }
         if (namespace == null || !NAMESPACE.matcher(namespace).matches()) {
             throw new IllegalArgumentException("Invalid CraftEngine namespace: " + namespace);
         }
         Path resourcesRoot = pluginsDirectory.resolve("CraftEngine").resolve("resources").normalize();
         Path targetRoot = resourcesRoot.resolve(namespace).normalize();
         if (!targetRoot.startsWith(resourcesRoot)) {
-            return 0;
-        }
-
-        if (Files.exists(targetRoot) && !completeExisting) {
             return 0;
         }
 

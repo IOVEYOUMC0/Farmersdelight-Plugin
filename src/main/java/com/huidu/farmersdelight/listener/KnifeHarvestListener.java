@@ -7,6 +7,7 @@ import com.huidu.farmersdelight.util.CustomBlockUtils;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.bukkit.block.behavior.CropBlockBehavior;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
+import net.momirealms.craftengine.core.block.property.IntegerProperty;
 import net.momirealms.craftengine.core.block.setting.BlockSettings;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.GameMode;
@@ -78,7 +79,7 @@ public class KnifeHarvestListener implements Listener {
             return;
         }
         // CraftEngine removes the block after this event, so the regrown crop is placed next tick.
-        ImmutableBlockState regrown = state.with(crop.ageProperty, 0);
+        ImmutableBlockState regrown = state.with(crop.ageProperty, resetAge(crop.ageProperty));
         Location location = block.getLocation();
         plugin.scheduler().runLaterAt(location, () -> replantCustom(location, regrown), 1L);
     }
@@ -118,6 +119,10 @@ public class KnifeHarvestListener implements Listener {
 
     static boolean isVanillaCrop(Material material) {
         return VANILLA_CROPS.contains(material);
+    }
+
+    static int resetAge(IntegerProperty ageProperty) {
+        return ageProperty.min;
     }
 
     private static boolean isUnaffectedByKnifeHarvest(ImmutableBlockState state) {

@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.listener;
 
+import net.momirealms.craftengine.core.block.property.IntegerProperty;
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +15,12 @@ class KnifeHarvestRulesTest {
     @Test
     void cuttingAMatureCropReplantsIt() {
         assertEquals(KnifeHarvestRules.Decision.REPLANT, KnifeHarvestRules.decide(true, false, true));
+    }
+
+    @Test
+    void resetAgeUsesThePropertyMinimumRatherThanZero() {
+        IntegerProperty age = IntegerProperty.create("age", 1, 3, 1);
+        assertEquals(1, KnifeHarvestListener.resetAge(age));
     }
 
     @Test

@@ -265,7 +265,7 @@ final class ListenerRegistry {
     }
 
     private ConfigurationSection configuredBuffSection() {
-        return plugin.getFirstConfigSection("buff.display", "bossbar");
+        return plugin.getBuffConfigSection("display");
     }
 
     StrawDropListener strawDropListener() {
@@ -339,7 +339,7 @@ final class ListenerRegistry {
         if (bars != null) {
             bars.applyConfig(configuredBuffSection(), buffSystemEnabled);
             EffectManager.applyBossbarStyles(
-                    plugin.getFirstConfigSection("buff.display.styles", "bossbar.styles"));
+                    plugin.getBuffConfigSection("display.styles"));
         }
         // The buff ticker is armed on demand, so a reload that switches the system back on has to re-arm it
         // for players who still hold a buff, and a reload that switches it off has to stop the running pass.

@@ -38,6 +38,7 @@ final class PluginConfigAccess {
     volatile Map<String, GuiConfig> customCookingPotGuiConfigs = Map.of();
     volatile YamlConfiguration guiConfig;
     volatile YamlConfiguration dropsConfig;
+    volatile YamlConfiguration buffConfig = new YamlConfiguration();
     volatile StrawDropConfig strawDropConfig;
     volatile PetFoodConfig petFoodConfig;
     volatile ContainerReturnConfig containerReturnConfig;
@@ -58,16 +59,32 @@ final class PluginConfigAccess {
         return ConfigLookup.firstSection(plugin.getConfig(), paths);
     }
 
+    ConfigurationSection firstBuffSection(String... paths) {
+        return ConfigLookup.firstSection(buffConfig, paths);
+    }
+
     boolean booleanValue(boolean defaultValue, String... paths) {
         return ConfigLookup.booleanValue(plugin.getConfig(), defaultValue, paths);
+    }
+
+    boolean buffBooleanValue(boolean defaultValue, String... paths) {
+        return ConfigLookup.booleanValue(buffConfig, defaultValue, paths);
     }
 
     double doubleValue(double defaultValue, String... paths) {
         return ConfigLookup.doubleValue(plugin.getConfig(), defaultValue, paths);
     }
 
+    double buffDoubleValue(double defaultValue, String... paths) {
+        return ConfigLookup.doubleValue(buffConfig, defaultValue, paths);
+    }
+
     int intValue(int defaultValue, String... paths) {
         return ConfigLookup.intValue(plugin.getConfig(), defaultValue, paths);
+    }
+
+    int buffIntValue(int defaultValue, String... paths) {
+        return ConfigLookup.intValue(buffConfig, defaultValue, paths);
     }
 
     List<String> stringList(String... paths) {

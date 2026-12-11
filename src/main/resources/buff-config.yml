@@ -1,0 +1,89 @@
+# Buff system. Master switch for every custom buff: Comfort, Nourishment and any buff an addon registers
+# through the buff API.
+# enabled=false turns the whole system off — no buff is applied or ticked, the effect ticker never starts,
+# nothing is shown on any display channel, and the /fd buff subcommand is hidden from help and
+# tab-completion and rejected when typed. Addon API calls stay safe no-ops, so an addon keeps working.
+# display.enabled is the narrower switch: it only silences the display while effects keep being applied and ticked.
+enabled: true
+
+# Buff persistence. Comfort / Nourishment remaining time is mirrored into player PDC on quit and
+# restored on join, so the buff survives relog / restart (and rides whole-PDC sync plugins like
+# HuskSync / MySQLPlayerDataBridge across a proxy network). Because those sync plugins apply the
+# synced PDC a moment AFTER join, the restore is retried once this many ticks later — gap-filling,
+# so it never overwrites a buff gained since join. Set to 0 to skip the retry (single-server only).
+persistence:
+  restore-retry-delay-ticks: 40
+
+# Buff display — registered CustomBuff states are shared with FD's selected display backend.
+# Legacy bossbar feeds remain supported by the bossbar backend.
+# Set enabled: false to suppress every buff display globally regardless of per-addon toggles.
+display:
+  enabled: true
+  backend: bossbar
+  # icon_hud = one compact icon-and-time HUD title built from registered buffs.
+  # bossbar = honor each addon's existing BossBar feed and layout-mode.
+  # betterhud = publish PlaceholderAPI values for an external BetterHUD profile.
+  # none = suppress every buff display.
+  # Overrides are optional. Add an entry by full buff ID to replace the metadata registered by an addon.
+  buffs:
+    farmersdelight:comfort:
+      icon: default:emoji_smiley
+      priority: 20
+      show-duration: true
+      show-amplifier: true
+      category: beneficial
+      visible: true
+    farmersdelight:nourishment:
+      icon: default:emoji_yum
+      priority: 10
+      show-duration: true
+      show-amplifier: false
+      category: beneficial
+      visible: true
+  # Display channels used by the bossbar backend. List any combination to route around another plugin
+  # that occupies a channel. The icon_hud backend uses the bossbar channel regardless of this list.
+  #   bossbar    = one boss bar per active buff (laid out via layout-mode below). Stacks with other bars.
+  #   actionbar  = all active buffs joined on the action bar line (above the hotbar); auto-refreshed so
+  #                it never fades. Last writer wins, so avoid it if another plugin owns the action bar.
+  #   tab_footer = active buffs listed in the player-list (TAB) footer; only the footer is touched.
+  channels:
+  - bossbar
+  # Separator placed between buffs on the action bar (actionbar channel only).
+  actionbar-separator: '   '
+  # stacked = every active buff gets its own bossbar simultaneously.
+  # rotating = exactly one bossbar visible at a time, cycles to the next active buff every rotation-interval-ticks.
+  # combined = one bossbar title with a compact icon-and-time entry for each registered active buff.
+  layout-mode: stacked
+  # Ticks between switches in rotating mode. Lower bound 20 (1 second). Ignored in stacked mode.
+  rotation-interval-ticks: 80
+  # How often (ticks) the action bar buff line is re-sent so it doesn't fade (~3s vanilla fade). Only used
+  # when the actionbar channel is enabled; raise if another plugin fights over the action bar.
+  actionbar-refresh-ticks: 30
+  # Per-buff visual. color ∈ {PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE};
+  # overlay ∈ {PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20}. Case-insensitive,
+  # hyphen/underscore tolerant. Addons (e.g. BrewinAndChewin) configure their own buff styles in
+  # their own config.yml; this section only covers FD's two built-in buffs.
+  styles:
+    nourishment:
+      color: GREEN
+      overlay: PROGRESS
+    comfort:
+      color: BLUE
+      overlay: PROGRESS
+
+# Comfort mechanics. Assign Comfort to a CraftEngine food with an on-consume
+# farmersdelight:comfort function in that item's CE configuration.
+comfort:
+  # How many ticks between each comfort heal tick; set to 0 to disable comfort healing and keep only the status display.
+  heal-interval-ticks: 80
+  # How much health (in HP; 1.0 = half a heart) each comfort heal tick restores.
+  heal-amount: 1.0
+
+# Nourishment mechanics. Upstream makes every food edible while Nourishment is active, even at full
+# hunger. Paper has no Player#canEat hook, so FD lowers the food level by one for the interaction tick
+# and restores it on the next tick; the consumed food still settles through the normal vanilla path.
+# Set false to keep only Nourishment's exhaustion prevention and display.
+nourishment-always-eat: true
+
+# Built-in Nourishment food assignments and durations live in the CraftEngine item configuration.
+# Use farmersdelight:nourishment as an on-consume function to add it to another CE food.

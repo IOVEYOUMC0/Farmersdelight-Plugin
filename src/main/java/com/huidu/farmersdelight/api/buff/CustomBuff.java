@@ -40,6 +40,10 @@ public interface CustomBuff {
         return "";
     }
 
+    default BuffDisplaySettings display() {
+        return BuffDisplaySettings.DEFAULT;
+    }
+
     default void saveState(Player player) {
     }
 

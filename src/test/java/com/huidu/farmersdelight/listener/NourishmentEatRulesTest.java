@@ -57,7 +57,7 @@ class NourishmentEatRulesTest {
         String listener = read("src/main/java/com/huidu/farmersdelight/listener/NourishmentEatListener.java");
         assertTrue(listener.contains("RESTORE_DELAY_TICKS = 1L"), "the temporary drop lasts one tick");
         assertTrue(listener.contains("runLaterForEntity"), "the restore has to run on the player's scheduler");
-        assertTrue(listener.contains("buff.nourishment-always-eat"), "the config switch is the documented path");
+        assertTrue(listener.contains("nourishment-always-eat"), "the config switch is the documented path");
         assertTrue(listener.contains("PlayerQuitEvent"), "a quit inside the one-tick window is repaired");
         assertFalse(listener.contains("isCancelled()"),
                 "PlayerInteractEvent#isCancelled is deprecated; the handler reads useItemInHand instead");
@@ -72,7 +72,7 @@ class NourishmentEatRulesTest {
         String registry = read("src/main/java/com/huidu/farmersdelight/ListenerRegistry.java");
         assertTrue(registry.contains("new NourishmentEatListener(plugin)"), "the handler is registered");
 
-        String config = read("src/main/resources/config.yml");
+        String config = read("src/main/resources/buff-config.yml");
         assertTrue(config.contains("nourishment-always-eat:"), "the shipped config documents the switch");
     }
 

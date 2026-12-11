@@ -33,13 +33,21 @@ class CookingPotRecipeImmutabilityTest {
     @Test
     void gettersDoNotExposeTheInternalStacksOrList() {
         CookingPotRecipe recipe = new CookingPotRecipe("test:apple",
-                List.of(new RecipeIngredient.Item(Key.of("minecraft:apple"))), null, false,
+                List.of(new RecipeIngredient.Item(Key.of("minecraft:apple"))), new StubStack(1), false,
                 new StubStack(1), 1.0f, 100, "meals", 0);
 
         assertNotSame(recipe.getResult(), recipe.getResult());
+        assertNotSame(recipe.result(), recipe.result());
+        assertNotSame(recipe.getContainer(), recipe.getContainer());
+        assertNotSame(recipe.container(), recipe.container());
         recipe.getResult().setAmount(64);
+        recipe.result().setAmount(64);
+        recipe.container().setAmount(64);
         assertEquals(1, recipe.getResult().getAmount());
+        assertEquals(1, recipe.result().getAmount());
+        assertEquals(1, recipe.getContainer().getAmount());
         assertThrows(UnsupportedOperationException.class, () -> recipe.getIngredients().clear());
+        assertThrows(UnsupportedOperationException.class, () -> recipe.ingredients().clear());
     }
 
     private static final class StubStack extends ItemStack {

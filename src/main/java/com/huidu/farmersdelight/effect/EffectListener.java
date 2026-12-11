@@ -83,6 +83,10 @@ public class EffectListener implements Listener {
             @Override public int level(Player player) { return EffectManager.comfortLevel(player); }
             @Override public int remainingSeconds(Player player) { return EffectManager.comfortRemainingSeconds(player); }
             @Override public String nameKey() { return "buff.farmersdelight.comfort"; }
+            @Override public com.huidu.farmersdelight.api.buff.BuffDisplaySettings display() {
+                return new com.huidu.farmersdelight.api.buff.BuffDisplaySettings(
+                        "default:emoji_smiley", 20, true, true, "beneficial", true);
+            }
             @Override public void saveState(Player player) { EffectManager.saveComfortToPdc(player); }
             @Override public void restoreState(Player player) {
                 if (EffectManager.restoreComfortFromPdc(player)) trackPlayer(player);
@@ -99,6 +103,10 @@ public class EffectListener implements Listener {
             @Override public int level(Player player) { return EffectManager.nourishmentLevel(player); }
             @Override public int remainingSeconds(Player player) { return EffectManager.nourishmentRemainingSeconds(player); }
             @Override public String nameKey() { return "buff.farmersdelight.nourishment"; }
+            @Override public com.huidu.farmersdelight.api.buff.BuffDisplaySettings display() {
+                return new com.huidu.farmersdelight.api.buff.BuffDisplaySettings(
+                        "default:emoji_yum", 10, true, false, "beneficial", true);
+            }
             @Override public void saveState(Player player) { EffectManager.saveNourishmentToPdc(player); }
             @Override public void restoreState(Player player) {
                 if (EffectManager.restoreNourishmentFromPdc(player)) trackPlayer(player);
@@ -292,16 +300,15 @@ public class EffectListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        // Central buff-persistence restore for EVERY registered buff (FD's own Comfort / Nourishment
+        // Central buff-config persistence restore for EVERY registered buff (FD's own Comfort / Nourishment
         // and any addon buff, e.g. BAC Tipsy). Each buff pulls its own state back and starts tracking.
         CustomBuffRegistry.restoreAll(player);
         // Retry once after a configurable delay to catch whole-profile sync plugins (HuskSync /
         // MySQLPlayerDataBridge etc.) that apply the synced PDC a moment after join. restoreState is
         // gap-filling, so this is a no-op when the immediate restore already succeeded or the player
         // gained a buff since joining. <= 0 disables the retry (single-server needs no retry).
-        long retryDelay = plugin.getConfigInt(DEFAULT_RESTORE_RETRY_DELAY_TICKS,
-                "buff.persistence.restore-retry-delay-ticks",
-                "buff-persistence.restore-retry-delay-ticks");
+        long retryDelay = plugin.getBuffConfigInt(DEFAULT_RESTORE_RETRY_DELAY_TICKS,
+                "persistence.restore-retry-delay-ticks");
         if (retryDelay > 0) {
             plugin.scheduler().runLaterForEntity(player, () -> {
                 if (player.isOnline()) {

@@ -41,7 +41,7 @@ class CookingPotExperienceSettlementTest {
         assertNull(pot.takeOutputSlotPortionForDelivery(null, 8, 1));
         assertNull(pot.takeOutputSlotPortionForDelivery(null, -1, 1));
         assertEquals(4, ledger(pot).get("rice"));
-        pot.setInventorySlot(8, new CookingPotConcurrencyTest.StubStack(2));
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
         assertNotNull(pot.takeOutputSlotPortionForDelivery(null, 8, 1));
         assertEquals(2.0, pot.experience);
         assertNotNull(pot.takeOutputSlotPortionForDelivery(null, 8, 1));
@@ -54,7 +54,7 @@ class CookingPotExperienceSettlementTest {
     void automationDoesNotConsumeThePlayersAccumulatedReward() throws Exception {
         RewardPot pot = new RewardPot();
         ledger(pot).put("rice", 4);
-        pot.setInventorySlot(8, new CookingPotConcurrencyTest.StubStack(2));
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
         assertNotNull(pot.takeOutputSlotPortionForDelivery(8, 1));
         assertEquals(4, ledger(pot).get("rice"));
         assertNotNull(pot.takeMealWithExperience(null));
@@ -66,7 +66,7 @@ class CookingPotExperienceSettlementTest {
         RewardPot pot = new RewardPot();
         ledger(pot).put("rice", 4);
         pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
-        pot.setInventorySlot(6, new CookingPotConcurrencyTest.StubStack(2));
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(2));
 
         ItemStack serving = pot.useHeldContainerOnPendingMeal(null, new CookingPotConcurrencyTest.StubStack(1));
         assertNotNull(serving);
@@ -75,7 +75,7 @@ class CookingPotExperienceSettlementTest {
         assertEquals(0, pot.rewardCalls);
         assertEquals(4, ledger(pot).get("rice"));
 
-        pot.setInventorySlot(8, new CookingPotConcurrencyTest.StubStack(1));
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(1));
         assertNotNull(pot.takeOutputSlotPortionForDelivery(null, 8, 1));
         assertEquals(2.0, pot.experience);
         assertTrue(ledger(pot).isEmpty());
@@ -86,8 +86,8 @@ class CookingPotExperienceSettlementTest {
         RewardPot pot = new RewardPot();
         ledger(pot).put("rice", 4);
         pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
-        pot.setInventorySlot(6, new CookingPotConcurrencyTest.StubStack(2));
-        pot.setInventorySlot(7, new CookingPotConcurrencyTest.StubStack(1));
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(2));
+        pot.setInventorySlotInternal(7, new CookingPotConcurrencyTest.StubStack(1));
 
         pot.tryMovePendingToOutput();
         assertEquals(1, pot.getInventorySlot(8).getAmount());

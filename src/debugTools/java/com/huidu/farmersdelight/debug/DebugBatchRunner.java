@@ -51,7 +51,10 @@ final class DebugBatchRunner {
         }
         try {
             long cursor = job.cursor;
-            job.cursor = processSlice((int) cursor, job.count, job.action);
+            job.cursor = processSlice((int) cursor, job.count, index -> {
+                job.action.accept(index);
+                job.cursor = index + 1L;
+            });
             if (job.cursor < job.count) {
                 schedule(player, job);
             } else if (current.compareAndSet(job, null)) {

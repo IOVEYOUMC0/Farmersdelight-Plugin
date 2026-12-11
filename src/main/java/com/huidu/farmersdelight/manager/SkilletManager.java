@@ -711,9 +711,11 @@ public class SkilletManager {
             cleanupVisual(skillet);
             // Lock on the same SkilletData monitor as handleInteract so a racing empty-hand take can't
             // observe storedItem mid-clear and pocket a clone that is then also dropped here (dup).
+            ItemStack storedDrop = null;
+            ItemStack skilletDrop = null;
             synchronized (skillet) {
                 if (shouldDropItems && skillet.storedItem != null && !skillet.storedItem.getType().isAir()) {
-                    normalized.getWorld().dropItemNaturally(dropLocation, skillet.storedItem.clone());
+                    storedDrop = skillet.storedItem.clone();
                     skillet.storedItem = null;
                 }
                 // Skip the manual base-item drop on explosion: CraftEngine's block loot table (default/self)
@@ -722,14 +724,19 @@ public class SkilletManager {
                 // and relies on this manual drop to preserve enchantments; an exploded skillet drops a plain
                 // one from the loot table instead. The stored food (not in the loot table) still drops above.
                 if (shouldDropItems && !explosion) {
-                    ItemStack skilletDrop = skillet.skilletStack != null && !skillet.skilletStack.getType().isAir()
+                    skilletDrop = skillet.skilletStack != null && !skillet.skilletStack.getType().isAir()
                             ? skillet.skilletStack.clone()
                             : ItemUtils.createItem(Constants.ITEM_SKILLET);
                     if (skilletDrop != null && !skilletDrop.getType().isAir()) {
                         skilletDrop.setAmount(1);
-                        normalized.getWorld().dropItemNaturally(dropLocation, skilletDrop);
                     }
                 }
+            }
+            if (storedDrop != null) {
+                normalized.getWorld().dropItemNaturally(dropLocation, storedDrop);
+            }
+            if (skilletDrop != null && !skilletDrop.getType().isAir()) {
+                normalized.getWorld().dropItemNaturally(dropLocation, skilletDrop);
             }
         }
         // Only clean up when a skillet actually exists (in memory), to avoid a wasted CEWorld dirty mark on every normal block break.

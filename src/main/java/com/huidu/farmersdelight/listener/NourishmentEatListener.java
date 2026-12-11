@@ -28,11 +28,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * food at full hunger briefly lowers the food level by one (enough for vanilla to start the consume) and the
  * normal restore runs on the next tick. The food's nutrition and on-consume effects still resolve through the
  * vanilla path. Players that quit inside that one-tick window are put back to their original level on quit so the
- * temporary drop never reaches the player data. Config: buff.nourishment-always-eat.
+ * temporary drop never reaches the player data. Config: nourishment-always-eat in buff-config.yml.
  */
 public final class NourishmentEatListener implements Listener {
 
-    private static final String CONFIG_PATH = "buff.nourishment-always-eat";
+    private static final String CONFIG_PATH = "nourishment-always-eat";
     private static final long RESTORE_DELAY_TICKS = 1L;
 
     private final FarmersDelightPlugin plugin;
@@ -52,7 +52,7 @@ public final class NourishmentEatListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        boolean enabled = plugin.getConfigBoolean(true, CONFIG_PATH);
+        boolean enabled = plugin.getBuffConfigBoolean(true, CONFIG_PATH);
         boolean hasNourishment = EffectManager.hasNourishment(player);
         // Cheap gates run before any item component/meta work: this handler sees every right click, while
         // Nourishment + full hunger is the rare case that needs the item inspection below.

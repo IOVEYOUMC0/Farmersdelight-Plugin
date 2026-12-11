@@ -70,29 +70,29 @@ public final class Text {
     // Splits a MiniMessage string at each language-key tag, deserializing the plain runs and converting
     // the "<lang:...>" tags into translatable components resolved on the client.
     private static Component resolveLangTags(String miniMessage) {
-        TextComponent.Builder builder = Component.text();
+        List<Component> parts = new ArrayList<>();
         Matcher matcher = LANG_TAG.matcher(miniMessage);
         int last = 0;
         while (matcher.find()) {
             if (matcher.start() > last) {
-                builder.append(parseMiniMessage(miniMessage.substring(last, matcher.start())));
+                parts.add(parseMiniMessage(miniMessage.substring(last, matcher.start())));
             }
             String key = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
             if (key != null) {
                 String rawArgument = matcher.group(2) != null ? matcher.group(2) : matcher.group(4);
                 if (rawArgument == null) {
-                    builder.append(Component.translatable(key.trim()));
+                    parts.add(Component.translatable(key.trim()));
                 } else {
                     Component argument = resolveLangTags(legacyToMiniMessage(rawArgument));
-                    builder.append(Component.translatable(key.trim(), argument));
+                    parts.add(Component.translatable(key.trim(), argument));
                 }
             }
             last = matcher.end();
         }
         if (last < miniMessage.length()) {
-            builder.append(parseMiniMessage(miniMessage.substring(last)));
+            parts.add(parseMiniMessage(miniMessage.substring(last)));
         }
-        return builder.build();
+        return Component.empty().append(parts);
     }
 
     public static Component name(String raw) {

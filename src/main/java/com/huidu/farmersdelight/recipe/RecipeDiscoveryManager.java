@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.recipe;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
+import com.huidu.farmersdelight.api.config.InvalidConfigKeyException;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Action;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Source;
@@ -31,6 +32,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -88,7 +90,7 @@ public final class RecipeDiscoveryManager {
     private volatile boolean enabled;
     private volatile boolean hideLocked;     // true = omit locked recipes; false = show a placeholder
     private volatile boolean unlockOnObtain; // unlock when a recipe's result / exact ingredient is obtained
-    private volatile boolean notifyOnUnlock; // chat message when a recipe unlocks
+    private volatile UnlockNotification unlockNotification = UnlockNotification.TOAST;
     private volatile Material lockedIcon = Material.BARRIER;
     public RecipeDiscoveryManager(FarmersDelightPlugin plugin) {
         this(plugin, new RecipeDiscoveryStore(plugin.getDataFolder().toPath().resolve("recipe-discovery.db"),
@@ -142,10 +144,11 @@ public final class RecipeDiscoveryManager {
         }
         String lockedDisplay = section == null ? "placeholder" : ConfigSectionReader.optionalString(section, "locked-display", "placeholder");
         Material icon = section == null ? null : Material.matchMaterial(ConfigSectionReader.optionalString(section, "locked-icon", "BARRIER"));
+        UnlockNotification notification = UnlockNotification.fromConfig(section);
         synchronized (this) {
             hideLocked = "hidden".equalsIgnoreCase(lockedDisplay);
             unlockOnObtain = section == null || ConfigSectionReader.optionalBoolean(section, "unlock-on-obtain", true);
-            notifyOnUnlock = section == null || ConfigSectionReader.optionalBoolean(section, "notify", true);
+            unlockNotification = notification;
             lockedIcon = icon != null ? icon : Material.BARRIER;
             syncVanillaBook = section != null && ConfigSectionReader.optionalBoolean(section, "sync-vanilla-book", false);
             rules = nextRules;
@@ -421,7 +424,15 @@ public final class RecipeDiscoveryManager {
     }
 
     private void notifyUnlock(Player player, List<String> unlockedKeys) {
-        if (!notifyOnUnlock || player == null || unlockedKeys.isEmpty()) {
+        UnlockNotification notification = unlockNotification;
+        if (notification == UnlockNotification.OFF || player == null || unlockedKeys.isEmpty()) {
+            return;
+        }
+        if (!Bukkit.isOwnedByCurrentRegion(player)) {
+            player.getScheduler().run(plugin, ignored -> notifyUnlock(player, unlockedKeys), null);
+            return;
+        }
+        if (notification == UnlockNotification.TOAST && RecipeDiscoveryToast.send(player, toastIcons(unlockedKeys))) {
             return;
         }
         if (unlockedKeys.size() > 1) {
@@ -441,6 +452,47 @@ public final class RecipeDiscoveryManager {
                 : ItemUtils.getDisplayComponent(result, player);
         player.sendMessage(I18n.getComponent("recipe-discovery.unlocked", player)
                 .replaceText(builder -> builder.matchLiteral("{recipe}").replacement(name)));
+    }
+
+    private List<RecipeDiscoveryToast.Icons> toastIcons(List<String> keys) {
+        List<RecipeDiscoveryToast.Icons> icons = new ArrayList<>(keys.size());
+        Map<String, ItemStack> stations = new HashMap<>();
+        for (String key : keys) {
+            int sep = key.indexOf(' ');
+            String typeId = key.substring(0, sep);
+            ItemStack station = stations.computeIfAbsent(typeId, this::stationIcon);
+            ItemStack result = resultOf(typeId, key.substring(sep + 1));
+            if (station == null || station.isEmpty() || result == null || result.isEmpty()) {
+                return List.of();
+            }
+            icons.add(new RecipeDiscoveryToast.Icons(station, result));
+        }
+        return icons;
+    }
+
+    private ItemStack stationIcon(String typeId) {
+        if (TYPE_COOKING_POT.equals(typeId) || TYPE_CUTTING_BOARD.equals(typeId)) {
+            return ItemUtils.createItem(typeId);
+        }
+        RecipeType type = FarmersDelightApi.get().recipeType(typeId);
+        return type == null ? null : type.icon();
+    }
+
+    enum UnlockNotification {
+        OFF, CHAT, TOAST;
+
+        static UnlockNotification fromConfig(ConfigurationSection section) {
+            if (section == null) {
+                return TOAST;
+            }
+            String mode = ConfigSectionReader.optionalString(section, "notification", "toast");
+            UnlockNotification configured = switch (mode.trim().toLowerCase(Locale.ROOT)) {
+                case "chat" -> CHAT;
+                case "toast" -> TOAST;
+                default -> throw new InvalidConfigKeyException(section, "notification", mode, "chat or toast", null);
+            };
+            return ConfigSectionReader.optionalBoolean(section, "notify", true) ? configured : OFF;
+        }
     }
 
     // The item a recipe produces, used to name it in the unlock message. Null when the recipe is gone or

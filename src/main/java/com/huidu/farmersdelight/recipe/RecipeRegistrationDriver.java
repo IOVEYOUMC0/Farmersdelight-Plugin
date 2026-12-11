@@ -107,6 +107,7 @@ public final class RecipeRegistrationDriver {
     private void runInline(RecipeRegistrationRound fresh) {
         try {
             fresh.run();
+            retireFinished();
         } catch (RuntimeException | Error error) {
             // Loud failure: the round (and every other) is dropped so nothing half-registered keeps running, and
             // every waiting pass is told that this run is not publishing rather than waiting for a later tick.
@@ -114,7 +115,6 @@ public final class RecipeRegistrationDriver {
             dropAll();
             throw error;
         }
-        retireFinished();
     }
 
     private void tick() {
@@ -127,12 +127,12 @@ public final class RecipeRegistrationDriver {
             for (OwnerRound entry : current) {
                 entry.round().run();
             }
+            retireFinished();
         } catch (RuntimeException | Error error) {
             failWatches(error);
             dropAll();
             throw error;
         }
-        retireFinished();
     }
 
     /** Tells every pass that still has a round in flight that this run failed and nothing more will publish. */
@@ -163,21 +163,43 @@ public final class RecipeRegistrationDriver {
         if (remaining.isEmpty()) {
             stopTask();
         }
+        Throwable firstFailure = null;
+        List<FinishedRound> outcomes = new ArrayList<>(finished.size());
         for (OwnerRound entry : finished) {
             try {
-                // The tail is the publish: the pass only counts as published after this returns, and a tail
-                // that throws settles the pass as failed before the error keeps travelling outwards.
                 entry.onDone().run();
-            } catch (RuntimeException | Error error) {
-                if (entry.watch() != null) {
-                    entry.watch().failed(error);
+                outcomes.add(new FinishedRound(entry, null));
+            } catch (RuntimeException | Error failure) {
+                outcomes.add(new FinishedRound(entry, failure));
+                if (firstFailure == null) {
+                    firstFailure = failure;
+                } else {
+                    firstFailure.addSuppressed(failure);
                 }
-                throw error;
-            }
-            if (entry.watch() != null) {
-                entry.watch().published();
             }
         }
+        // Run every tail before settling a watch. One failed publication must not prevent another owner that
+        // finished in the same tick from publishing its immutable snapshot or leave its watch pending forever.
+        for (FinishedRound outcome : outcomes) {
+            RecipePublicationWatch watch = outcome.round().watch();
+            if (watch == null) {
+                continue;
+            }
+            if (outcome.failure() == null) {
+                watch.published();
+            } else {
+                watch.failed(outcome.failure());
+            }
+        }
+        if (firstFailure != null) {
+            if (firstFailure instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw (Error) firstFailure;
+        }
+    }
+
+    private record FinishedRound(OwnerRound round, Throwable failure) {
     }
 
     /** This owner's round replaces its own previous round; other owners' rounds are left alone. */

@@ -49,6 +49,19 @@ val ceJar = providers.gradleProperty("ceJar")
     .orElse(providers.environmentVariable("FARMERSDELIGHT_CE_JAR"))
 val ceLibraries = providers.gradleProperty("ceLibraries")
 
+// CE's unrelocated Adventure 5.2 jars clash with Paper's Adventure; keep only the relocated jars.
+val ceCompileLibraries = ceLibraries.map { dir ->
+    fileTree(dir) {
+        include("**/*.jar")
+        exclude("net/kyori/**")
+    }
+}
+val ceRelocatedAdventure = ceLibraries.map { dir ->
+    fileTree(dir) {
+        include("net/kyori/**/*-remapped.jar")
+    }
+}
+
 if (ceJar.isPresent) {
     logger.lifecycle("Compiling CraftEngine against the local JAR ${ceJar.get()}")
 }
@@ -86,7 +99,8 @@ dependencies {
         compileOnly(files(ceLocalProxy).builtBy(extractCraftEngineProxy))
         if (ceLibraries.isPresent) {
             // Provider-backed so the directory is only scanned when this configuration is resolved.
-            compileOnly(ceLibraries.map { dir -> fileTree(dir) { include("**/*.jar") } })
+            compileOnly(ceCompileLibraries)
+            compileOnly(ceRelocatedAdventure)
         }
     } else {
         compileOnly("net.momirealms:craft-engine-bukkit:$ceVersion")
@@ -114,7 +128,10 @@ dependencies {
         testImplementation(files(ceJar.get()))
         testImplementation(files(ceLocalProxy).builtBy(extractCraftEngineProxy))
         if (ceLibraries.isPresent) {
-            testImplementation(ceLibraries.map { dir -> fileTree(dir) { include("**/*.jar") } })
+            testCompileOnly(ceCompileLibraries)
+            testCompileOnly(ceRelocatedAdventure)
+            testRuntimeOnly(ceCompileLibraries)
+            testRuntimeOnly(ceRelocatedAdventure)
         }
     } else {
         testImplementation("net.momirealms:craft-engine-bukkit:$ceVersion")

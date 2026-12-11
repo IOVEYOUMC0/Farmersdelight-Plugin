@@ -26,6 +26,7 @@ class MessageChannelContractTest {
     private static final Path MAIN = Path.of("src", "main", "java", "com", "huidu", "farmersdelight");
     private static final Path PLUGIN = MAIN.resolve("FarmersDelightPlugin.java");
     private static final Path RELOAD_COMMAND = MAIN.resolve("command").resolve("ReloadSubCommand.java");
+    private static final Path RELOAD_REPORTER = MAIN.resolve("command").resolve("ReloadCommandReporter.java");
     private static final Path DEBUG_TOOLS = MAIN.resolve("command").resolve("DebugToolsSubCommand.java");
     private static final Path I18N = MAIN.resolve("i18n").resolve("I18n.java");
 
@@ -66,9 +67,12 @@ class MessageChannelContractTest {
         String command = flat(RELOAD_COMMAND);
         assertTrue(command.contains("plugin.endReloadPass();"),
                 "the command clears the flag in its finally block");
-        assertTrue(command.contains("I18n.getComponent(\"general.config_reloaded\""),
+        assertTrue(command.contains("ReloadCommandReporter.success(plugin, sender);"),
                 "the sender still gets the styled receipt, which is the one visible line for the event");
-        assertTrue(command.contains("I18n.getComponent(\"command.reload_report\""),
+        String reporter = flat(RELOAD_REPORTER);
+        assertTrue(reporter.contains("I18n.getComponent(\"general.config_reloaded\""),
+                "the extracted reporter still sends the styled receipt");
+        assertTrue(reporter.contains("I18n.getComponent(\"command.reload_report\""),
                 "the timing report stays with the receipt");
     }
 

@@ -248,7 +248,6 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 return false;
             }
             if (gui.isRecipeLocked(recipe, true, player)) {
-                player.sendMessage(Component.translatable("recipe-discovery.locked-click").color(NamedTextColor.RED));
                 return true;
             }
             gui.cookingPotMode = true;
@@ -261,7 +260,6 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 return false;
             }
             if (gui.isRecipeLocked(recipe, false, player)) {
-                player.sendMessage(Component.translatable("recipe-discovery.locked-click").color(NamedTextColor.RED));
                 return true;
             }
             gui.cookingPotMode = false;
@@ -1370,7 +1368,6 @@ public class RecipeViewGui extends AbstractInventoryGui {
             if (recipeIndex < recipes.size()) {
                 Object clickedRecipe = recipes.get(recipeIndex);
                 if (isRecipeLocked(clickedRecipe, isCookingPot, player)) {
-                    player.sendMessage(Component.translatable("recipe-discovery.locked-click").color(NamedTextColor.RED));
                     return;
                 }
                 String recipeId;
@@ -1550,7 +1547,6 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 ? plugin.getCookingPotRecipes().getRecipe(getActiveCookingPotRecipeGroup(), linkedRecipe.recipeId())
                 : plugin.getCuttingBoardRecipes().getRecipe(linkedRecipe.recipeId());
         if (linkedTarget != null && isRecipeLocked(linkedTarget, linkedRecipe.cookingPot(), player)) {
-            player.sendMessage(Component.translatable("recipe-discovery.locked-click").color(NamedTextColor.RED));
             return true;
         }
         detailHistory.push(new DetailState(fromSpecial, cookingPotMode, selectedRecipeId,

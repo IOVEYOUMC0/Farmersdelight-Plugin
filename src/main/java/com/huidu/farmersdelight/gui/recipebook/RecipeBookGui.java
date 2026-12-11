@@ -654,11 +654,7 @@ public final class RecipeBookGui implements InventoryHolder {
                         List<ViewableRecipe> recipes = visibleRecipes(type);
                         if (index < recipes.size()) {
                             ViewableRecipe clicked = recipes.get(index);
-                            if (isLocked(discovery(), type, clicked)) {
-                                // Resolve on the client from the pack, like the recipe viewer's own message.
-                                player.sendMessage(Component.translatable("recipe-discovery.locked-click")
-                                        .color(NamedTextColor.RED));
-                            } else {
+                            if (!isLocked(discovery(), type, clicked)) {
                                 history.push(snapshot());
                                 drawDetail(type, clicked.id(), player);
                                 player.openInventory(inventory);

@@ -25,16 +25,15 @@ public final class GuiListenerRegistrar {
      * and false when it was already registered or no plugin is available yet.
      */
     public static boolean ensureRegistered(Class<?> listenerType, Supplier<Listener> factory, Plugin plugin) {
-        if (plugin == null || REGISTERED.contains(listenerType)) {
+        if (plugin == null || !REGISTERED.add(listenerType)) {
             return false;
         }
-        synchronized (REGISTERED) {
-            if (REGISTERED.contains(listenerType)) {
-                return false;
-            }
+        try {
             Bukkit.getPluginManager().registerEvents(factory.get(), plugin);
-            REGISTERED.add(listenerType);
             return true;
+        } catch (RuntimeException | Error failure) {
+            REGISTERED.remove(listenerType);
+            throw failure;
         }
     }
 
@@ -43,8 +42,6 @@ public final class GuiListenerRegistrar {
      * listener itself on disable, so without this a soft re-enable would keep the GUI click handlers off.
      */
     public static void reset(Class<?> listenerType) {
-        synchronized (REGISTERED) {
-            REGISTERED.remove(listenerType);
-        }
+        REGISTERED.remove(listenerType);
     }
 }

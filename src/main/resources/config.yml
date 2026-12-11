@@ -177,9 +177,8 @@ advancements:
   force-enable: []
   # Always hide these advancements. Beats force-enable and automatic detection.
   force-disable: []
-# First startup extracts this plugin's bundled CraftEngine resources into CraftEngine/resources/farmersdelight.
-# With auto-completion true, every later startup also restores files that are missing; set it false to leave an
-# existing resource directory exactly as you edited it (the first extraction is unaffected).
+# With auto-completion true, missing bundled CraftEngine resources are installed into CraftEngine/resources/farmersdelight
+# on startup. Set it false to disable resource extraction entirely, including the first startup.
 # Same name and meaning as the addons' craftengine-resources setting; each plugin only manages its own namespace,
 # so the settings do not interact.
 craftengine-resources:
@@ -214,8 +213,10 @@ recipes:
     # Also grant matching recipes in the vanilla book. Requires use-upstream-triggers.
     # Disable CraftEngine's own auto-unlock for these recipes to use only upstream criteria.
     sync-vanilla-book: false
-    # Send the player a chat message when a recipe unlocks.
+    # Notify the player when an FD workstation recipe unlocks.
     notify: true
+    # toast or chat. If the native toast is unavailable, send the chat notification.
+    notification: toast
 
 # Global performance budget. Per-block tick budgets live in each block's config; this keeps cross-feature maintenance tasks.
 performance:
@@ -708,76 +709,6 @@ stove:
     - -0.3,1.02,-0.2
 # display-overrides: {}
 # display-tag-overrides: {}
-
-# Buff system. Master switch for every custom buff: Comfort, Nourishment and any buff an addon registers
-# through the buff API.
-# enabled=false turns the whole system off — no buff is applied or ticked, the effect ticker never starts,
-# nothing is shown on any display channel, and the /fd buff subcommand is hidden from help and
-# tab-completion and rejected when typed. Addon API calls stay safe no-ops, so an addon keeps working.
-# buff.display.enabled below is the narrower switch: it only silences the display while the effects
-# themselves keep being applied and ticked.
-buff:
-  enabled: true
-  
-  # Buff persistence. Comfort / Nourishment remaining time is mirrored into player PDC on quit and
-  # restored on join, so the buff survives relog / restart (and rides whole-PDC sync plugins like
-  # HuskSync / MySQLPlayerDataBridge across a proxy network). Because those sync plugins apply the
-  # synced PDC a moment AFTER join, the restore is retried once this many ticks later — gap-filling,
-  # so it never overwrites a buff gained since join. Set to 0 to skip the retry (single-server only).
-  persistence:
-    restore-retry-delay-ticks: 40
-  
-  # Buff display — render per-player active-buff state. Addons (e.g. Brewin' And Chewin') push their
-  # buffs into this via the BuffBossbar API; FD renders them on the channels below.
-  # Set enabled: false to suppress every buff display globally regardless of per-addon toggles.
-  display:
-    enabled: true
-    # Display channels. List any combination — add/remove to route around another plugin that already
-    # occupies a channel, so FD's buffs don't crowd/overwrite it. Options:
-    #   bossbar    = one boss bar per active buff (laid out via layout-mode below). Stacks with other bars.
-    #   actionbar  = all active buffs joined on the action bar line (above the hotbar); auto-refreshed so
-    #                it never fades. Last writer wins, so avoid it if another plugin owns the action bar.
-    #   tab_footer = active buffs listed in the player-list (TAB) footer; only the footer is touched.
-    channels:
-    - bossbar
-    # Separator placed between buffs on the action bar (actionbar channel only).
-    actionbar-separator: '   '
-    # stacked = every active buff gets its own bossbar simultaneously (vanilla style; up to ~4 simultaneous is fine).
-    # rotating = exactly one bossbar visible at a time, cycles to the next active buff every rotation-interval-ticks.
-    layout-mode: stacked
-    # Ticks between switches in rotating mode. Lower bound 20 (1 second). Ignored in stacked mode.
-    rotation-interval-ticks: 80
-    # How often (ticks) the action bar buff line is re-sent so it doesn't fade (~3s vanilla fade). Only used
-    # when the actionbar channel is enabled; raise if another plugin fights over the action bar.
-    actionbar-refresh-ticks: 30
-    # Per-buff visual. color ∈ {PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE};
-    # overlay ∈ {PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20}. Case-insensitive,
-    # hyphen/underscore tolerant. Addons (e.g. BrewinAndChewin) configure their own buff styles in
-    # their own config.yml; this section only covers FD's two built-in buffs.
-    styles:
-      nourishment:
-        color: GREEN
-        overlay: PROGRESS
-      comfort:
-        color: BLUE
-        overlay: PROGRESS
-  
-  # Comfort mechanics. Assign Comfort to a CraftEngine food with an on-consume
-  # farmersdelight:comfort function in that item's CE configuration.
-  comfort:
-    # How many ticks between each comfort heal tick; set to 0 to disable comfort healing and keep only the status display.
-    heal-interval-ticks: 80
-    # How much health (in HP; 1.0 = half a heart) each comfort heal tick restores.
-    heal-amount: 1.0
-
-  # Nourishment mechanics. Upstream makes every food edible while Nourishment is active, even at full
-  # hunger. Paper has no Player#canEat hook, so FD lowers the food level by one for the interaction tick
-  # and restores it on the next tick; the consumed food still settles through the normal vanilla path.
-  # Set false to keep only Nourishment's exhaustion prevention and display.
-  nourishment-always-eat: true
-
-# Built-in Nourishment food assignments and durations live in the CraftEngine item configuration.
-# Use farmersdelight:nourishment as an on-consume function to add it to another CE food.
 
 # ---------------------------------------------------------------------------
 # Feature switches.

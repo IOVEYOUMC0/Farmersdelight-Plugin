@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.recipe;
 
+import com.huidu.farmersdelight.api.config.InvalidConfigKeyException;
+import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager.UnlockNotification;
 import com.huidu.farmersdelight.util.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -13,7 +15,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -50,6 +54,27 @@ class RecipeDiscoveryMessageTest {
         String template = section("en_us").getString("recipe-discovery.unlocked-multi");
         assertTrue(Objects.requireNonNull(template).contains("{count}"),
                 "the batched message is the one that reports a number, so it needs {count}");
+    }
+
+    @Test
+    void notificationDefaultsToToastAndRespectsTheLegacySwitch() {
+        var discovery = new YamlConfiguration().createSection("recipes.discovery");
+        assertEquals(UnlockNotification.TOAST, UnlockNotification.fromConfig(discovery));
+        discovery.set("notification", "chat");
+        assertEquals(UnlockNotification.CHAT, UnlockNotification.fromConfig(discovery));
+        discovery.set("notification", "toast");
+        assertEquals(UnlockNotification.TOAST, UnlockNotification.fromConfig(discovery));
+        discovery.set("notify", false);
+        assertEquals(UnlockNotification.OFF, UnlockNotification.fromConfig(discovery));
+    }
+
+    @Test
+    void invalidNotificationReportsTheConfigLocation() {
+        var discovery = new YamlConfiguration().createSection("recipes.discovery");
+        discovery.set("notification", "bossbar");
+        var error = assertThrows(InvalidConfigKeyException.class, () -> UnlockNotification.fromConfig(discovery));
+        assertTrue(error.getMessage().contains("'notification'"));
+        assertTrue(error.getMessage().contains("'recipes.discovery'"));
     }
 
     private static String unlockedTemplate(String locale) {

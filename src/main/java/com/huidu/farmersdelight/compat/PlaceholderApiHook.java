@@ -2,10 +2,12 @@ package com.huidu.farmersdelight.compat;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
+import com.huidu.farmersdelight.api.buff.BuffDisplaySettings;
 import com.huidu.farmersdelight.api.buff.CustomBuff;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.recipe.FarmersDelightRecipeDiscovery;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
+import com.huidu.farmersdelight.manager.BuffBossbarManager;
 import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
@@ -112,46 +114,78 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
         int lastUnderscore = rest.lastIndexOf('_');
         if (lastUnderscore <= 0) return "";
 
-        // time_fmt is the only compound field — peel it off before splitting the id.
+        // Longest fields must be checked first because their names contain underscores.
         String idPart;
         String field;
-        if (rest.endsWith("_time_fmt")) {
-            field = "time_fmt";
-            idPart = rest.substring(0, rest.length() - "_time_fmt".length());
-        } else {
-            field = rest.substring(lastUnderscore + 1);
-            idPart = rest.substring(0, lastUnderscore);
+        String[] compoundFields = {
+                "show_duration", "show_amplifier", "time_fmt", "priority", "category", "visible", "icon", "active",
+                "level", "time", "name"
+        };
+        field = null;
+        idPart = null;
+        for (String candidate : compoundFields) {
+            String suffix = "_" + candidate;
+            if (rest.endsWith(suffix) && rest.length() > suffix.length()) {
+                field = candidate;
+                idPart = rest.substring(0, rest.length() - suffix.length());
+                break;
+            }
         }
-        if (idPart.isEmpty()) return "";
+        if (field == null || idPart == null || idPart.isEmpty()) return "";
 
         // <ns>_<id> -> <ns>:<id>. Use the FIRST underscore as the namespace separator since custom buff
         // paths can themselves contain underscores (e.g. brewinandchewin:sweet_heart).
         int firstUnderscore = idPart.indexOf('_');
         if (firstUnderscore <= 0) return "";
         String buffId = idPart.substring(0, firstUnderscore) + ":" + idPart.substring(firstUnderscore + 1);
+        String selectedField = field;
 
         CustomBuff buff = findById(buffId);
         if (buff == null) return "";
+        BuffDisplaySettings display = displaySettings(buff);
 
         return onlinePlayer(offline)
-                .map(player -> switch (field) {
+                .map(player -> switch (selectedField) {
                     case "active" -> buff.isActive(player) ? "1" : "0";
                     case "level" -> Integer.toString(buff.level(player));
                     case "time" -> Integer.toString(buff.remainingSeconds(player));
                     case "time_fmt" -> FarmersDelightText.formatDuration(buff.remainingSeconds(player));
                     case "name" -> resolveName(buff);
+                    case "icon" -> display.icon();
+                    case "priority" -> Integer.toString(display.priority());
+                    case "category" -> display.category();
+                    case "show_duration" -> display.showDuration() ? "1" : "0";
+                    case "show_amplifier" -> display.showAmplifier() ? "1" : "0";
+                    case "visible" -> display.visible() ? "1" : "0";
                     default -> "";
                 })
-                .orElseGet(() -> inactiveDefault(field, buff));
+                .orElseGet(() -> inactiveDefault(selectedField, buff, display));
     }
 
-    private static String inactiveDefault(String field, CustomBuff buff) {
+    private static String inactiveDefault(String field, CustomBuff buff, BuffDisplaySettings display) {
         return switch (field) {
             case "active", "level", "time" -> "0";
             case "time_fmt" -> "0:00";
             case "name" -> resolveName(buff);
+            case "icon" -> display.icon();
+            case "priority" -> Integer.toString(display.priority());
+            case "category" -> display.category();
+            case "show_duration" -> display.showDuration() ? "1" : "0";
+            case "show_amplifier" -> display.showAmplifier() ? "1" : "0";
+            case "visible" -> display.visible() ? "1" : "0";
             default -> "";
         };
+    }
+
+    private static BuffDisplaySettings displaySettings(CustomBuff buff) {
+        BuffBossbarManager manager = BuffBossbarManager.active();
+        if (manager != null) return manager.displaySettings(buff);
+        try {
+            BuffDisplaySettings settings = buff.display();
+            return settings == null ? BuffDisplaySettings.DEFAULT : settings;
+        } catch (RuntimeException | LinkageError ignored) {
+            return BuffDisplaySettings.DEFAULT;
+        }
     }
 
     private static String resolveName(CustomBuff buff) {

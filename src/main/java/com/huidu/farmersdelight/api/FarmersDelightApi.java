@@ -67,6 +67,8 @@ public final class FarmersDelightApi {
             "scheduler",
             // Custom buff registry + the buff bossbar render channels.
             "buffs",
+            // Optional per-buff icon HUD metadata and display placeholders.
+            "buff-display-metadata",
             // com.huidu.farmersdelight.api.block: station identification and read-only snapshots.
             "station-query",
             // FarmersDelightHarvestEvent for the Java-side harvest handlers.

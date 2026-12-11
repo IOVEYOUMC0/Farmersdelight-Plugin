@@ -179,6 +179,56 @@ class RecipeRegistrationDriverTest {
         assertEquals(1, arm.arms, "one armed task drains every owner's round");
     }
 
+    @Test
+    void aFailingFinishedRoundDoesNotSkipOtherOwnersTailsOrPublicationWatches() {
+        FakeArm arm = new FakeArm();
+        RecipeRegistrationDriver driver = new RecipeRegistrationDriver(arm);
+        List<String> tails = new ArrayList<>();
+        List<String> outcomes = new ArrayList<>();
+
+        RecipePublicationWatch firstWatch = driver.beginPublicationWatch();
+        firstWatch.whenPublished(outcome -> outcomes.add("first:" + outcome.published()));
+        driver.start(BOARD, single(ids(2), ignored -> { }), 1, () -> {
+            tails.add("first");
+            throw new IllegalStateException("first publish failed");
+        });
+        driver.endPublicationWatch();
+
+        RecipePublicationWatch secondWatch = driver.beginPublicationWatch();
+        secondWatch.whenPublished(outcome -> outcomes.add("second:" + outcome.published()));
+        driver.start(POT, single(ids(2), ignored -> { }), 1, () -> tails.add("second"));
+        driver.endPublicationWatch();
+
+        assertThrows(IllegalStateException.class, arm::runTick);
+
+        assertEquals(List.of("first", "second"), tails,
+                "a failed tail must not prevent another simultaneously finished owner from publishing");
+        assertEquals(List.of("first:false", "second:true"), outcomes,
+                "every completed owner's publication watch must settle exactly once");
+        assertFalse(driver.isRunning());
+        assertEquals(1, arm.cancelledTasks());
+    }
+
+    @Test
+    void aFailingFinishedRoundAlsoCancelsUnfinishedRoundsInTheSamePublicationPass() {
+        FakeArm arm = new FakeArm();
+        RecipeRegistrationDriver driver = new RecipeRegistrationDriver(arm);
+        List<Boolean> outcomes = new ArrayList<>();
+        RecipePublicationWatch watch = driver.beginPublicationWatch();
+        watch.whenPublished(outcome -> outcomes.add(outcome.published()));
+
+        driver.start(BOARD, single(ids(2), ignored -> { }), 1,
+                () -> { throw new IllegalStateException("publish callback failed"); });
+        driver.start(POT, single(ids(5), ignored -> { }), 1, () -> { });
+        driver.endPublicationWatch();
+
+        assertThrows(IllegalStateException.class, arm::runTick);
+
+        assertEquals(List.of(false), outcomes, "the load pass must fail exactly once");
+        assertFalse(driver.isRunning(), "unfinished owners must be dropped after a publish callback fails");
+        assertEquals(1, arm.cancelledTasks(), "the repeating tick task must be stopped");
+    }
+
     // The old behaviour for a file that fits the budget: no tick of delay, no armed task.
     @Test
     void aRoundInsideTheBudgetRunsInlineWithoutATick() {

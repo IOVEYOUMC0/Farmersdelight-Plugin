@@ -417,17 +417,15 @@ public final class EffectManager {
         FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
         return plugin == null
             ? DEFAULT_COMFORT_HEAL_INTERVAL_TICKS
-            : Math.max(0, plugin.getConfigInt(DEFAULT_COMFORT_HEAL_INTERVAL_TICKS,
-                "buff.comfort.heal-interval-ticks",
-                "comfort-foods.heal-interval-ticks"));
+            : Math.max(0, plugin.getBuffConfigInt(DEFAULT_COMFORT_HEAL_INTERVAL_TICKS,
+                "comfort.heal-interval-ticks"));
     }
 
     private static double getComfortHealAmount() {
         FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
         return plugin == null
             ? DEFAULT_COMFORT_HEAL_AMOUNT
-            : Math.max(0, plugin.getConfigDouble(DEFAULT_COMFORT_HEAL_AMOUNT,
-                "buff.comfort.heal-amount",
-                "comfort-foods.heal-amount"));
+            : Math.max(0, plugin.getBuffConfigDouble(DEFAULT_COMFORT_HEAL_AMOUNT,
+                "comfort.heal-amount"));
     }
 }

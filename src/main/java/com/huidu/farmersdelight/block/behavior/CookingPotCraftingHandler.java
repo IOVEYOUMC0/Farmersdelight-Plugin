@@ -23,16 +23,17 @@ public class CookingPotCraftingHandler {
         this.entity = entity;
     }
 
-    // Lock-safe entry: takes the entity's inventory monitor, consumes the recipe's ingredients, then
-    // flags the container dirty outside the monitor.
+    // Lock-safe entry: inventory mutation stays under the entity monitor; world drops happen after it is released.
     public void consumeIngredients(CookingPotRecipe recipe, World world, Location blockLoc) {
         if (recipe == null) return;
+        List<ItemStack> remainders;
         synchronized (entity.getLock()) {
             Consumption consumption = prepareConsumption(recipe);
             if (consumption == null) return;
-            consumeIngredientsInternal(consumption, world, blockLoc);
+            remainders = consumeIngredientsInternal(consumption);
         }
         entity.syncWorldlyContainer();
+        ejectRemainders(world, blockLoc, remainders);
     }
 
     // Caller must hold the entity's inventory monitor (used both by consumeIngredients and by the
@@ -40,7 +41,7 @@ public class CookingPotCraftingHandler {
     Consumption prepareConsumption(CookingPotRecipe recipe) {
         if (recipe == null) return null;
         ItemStack[] inventory = entity.getInventoryInternal();
-        int[] slots = entity.getLayout().inputSlots();
+        int[] slots = entity.getLayout().inputSlotsInternal();
 
         List<ItemStack> available = new ArrayList<>(slots.length);
         for (int slot : slots) {
@@ -75,12 +76,35 @@ public class CookingPotCraftingHandler {
         return new Consumption(consume, remainders);
     }
 
-    record Consumption(int[] amounts, List<ItemStack> remainders) {}
+    record Consumption(int[] amounts, List<ItemStack> remainders) {
+        Consumption {
+            amounts = amounts.clone();
+            remainders = copyStacks(remainders);
+        }
+
+        @Override
+        public int[] amounts() {
+            return amounts.clone();
+        }
+
+        @Override
+        public List<ItemStack> remainders() {
+            return copyStacks(remainders);
+        }
+
+        private static List<ItemStack> copyStacks(List<ItemStack> stacks) {
+            List<ItemStack> copy = new ArrayList<>(stacks.size());
+            for (ItemStack stack : stacks) {
+                copy.add(stack == null ? null : stack.clone());
+            }
+            return List.copyOf(copy);
+        }
+    }
 
     // Preparation and application must share the inventory lock with result insertion.
-    void consumeIngredientsInternal(Consumption consumption, World world, Location blockLoc) {
+    List<ItemStack> consumeIngredientsInternal(Consumption consumption) {
         ItemStack[] inventory = entity.getInventoryInternal();
-        int[] slots = entity.getLayout().inputSlots();
+        int[] slots = entity.getLayout().inputSlotsInternal();
         int[] consume = consumption.amounts();
         for (int idx = 0; idx < slots.length; idx++) {
             if (consume[idx] == 0) continue;
@@ -94,10 +118,7 @@ public class CookingPotCraftingHandler {
                 entity.bumpInventoryVersion();
             }
         }
-
-        if (world != null && blockLoc != null && !consumption.remainders().isEmpty()) {
-            ejectRemainders(world, blockLoc, consumption.remainders());
-        }
+        return consumption.remainders();
     }
 
     /**
@@ -115,7 +136,10 @@ public class CookingPotCraftingHandler {
         return CookingPotIngredientRemainders.getRemainder(item, 1);
     }
 
-    private void ejectRemainders(World world, Location blockLoc, List<ItemStack> remainders) {
+    void ejectRemainders(World world, Location blockLoc, List<ItemStack> remainders) {
+        if (world == null || blockLoc == null || remainders == null || remainders.isEmpty()) {
+            return;
+        }
         BlockFace facing = CustomBlockUtils.getFacing(blockLoc.getBlock());
         BlockFace eject = counterClockwise(facing);
         if (eject == null) {

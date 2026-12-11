@@ -45,6 +45,7 @@ class ReflectionBudgetTest {
             // NMS and the CraftEngine proxy: present at runtime, absent from the compile classpath.
             Map.entry("com/huidu/farmersdelight/api/util/DatapackSupport.java", 5),
             Map.entry("com/huidu/farmersdelight/recipe/RecipeItemCodec.java", 5),
+            Map.entry("com/huidu/farmersdelight/recipe/RecipeDiscoveryToast.java", 3),
             Map.entry("com/huidu/farmersdelight/util/compat/CraftEngineModelMappings.java", 2),
             // An optional plugin with no Maven artifact: its public API is reached through cached handles.
             Map.entry("com/huidu/farmersdelight/util/compat/KaleidoscopeCompat.java", 9),

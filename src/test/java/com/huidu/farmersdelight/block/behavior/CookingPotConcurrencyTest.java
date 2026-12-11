@@ -69,7 +69,7 @@ class CookingPotConcurrencyTest {
         // closeOpenGuisAt(world,x,y,z) tears the BE state down ahead of the actual block break to
         // prevent a click from racing in after; the test simulates the clear here and asserts a stray click
         // can't manufacture an item.
-        be.setInventorySlot(OUTPUT_SLOT, null);
+        be.setInventorySlotInternal(OUTPUT_SLOT, null);
         assertNull(be.takeOutputSlotPortionForDelivery(OUTPUT_SLOT, 1),
                 "Take from a cleared slot must return null — the dup the closeOpenGuisAt comment warns about.");
     }
@@ -85,10 +85,10 @@ class CookingPotConcurrencyTest {
 
         Thread stocker = new Thread(() -> {
             for (int i = 0; i < rounds; i++) {
-                be.setInventorySlot(OUTPUT_SLOT, new StubStack(stackPerRound));
+                be.setInventorySlotInternal(OUTPUT_SLOT, new StubStack(stackPerRound));
                 stocked.addAndGet(stackPerRound);
                 Thread.yield();
-                be.setInventorySlot(OUTPUT_SLOT, null);
+                be.setInventorySlotInternal(OUTPUT_SLOT, null);
                 Thread.yield();
             }
         }, "stocker");
@@ -123,7 +123,7 @@ class CookingPotConcurrencyTest {
     }
 
     private static void seedOutput(CookingPotBlockEntity be, int amount) {
-        be.setInventorySlot(OUTPUT_SLOT, new StubStack(amount));
+        be.setInventorySlotInternal(OUTPUT_SLOT, new StubStack(amount));
         assertNotNull(be.getMealDisplayItem(), "Stub stack must land in the output slot before the race starts.");
     }
 

@@ -7,16 +7,12 @@ import org.bukkit.command.CommandSender;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static com.huidu.farmersdelight.command.CommandSupport.normalize;
 
 final class ReloadSubCommand extends SubCommand {
-
-    /** The single separator between the total and the phases, for both languages, so it never varies. */
-    private static final String SEPARATOR = ": ";
 
     // Command tokens for tab-completion and usage, derived from ReloadTarget's primary aliases so a
     // new constant is offered automatically.
@@ -68,13 +64,22 @@ final class ReloadSubCommand extends SubCommand {
         // One pass, one set of figures: the previous pass's phases are dropped before any work starts.
         plugin.beginReloadPass();
         long startedNanos = System.nanoTime();
+        boolean deferred = false;
         try {
             switch (target) {
-                case ALL -> plugin.reloadAll();
+                case ALL -> {
+                    deferred = true;
+                    plugin.reloadAll(published -> finishAsyncReload(sender, startedNanos, published));
+                    return;
+                }
                 case CONFIG -> plugin.reloadMainConfigOnly();
                 case GUI -> plugin.reloadGuiConfig();
                 case LANGUAGE -> plugin.reloadLanguageFiles();
-                case RECIPES -> plugin.reloadRecipeFiles();
+                case RECIPES -> {
+                    deferred = true;
+                    plugin.reloadRecipeFiles(published -> finishAsyncReload(sender, startedNanos, published));
+                    return;
+                }
                 case ADVANCEMENTS -> plugin.reloadAdvancements();
                 case LOOT -> plugin.reloadLootDatapack();
                 case ENCHANT -> plugin.refreshEnchantSystem();
@@ -91,39 +96,47 @@ final class ReloadSubCommand extends SubCommand {
             // the fallback the report needs, and it is measured here where the work actually happens.
             ReloadTiming.recordTargeted(System.nanoTime() - startedNanos);
 
-            sender.sendMessage(I18n.getComponent("general.config_reloaded", placeholders()));
-            // CraftEngine's shape: the success line always reports the elapsed time, and a problem is called
-            // out only when there is one. A "no issues found" line on every reload is noise.
-            Map<String, String> report = placeholders();
-            long totalMillis = plugin.reloadTotalMillis();
-            report.put("total", String.valueOf(totalMillis));
-            // One renderer for every reload path: the total is always printed, the phases only when they belong
-            // to this pass, in a fixed order, with one separator and no empty segment. A sharded pass may still
-            // be running, so its i/N progress rides along on the same line.
-            String phases = ReloadTiming.composeSegments(totalMillis, plugin.reloadPhaseNanos());
-            String progress = plugin.recipeRegistrations().progress();
-            report.put("split", ReloadTiming.split(phases, SEPARATOR)
-                    + (progress.isEmpty() ? "" : (phases.isEmpty() ? "" : " ") + "registered " + progress));
-            sender.sendMessage(I18n.getComponent("command.reload_report", report));
-
-            int issues = plugin.reloadIssueCount();
-            if (issues > 0) {
-                sender.sendMessage(I18n.getComponent("command.reload_report_issues",
-                        Map.of("prefix", report.get("prefix"), "issues", String.valueOf(issues))));
-            }
+            ReloadCommandReporter.success(plugin, sender);
         } catch (Throwable failure) {
+            deferred = false;
             // A reload is a sequence of file reads and config publications; one failing step must still answer
             // the sender and release the guard. The pass itself is ended in the finally below.
             String message = failure.getMessage() == null
                     ? failure.getClass().getSimpleName() : failure.getMessage();
-            I18n.logWarning("plugin.reload_failed", "error", message);
-            Map<String, String> report = placeholders();
-            report.put("error", message);
-            sender.sendMessage(I18n.getComponent("command.reload_failed", report));
+            ReloadCommandReporter.failure(sender, message);
         } finally {
-            plugin.endReloadPass();
-            // Released even when a reload throws, so one failure cannot wedge every later reload.
-            busyGuard.finish();
+            if (!deferred) {
+                plugin.endReloadPass();
+                // Released even when a reload throws, so one failure cannot wedge every later reload.
+                busyGuard.finish();
+            }
+        }
+    }
+
+    private void finishAsyncReload(CommandSender sender, long startedNanos, boolean published) {
+        java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable cleanup = () -> {
+            if (finished.compareAndSet(false, true)) {
+                plugin.endReloadPass();
+                busyGuard.finish();
+            }
+        };
+        Runnable finish = () -> {
+            try {
+                if (published) {
+                    ReloadTiming.recordTargeted(System.nanoTime() - startedNanos);
+                    ReloadCommandReporter.success(plugin, sender);
+                } else {
+                    ReloadCommandReporter.failure(sender, "Recipe publication did not complete");
+                }
+            } finally {
+                cleanup.run();
+            }
+        };
+        if (sender instanceof org.bukkit.entity.Entity entity) {
+            plugin.scheduler().runForEntity(entity, finish, cleanup);
+        } else {
+            plugin.scheduler().run(finish);
         }
     }
 
@@ -141,17 +154,6 @@ final class ReloadSubCommand extends SubCommand {
             }
         }
         return completions;
-    }
-
-    /**
-     * The values every command message needs. The brand prefix lives in one lang key
-     * (general.prefix) and is injected here, so messages write {prefix} instead of each
-     * carrying its own copy of the markup.
-     */
-    private static Map<String, String> placeholders() {
-        Map<String, String> values = new HashMap<>();
-        values.put("prefix", I18n.get("general.prefix"));
-        return values;
     }
 
     private void sendReloadUsage(CommandSender sender) {

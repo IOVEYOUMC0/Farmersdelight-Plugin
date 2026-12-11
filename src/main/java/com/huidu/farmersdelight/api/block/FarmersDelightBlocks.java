@@ -17,6 +17,7 @@ import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.property.Property;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -61,6 +62,9 @@ public final class FarmersDelightBlocks {
     }
 
     public static String stationIdOf(Block block) {
+        if (!owned(block)) {
+            return null;
+        }
         ImmutableBlockState state = state(block);
         String builtin = stationOf(state) == null ? null : CustomBlockUtils.getId(state);
         if (builtin != null) {
@@ -77,19 +81,23 @@ public final class FarmersDelightBlocks {
 
     /** The custom-station rule that owns this block, or null for built-in stations/non-stations. */
     public static StationRule stationRule(Block block) {
-        return StationRules.matching(block);
+        return owned(block) ? StationRules.matching(block) : null;
     }
 
     public static boolean isStation(Block block) {
+        if (!owned(block)) {
+            return false;
+        }
         return stationOf(state(block)) != null || StationRules.matching(block) != null;
     }
 
     public static FarmersDelightStation stationOf(Block block) {
-        return stationOf(state(block));
+        return owned(block) ? stationOf(state(block)) : null;
     }
 
     public static CookingPotSnapshot cookingPot(Block block) {
-        if (!available() || stationOf(state(block)) != FarmersDelightStation.COOKING_POT) {
+        if (!available() || !owned(block)
+                || stationOf(state(block)) != FarmersDelightStation.COOKING_POT) {
             return null;
         }
         CookingPotBlockEntity entity = CookingPotBlockBehavior.getBlockEntity(block.getLocation());
@@ -111,7 +119,8 @@ public final class FarmersDelightBlocks {
     }
 
     public static CuttingBoardSnapshot cuttingBoard(Block block) {
-        if (!available() || stationOf(state(block)) != FarmersDelightStation.CUTTING_BOARD) {
+        if (!available() || !owned(block)
+                || stationOf(state(block)) != FarmersDelightStation.CUTTING_BOARD) {
             return null;
         }
         World world = block.getWorld();
@@ -125,7 +134,7 @@ public final class FarmersDelightBlocks {
 
     public static SkilletSnapshot skillet(Block block) {
         FarmersDelightPlugin plugin = plugin();
-        if (plugin == null || stationOf(state(block)) != FarmersDelightStation.SKILLET
+        if (plugin == null || !owned(block) || stationOf(state(block)) != FarmersDelightStation.SKILLET
                 || plugin.getSkilletManager() == null) {
             return null;
         }
@@ -134,7 +143,7 @@ public final class FarmersDelightBlocks {
 
     public static StoveSnapshot stove(Block block) {
         FarmersDelightPlugin plugin = plugin();
-        if (plugin == null || stationOf(state(block)) != FarmersDelightStation.STOVE
+        if (plugin == null || !owned(block) || stationOf(state(block)) != FarmersDelightStation.STOVE
                 || plugin.getStoveManager() == null) {
             return null;
         }
@@ -161,7 +170,15 @@ public final class FarmersDelightBlocks {
     }
 
     private static ImmutableBlockState state(Block block) {
-        return block == null ? null : CustomBlockUtils.getState(block);
+        return owned(block) ? CustomBlockUtils.getState(block) : null;
+    }
+
+    private static boolean owned(Block block) {
+        if (block == null) {
+            return false;
+        }
+        FarmersDelightPlugin plugin = plugin();
+        return plugin == null || !plugin.scheduler().isFolia() || Bukkit.isOwnedByCurrentRegion(block);
     }
 
     private static Location blockLocation(Block block) {

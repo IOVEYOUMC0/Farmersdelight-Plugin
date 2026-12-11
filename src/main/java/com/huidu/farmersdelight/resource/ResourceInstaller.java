@@ -47,6 +47,9 @@ public final class ResourceInstaller {
     }
 
     public void installCraftEngineResourcesOnce() {
+        if (!plugin.getConfig().getBoolean("craftengine-resources.auto-completion", true)) {
+            return;
+        }
         Path pluginsFolder = plugin.getDataFolder().toPath().getParent();
         if (pluginsFolder == null) {
             I18n.logWarning("plugin.craftengine_resources_release_failed",
@@ -58,15 +61,12 @@ public final class ResourceInstaller {
         try {
             int changedFiles;
             if (Files.exists(targetRoot)) {
-                boolean autoComplete = plugin.getConfig().getBoolean("craftengine-resources.auto-completion", true);
-                changedFiles = autoComplete ? copyBundledResourceFiles(targetRoot) : 0;
+                changedFiles = copyBundledResourceFiles(targetRoot);
                 changedFiles += migrateKnownResourceFixes(targetRoot);
-                if (autoComplete) {
-                    changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
-                    changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
-                    changedFiles += CampfireSignalPackMigration.apply(
-                            targetRoot.resolve("configuration").resolve("blocks.yml"));
-                }
+                changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
+                changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
+                changedFiles += CampfireSignalPackMigration.apply(
+                        targetRoot.resolve("configuration").resolve("blocks.yml"));
             } else {
                 changedFiles = copyBundledResourceDirectory(targetRoot);
             }

@@ -25,24 +25,20 @@ import java.util.concurrent.ConcurrentHashMap;
 public class FoodEatListener implements Listener {
 
     private enum BuffKind {
-        COMFORT(Constants.DEFAULT_COMFORT_DURATION, "buff.comfort", "comfort-foods", "comfort-foods-enabled"),
-        NOURISHMENT(Constants.DEFAULT_NOURISHMENT_DURATION, "buff.nourishment", "nourishment-foods", "nourishment-foods-enabled");
+        COMFORT(Constants.DEFAULT_COMFORT_DURATION, "comfort"),
+        NOURISHMENT(Constants.DEFAULT_NOURISHMENT_DURATION, "nourishment");
 
         final int defaultDuration;
         final String configPath;
-        final String legacyConfigPath;
-        final String legacyEnabledPath;
 
-        BuffKind(int defaultDuration, String configPath, String legacyConfigPath, String legacyEnabledPath) {
+        BuffKind(int defaultDuration, String configPath) {
             this.defaultDuration = defaultDuration;
             this.configPath = configPath;
-            this.legacyConfigPath = legacyConfigPath;
-            this.legacyEnabledPath = legacyEnabledPath;
         }
     }
 
     private final FarmersDelightPlugin plugin;
-    // Legacy food-to-duration mappings loaded from the plugin config.
+    // Food-to-duration mappings loaded from buff-config.yml.
     private final Map<BuffKind, Map<String, Integer>> configDurations = new EnumMap<>(BuffKind.class);
     // External food-to-duration mappings registered through the API and unaffected by /fd reload.
     private final Map<BuffKind, Map<String, Integer>> externalDurations = new EnumMap<>(BuffKind.class);
@@ -63,7 +59,7 @@ public class FoodEatListener implements Listener {
     }
 
     /**
-     * Reads the legacy food mappings from config. Kept out of the constructor so the handler can be built
+     * Reads the food mappings from buff-config.yml. Kept out of the constructor so the handler can be built
      * without a live plugin (the registry's order is asserted by a test); the registration path calls this
      * immediately after construction.
      */
@@ -72,7 +68,7 @@ public class FoodEatListener implements Listener {
             Map<String, Integer> map = configDurations.get(kind);
             map.clear();
 
-            ConfigurationSection section = plugin.getFirstConfigSection(kind.configPath, kind.legacyConfigPath);
+            ConfigurationSection section = plugin.getBuffConfigSection(kind.configPath);
             boolean foodEnabled = section != null && section.getBoolean("enabled", false);
             enabled.put(kind, foodEnabled);
 
@@ -83,8 +79,7 @@ public class FoodEatListener implements Listener {
                     map.put(foodId, duration);
                 }
             } else {
-                // Legacy config structure: food ids at top level, enable flag on separate key
-                enabled.put(kind, plugin.getConfig().getBoolean(kind.legacyEnabledPath, foodEnabled));
+                // Flat food entries remain valid after the old root section is migrated.
                 if (section != null) {
                     for (String foodId : section.getKeys(false)) {
                         if ("enabled".equalsIgnoreCase(foodId) || "foods".equalsIgnoreCase(foodId)) {
