@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * The early-registration guard: an addon registering content during onLoad must not reach CraftEngine
  * while it is still starting (26.9.x NPEs there), and the registration must not be lost while it waits.
  */
+@SuppressWarnings("deprecation")
 class ContentRegistrationEarlyCallTest {
 
 

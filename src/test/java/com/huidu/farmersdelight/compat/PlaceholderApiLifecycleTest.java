@@ -24,8 +24,8 @@ class PlaceholderApiLifecycleTest {
 
         String hook = read("src/main/java/com/huidu/farmersdelight/compat/PlaceholderApiHook.java");
         assertTrue(hook.contains("void unregisterExpansion()"), "the hook needs an unregister entry point");
-        assertTrue(hook.contains("PlaceholderAPI.unregisterExpansion(this)"),
-                "unregister must go through PlaceholderAPI instead of dropping the reference silently");
+        assertTrue(hook.contains("unregister();"),
+                "shutdown must call PlaceholderExpansion.unregister()");
     }
 
     private static String read(String relative) throws IOException {

@@ -1,7 +1,6 @@
 package com.huidu.farmersdelight.api;
 
 import com.huidu.farmersdelight.api.registry.ContentRegistration;
-import com.huidu.farmersdelight.api.registry.ContentRegistration.Kind;
 import net.momirealms.craftengine.core.block.behavior.BlockBehavior;
 import net.momirealms.craftengine.core.block.behavior.BlockBehaviorFactory;
 import net.momirealms.craftengine.core.loot.function.LootFunction;
@@ -29,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * recording double, so these run without a server or a loaded CraftEngine; the real registry wiring is
  * exercised by the plugin's own registration pass.
  */
+@SuppressWarnings("deprecation")
 class ContentRegistrationTest {
 
     private static final Key VALID = Key.of("testplugin:my_type");
@@ -107,7 +107,7 @@ class ContentRegistrationTest {
     void rejectsIdCraftEngineAlreadyKnows() {
         install();
         // Simulates a collision with FarmersDelight's own type or with another plugin's registration.
-        bridge.markPresent(Kind.FUNCTION, VALID);
+        bridge.markPresent(ContentRegistration.Kind.FUNCTION, VALID);
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> ContentRegistration.registerFunction(VALID, FUNCTION));
         assertTrue(failure.getMessage().contains("already registered with CraftEngine"), failure.getMessage());
@@ -134,7 +134,7 @@ class ContentRegistrationTest {
 
         bridge.clearRegistry();
         bridge.forgetApplications();
-        assertEquals(0, ContentRegistration.apply(Kind.LOOT_FUNCTION));
+        assertEquals(0, ContentRegistration.apply(ContentRegistration.Kind.LOOT_FUNCTION));
         assertTrue(bridge.applied().isEmpty());
         assertFalse(ContentRegistration.unregister(VALID));
     }
@@ -160,15 +160,15 @@ class ContentRegistrationTest {
         // A CraftEngine reload that rebuilds its registries drops every type, ours included.
         bridge.clearRegistry();
         bridge.forgetApplications();
-        assertEquals(1, ContentRegistration.apply(Kind.FUNCTION));
-        assertEquals(1, ContentRegistration.apply(Kind.BLOCK_BEHAVIOR));
+        assertEquals(1, ContentRegistration.apply(ContentRegistration.Kind.FUNCTION));
+        assertEquals(1, ContentRegistration.apply(ContentRegistration.Kind.BLOCK_BEHAVIOR));
         assertEquals(Set.of("FUNCTION|testplugin:my_type", "BLOCK_BEHAVIOR|testplugin:second"),
                 bridge.applied());
 
         // Idempotent: a second pass over an intact registry applies nothing.
         bridge.forgetApplications();
-        assertEquals(0, ContentRegistration.apply(Kind.FUNCTION));
-        assertEquals(0, ContentRegistration.apply(Kind.BLOCK_BEHAVIOR));
+        assertEquals(0, ContentRegistration.apply(ContentRegistration.Kind.FUNCTION));
+        assertEquals(0, ContentRegistration.apply(ContentRegistration.Kind.BLOCK_BEHAVIOR));
         assertTrue(bridge.applied().isEmpty());
     }
 
@@ -226,12 +226,12 @@ class ContentRegistrationTest {
         private boolean contentLoaded;
 
         @Override
-        public boolean isRegistered(Kind kind, Key id) {
+        public boolean isRegistered(ContentRegistration.Kind kind, Key id) {
             return present.contains(slot(kind, id));
         }
 
         @Override
-        public void register(Kind kind, Key id, Object factory) {
+        public void register(ContentRegistration.Kind kind, Key id, Object factory) {
             applied.add(slot(kind, id));
             present.add(slot(kind, id));
         }
@@ -241,7 +241,7 @@ class ContentRegistrationTest {
             return contentLoaded;
         }
 
-        void markPresent(Kind kind, Key id) {
+        void markPresent(ContentRegistration.Kind kind, Key id) {
             present.add(slot(kind, id));
         }
 
@@ -262,7 +262,7 @@ class ContentRegistrationTest {
             return Set.copyOf(applied);
         }
 
-        private static String slot(Kind kind, Key id) {
+        private static String slot(ContentRegistration.Kind kind, Key id) {
             return kind.name() + "|" + id.namespace() + ":" + id.value();
         }
     }

@@ -17,6 +17,8 @@ import org.jetbrains.annotations.ApiStatus;
  * station/crop queries should not need it.
  */
 @ApiStatus.Experimental
+// Both API entry points use the same CraftEngine bridge.
+@SuppressWarnings("deprecation")
 public final class CraftEngineBlockAccess {
 
     private CraftEngineBlockAccess() {

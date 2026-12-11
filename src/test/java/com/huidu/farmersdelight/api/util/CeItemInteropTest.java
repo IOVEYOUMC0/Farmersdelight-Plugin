@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
  * Covers the guards of the CraftEngine item conversion, which are the part that decides whether a
  * conversion is attempted at all.
  */
+@SuppressWarnings("deprecation")
 class CeItemInteropTest {
 
     private final List<String> calls = new ArrayList<>();

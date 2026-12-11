@@ -663,7 +663,7 @@ public class AdvancementManager {
      */
     private void logApiState() {
         Plugin uaapi = Bukkit.getPluginManager().getPlugin("UltimateAdvancementAPI");
-        String version = uaapi == null ? "unknown" : uaapi.getDescription().getVersion();
+        String version = uaapi == null ? "unknown" : uaapi.getPluginMeta().getVersion();
         boolean patched = AutomaticAdvancementLayout.isSupported();
         I18n.logDetail(DebugCategory.STARTUP, "advancement.api_version",
                 "version", version,

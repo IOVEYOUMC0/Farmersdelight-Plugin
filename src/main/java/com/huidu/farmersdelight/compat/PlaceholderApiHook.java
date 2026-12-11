@@ -8,7 +8,6 @@ import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.recipe.FarmersDelightRecipeDiscovery;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
 import com.huidu.farmersdelight.manager.BuffBossbarManager;
-import me.clip.placeholderapi.PlaceholderAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -52,7 +51,7 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
     /** Stops PAPI callbacks once the plugin is disabled; a disabled plugin must not keep its classloader alive. */
     public void unregisterExpansion() {
         try {
-            PlaceholderAPI.unregisterExpansion(this);
+            unregister();
         } catch (RuntimeException | LinkageError ignored) {
             // The expansion is already gone (PAPI disabled, reload race); nothing left to release.
         }

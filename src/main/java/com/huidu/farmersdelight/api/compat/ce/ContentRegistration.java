@@ -22,6 +22,8 @@ import java.util.Set;
  * restart, so replacing one requires a new id.
  */
 @ApiStatus.Experimental
+// Both API entry points use the same registration store.
+@SuppressWarnings("deprecation")
 public final class ContentRegistration {
 
     public enum Kind {

@@ -1,7 +1,7 @@
 package com.huidu.farmersdelight.registry;
 
+import com.huidu.farmersdelight.api.compat.ce.ContentRegistration;
 import com.huidu.farmersdelight.api.config.BehaviorArgRecorder;
-import com.huidu.farmersdelight.api.registry.ContentRegistration;
 import com.huidu.farmersdelight.block.behavior.BasketBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CampfireSignalSmokeBehavior;
 import com.huidu.farmersdelight.block.behavior.ConnectedRugBlockBehavior;
