@@ -7,7 +7,9 @@ import org.bukkit.World;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -36,6 +38,71 @@ public final class ItemDelivery {
     public static void giveOrDrop(Player player, Location dropAt, ItemStack item) {
         Location at = dropAt == null ? player.getLocation() : dropAt;
         give(player, item, leftover -> deliverOrWarn(player, at, leftover));
+    }
+
+    /**
+     * Adds the complete stack to the player's inventory or world. If the overflow drop is refused,
+     * restores the inventory snapshot and returns false so the caller can restore its source.
+     */
+    public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item) {
+        if (player == null || item == null || item.isEmpty()) {
+            return false;
+        }
+        PlayerInventory inventory = player.getInventory();
+        ItemStack[] before = copyStorageContents(inventory.getStorageContents());
+        Map<Integer, ItemStack> leftovers;
+        try {
+            leftovers = inventory.addItem(item.clone());
+        } catch (RuntimeException | LinkageError failure) {
+            inventory.setStorageContents(before);
+            return false;
+        }
+        ItemStack overflow = leftovers.values().stream()
+                .filter(leftover -> leftover != null && !leftover.isEmpty())
+                .findFirst().orElse(null);
+        if (overflow == null) {
+            return true;
+        }
+        Location at = dropAt == null ? player.getLocation() : dropAt;
+        boolean delivered;
+        try {
+            delivered = dropVerified(at == null ? null : at.getWorld(), at, overflow);
+        } catch (RuntimeException | LinkageError failure) {
+            delivered = false;
+            Bukkit.getLogger().warning(FarmersDelightApi.consoleMessage("plugin.item_delivery_failed",
+                    "player", player.getName(), "pos", String.valueOf(at), "error", String.valueOf(failure)));
+        }
+        if (delivered) {
+            return true;
+        }
+        inventory.setStorageContents(before);
+        if (REJECTED_DROPS.allow("item-delivery", player.getUniqueId().toString())) {
+            Bukkit.getLogger().warning(FarmersDelightApi.consoleMessage("plugin.item_delivery_refused",
+                    "player", player.getName(), "pos", String.valueOf(at),
+                    "item", overflow.getAmount() + "x " + overflow.getType()));
+        }
+        return false;
+    }
+
+    /** Drops a stack into the world and reports whether ItemSpawnEvent left a valid entity. */
+    public static boolean tryDrop(World world, Location at, ItemStack item) {
+        if (world == null || at == null || item == null || item.isEmpty()) {
+            return false;
+        }
+        try {
+            return dropVerified(world, at, item.clone());
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    private static ItemStack[] copyStorageContents(ItemStack[] contents) {
+        ItemStack[] copy = new ItemStack[contents.length];
+        for (int slot = 0; slot < contents.length; slot++) {
+            ItemStack item = contents[slot];
+            copy[slot] = item == null ? null : item.clone();
+        }
+        return copy;
     }
 
     private static void give(Player player, ItemStack item, Consumer<ItemStack> overflow) {

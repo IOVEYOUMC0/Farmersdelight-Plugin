@@ -12,6 +12,9 @@ import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +36,9 @@ public final class SchedulerAdapter implements RegionDispatcher {
     private final FarmersDelightPlugin plugin;
     private final boolean folia;
     private final ThreadPoolExecutor asyncExecutor;
+    private final Set<PendingRegionTask> pendingRegionTasks = ConcurrentHashMap.newKeySet();
+    private final Object delayedRegionTaskLock = new Object();
+    private volatile boolean retiringRegionTasks;
     private final AsyncPoolMetrics asyncMetrics = new AsyncPoolMetrics();
     private final BlockedThreadDump stalledPoolDump;
 
@@ -142,23 +148,69 @@ public final class SchedulerAdapter implements RegionDispatcher {
     }
 
     public void runLaterAt(Location location, Runnable task, long delayTicks) {
+        tryRunLaterAt(location, task, delayTicks, null);
+    }
+
+    /** Runs at a location and invokes retired if dispatch is refused or shutdown retires accepted work. */
+    public boolean tryRunLaterAt(Location location, Runnable task, long delayTicks, Runnable retired) {
+        if (task == null) {
+            runRetired(retired);
+            return false;
+        }
         World world = attributableWorld(location);
         if (world == null) {
             refusedUnattributable("runLaterAt");
-            return;
+            runRetired(retired);
+            return false;
         }
+        if (retired == null) {
+            return scheduleAt(location, world, task, delayTicks);
+        }
+        PendingRegionTask dispatch = new PendingRegionTask(task, () -> runRetired(retired),
+                pendingRegionTasks::remove);
+        try {
+            synchronized (delayedRegionTaskLock) {
+                if (!retiringRegionTasks) {
+                    pendingRegionTasks.add(dispatch);
+                    if (scheduleAt(location, world, dispatch, delayTicks)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            dispatch.retire();
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "A delayed region task could not be scheduled", failure);
+            return false;
+        }
+        dispatch.retire();
+        return false;
+    }
+
+    private boolean scheduleAt(Location location, World world, Runnable task, long delayTicks) {
         if (!folia) {
-            runLater(task, delayTicks);
+            try {
+                Bukkit.getScheduler().runTaskLater(plugin, task, Math.max(0L, delayTicks));
+                return true;
+            } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
+                FoliaTasks.refused(plugin, failure);
+                return false;
+            }
+        }
+        return FoliaTasks.regionRunLater(plugin, world,
+                location.getBlockX() >> 4, location.getBlockZ() >> 4, task, delayTicks);
+    }
+
+    private void runRetired(Runnable retired) {
+        if (retired == null) {
             return;
         }
-        FoliaTasks.regionRunLater(
-                plugin,
-                world,
-                location.getBlockX() >> 4,
-                location.getBlockZ() >> 4,
-                task,
-                delayTicks
-        );
+        try {
+            retired.run();
+        } catch (RuntimeException | LinkageError failure) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "A delayed region task retirement callback failed", failure);
+        }
     }
 
     public void runLaterForEntity(Entity entity, Runnable task, long delayTicks) {
@@ -209,6 +261,12 @@ public final class SchedulerAdapter implements RegionDispatcher {
      * up taking a minute, so callers inside a shutdown sequence should pass the shared budget.
      */
     public void shutdown(ShutdownBudget budget) {
+        List<PendingRegionTask> retiring;
+        synchronized (delayedRegionTaskLock) {
+            retiringRegionTasks = true;
+            retiring = List.copyOf(pendingRegionTasks);
+        }
+        retirePendingRegionTasks(retiring);
         if (budget != null) {
             budget.awaitTermination("farmersdelight async pool", asyncExecutor);
             asyncMetrics.accountTerminated(asyncExecutor);
@@ -224,6 +282,12 @@ public final class SchedulerAdapter implements RegionDispatcher {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             asyncMetrics.forcedShutdown(asyncExecutor);
+        }
+    }
+
+    static void retirePendingRegionTasks(Iterable<PendingRegionTask> pending) {
+        for (PendingRegionTask task : pending) {
+            task.retire();
         }
     }
 
@@ -366,14 +430,16 @@ public final class SchedulerAdapter implements RegionDispatcher {
             }
         }
 
-        private static void regionRunLater(FarmersDelightPlugin plugin, World world, int chunkX, int chunkZ,
-                                                 Runnable task, long delayTicks) {
+        private static boolean regionRunLater(FarmersDelightPlugin plugin, World world, int chunkX, int chunkZ,
+                                              Runnable task, long delayTicks) {
             try {
                 var scheduler = Bukkit.getRegionScheduler();
                 if (delayTicks <= 0L) scheduler.run(plugin, world, chunkX, chunkZ, ignored -> task.run());
                 else scheduler.runDelayed(plugin, world, chunkX, chunkZ, ignored -> task.run(), delayTicks);
+                return true;
             } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
                 refused(plugin, failure);
+                return false;
             }
         }
 

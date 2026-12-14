@@ -178,7 +178,8 @@ public final class FarmersDelightBlocks {
             return false;
         }
         FarmersDelightPlugin plugin = plugin();
-        return plugin == null || !plugin.scheduler().isFolia() || Bukkit.isOwnedByCurrentRegion(block);
+        var scheduler = plugin == null ? null : plugin.scheduler();
+        return scheduler != null && (!scheduler.isFolia() || Bukkit.isOwnedByCurrentRegion(block));
     }
 
     private static Location blockLocation(Block block) {

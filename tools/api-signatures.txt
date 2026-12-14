@@ -21,6 +21,7 @@ member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean isOwnedByCu
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean isTextDisplayActive(int handle)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean registerCustomHeatSource(String blockIdWithOptionalState)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean registerRecipeConfiguration(String station, String id, ConfigurationSection section)
+member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean tryRunLaterAtLocation(Location location, Runnable task, long delayTicks, Runnable retired)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean updateItemDisplay(int handle, Location location, ItemStack item, ItemDisplayTransform itemTransform, Transformation transformation)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean updateItemDisplay(int handle, Location location, ItemStack item, ItemDisplayTransform itemTransform, Transformation transformation, int interpolationDurationTicks)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public boolean updateTextDisplay(int handle, Component text)
@@ -64,6 +65,7 @@ member|com.huidu.farmersdelight.api.FarmersDelightApi|public void runForEntity(E
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void runLater(Runnable task, long delayTicks)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void runLaterAtLocation(Location location, Runnable task, long delayTicks)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void runLaterForEntity(Entity entity, Runnable task, long delayTicks)
+member|com.huidu.farmersdelight.api.FarmersDelightApi|public void unregisterAddonBlockNamespace(String namespace)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void unregisterCommonTags(String source)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void unregisterConductor(String vanillaBlockId)
 member|com.huidu.farmersdelight.api.FarmersDelightApi|public void unregisterCookingPotRecipe(String id)
@@ -177,7 +179,10 @@ member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static BossBar.Overl
 member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static boolean isEnabled()
 member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static void hide(Plugin owner, Player player, NamespacedKey key)
 member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static void hideAll(Plugin owner, Player player)
+member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static void refresh(Player player)
+member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static void refreshRegisteredBuffs()
 member|com.huidu.farmersdelight.api.buff.BuffBossbar|public static void update(Plugin owner, Player player, NamespacedKey key, Component title, float progress, BossBar.Color color, BossBar.Overlay overlay)
+member|com.huidu.farmersdelight.api.buff.BuffDisplaySettings|public static final BuffDisplaySettings DEFAULT
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static CustomBuff byId(String id)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static CustomBuff clearOne(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static List<CustomBuff>activeBuffs(Player player)
@@ -199,8 +204,10 @@ member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void u
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void unregister(String id)
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public String id()
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public boolean isActive(Player player)
+member|com.huidu.farmersdelight.api.buff.CustomBuff|public default BuffDisplaySettings display()
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public default String nameKey()
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public default boolean apply(Player player, int level, int durationSeconds)
+member|com.huidu.farmersdelight.api.buff.CustomBuff|public default boolean isHarmful()
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public default boolean isLowPriority()
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public default int level(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuff|public default int remainingSeconds(Player player)
@@ -231,11 +238,18 @@ member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static 
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static boolean isRegistered(Key id)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static boolean unregister(Key id)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static int apply(Kind kind)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static int unregisterAll(String namespace)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static int unregisterAll(org.bukkit.plugin.Plugin owner)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerBlockBehavior(Key id, BlockBehaviorFactory<?>factory)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerBlockBehavior(org.bukkit.plugin.Plugin owner, Key id, BlockBehaviorFactory<?>factory)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerItemBehavior(Key id, ItemBehaviorFactory<?>factory)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerItemBehavior(org.bukkit.plugin.Plugin owner, Key id, ItemBehaviorFactory<?>factory)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerLootFunction(Key id, LootFunctionFactory<?>factory)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static void registerLootFunction(org.bukkit.plugin.Plugin owner, Key id, LootFunctionFactory<?>factory)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static<T extends Condition<Context>>void registerCondition(Key id, ConditionFactory<Context, T>factory)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static<T extends Condition<Context>>void registerCondition(org.bukkit.plugin.Plugin owner, Key id, ConditionFactory<Context, T>factory)
 member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static<T extends Function<Context>>void registerFunction(Key id, FunctionFactory<Context, T>factory)
+member|com.huidu.farmersdelight.api.compat.ce.ContentRegistration|public static<T extends Function<Context>>void registerFunction(org.bukkit.plugin.Plugin owner, Key id, FunctionFactory<Context, T>factory)
 member|com.huidu.farmersdelight.api.compat.ce.CraftEngineBlockAccess|public static BlockEntityController blockEntityController(World world, int x, int y, int z)
 member|com.huidu.farmersdelight.api.compat.ce.CraftEngineBlockAccess|public static BlockFace facing(ImmutableBlockState state)
 member|com.huidu.farmersdelight.api.compat.ce.CraftEngineBlockAccess|public static BlockPos toBlockPos(Object posHandle)
@@ -250,6 +264,9 @@ member|com.huidu.farmersdelight.api.compat.ce.SlotPlaceholder|public static Item
 member|com.huidu.farmersdelight.api.compat.ce.SlotPlaceholder|public static boolean is(String key, ItemStack item)
 member|com.huidu.farmersdelight.api.compat.ce.SlotPlaceholder|public static boolean isEmpty(String key, ItemStack item)
 member|com.huidu.farmersdelight.api.compat.ce.TooltipUtils|public static void hideDurabilityLine(Item wrapped)
+member|com.huidu.farmersdelight.api.config.AddonConfigBootstrap|public AddonConfigBootstrap(JavaPlugin addon)
+member|com.huidu.farmersdelight.api.config.AddonConfigBootstrap|public YamlConfiguration loadYamlResource(String resourceName)
+member|com.huidu.farmersdelight.api.config.AddonConfigBootstrap|public boolean updateMainConfig(ConfigUpdatePolicy policy)
 member|com.huidu.farmersdelight.api.config.BehaviorArgRecorder|public static Set<String>end()
 member|com.huidu.farmersdelight.api.config.BehaviorArgRecorder|public static String sectionMarker(String path)
 member|com.huidu.farmersdelight.api.config.BehaviorArgRecorder|public static void begin()
@@ -573,6 +590,7 @@ member|com.huidu.farmersdelight.api.lang.AddonLanguage|public static AddonLangua
 member|com.huidu.farmersdelight.api.lang.AddonLanguage|public static AddonLanguage of(String keyPrefix)
 member|com.huidu.farmersdelight.api.lang.AddonLanguage|public static String text(String keyPrefix, String key, Object... args)
 member|com.huidu.farmersdelight.api.lang.AddonLanguage|public static void reload(String keyPrefix)
+member|com.huidu.farmersdelight.api.lang.AddonLanguage|public static void uninstall(String keyPrefix)
 member|com.huidu.farmersdelight.api.lang.AddonLanguage|public void init()
 member|com.huidu.farmersdelight.api.lang.AddonLanguage|public void reload()
 member|com.huidu.farmersdelight.api.loot.FarmersDelightKnifeDrops|public static Set<String>entityTypesWithRules()
@@ -746,13 +764,20 @@ member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static S
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static boolean isRegistered(Key id)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static boolean unregister(Key id)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static int apply(Kind kind)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static int unregisterAll(Plugin owner)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static int unregisterAll(String namespace)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void installBridge(Bridge replacement)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerBlockBehavior(Key id, BlockBehaviorFactory<?>factory)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerBlockBehavior(Plugin owner, Key id, BlockBehaviorFactory<?>factory)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerItemBehavior(Key id, ItemBehaviorFactory<?>factory)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerItemBehavior(Plugin owner, Key id, ItemBehaviorFactory<?>factory)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerLootFunction(Key id, LootFunctionFactory<?>factory)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void registerLootFunction(Plugin owner, Key id, LootFunctionFactory<?>factory)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static void resetForTests()
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static<T extends Condition<Context>>void registerCondition(Key id, ConditionFactory<Context, T>factory)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static<T extends Condition<Context>>void registerCondition(Plugin owner, Key id, ConditionFactory<Context, T>factory)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static<T extends Function<Context>>void registerFunction(Key id, FunctionFactory<Context, T>factory)
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static<T extends Function<Context>>void registerFunction(Plugin owner, Key id, FunctionFactory<Context, T>factory)
 member|com.huidu.farmersdelight.api.resource.CraftEngineResources|public static int release(JavaPlugin plugin, String namespace)
 member|com.huidu.farmersdelight.api.resource.CraftEngineResources|public static int release(JavaPlugin plugin, String namespace, boolean completeExisting)
 member|com.huidu.farmersdelight.api.rule.CropRules|public static CropRule matching(Block block)
@@ -908,14 +933,29 @@ member|com.huidu.farmersdelight.api.text.FarmersDelightText|public static String
 member|com.huidu.farmersdelight.api.text.FarmersDelightText|public static String shift(int pixels)
 member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static Set<String>registeredIds()
 member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean isRegistered(String id)
+member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerVillagerTrade(String id, String profession, int level, String ingredient, int ingredientAmount, String additionalIngredient, int additionalIngredientAmount, String result, int resultAmount, TradeOptions options)
+member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerVillagerTrade(String id, String profession, int level, String ingredient, int ingredientAmount, String additionalIngredient, int additionalIngredientAmount, String result, int resultAmount, int maxUses, int villagerXp, float priceMultiplier, double chance)
 member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerVillagerTrade(String id, String profession, int level, String ingredient, int ingredientAmount, String result, int resultAmount, int maxUses, int villagerXp, float priceMultiplier, double chance)
+member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount, String additionalIngredient, int additionalIngredientAmount, String result, int resultAmount, TradeOptions options)
+member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount, String additionalIngredient, int additionalIngredientAmount, String result, int resultAmount, int maxUses, int villagerXp, float priceMultiplier, double chance)
 member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean registerWanderingTrade(String id, String ingredient, int ingredientAmount, String result, int resultAmount, int maxUses, int villagerXp, float priceMultiplier, double chance)
 member|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public static boolean unregister(String id)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withChance(double value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withDemand(int value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withExperienceReward(boolean value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withIgnoreDiscounts(boolean value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withMaxUses(int value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withPriceMultiplier(float value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public TradeOptions withVillagerXp(int value)
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public static TradeOptions defaults()
+member|com.huidu.farmersdelight.api.trade.TradeOptions|public static boolean isValid(TradeOptions options)
 member|com.huidu.farmersdelight.api.util.CeItemInterop|public static Item normalize(Item item)
 member|com.huidu.farmersdelight.api.util.CeItemInterop|public static ItemStack asBukkitStack(Item item)
 member|com.huidu.farmersdelight.api.util.CeItemInterop|public static ItemStack toBukkitStack(Item item)
 member|com.huidu.farmersdelight.api.util.CompatAttributes|public static final Attribute ATTACK_SPEED
 member|com.huidu.farmersdelight.api.util.CompatAttributes|public static final Attribute MAX_HEALTH
+member|com.huidu.farmersdelight.api.util.CompatItemMeta|public static NamespacedKey getItemModel(ItemMeta meta)
+member|com.huidu.farmersdelight.api.util.CompatItemMeta|public static boolean hasItemModel(ItemMeta meta)
 member|com.huidu.farmersdelight.api.util.CompatItemMeta|public static boolean isSupported()
 member|com.huidu.farmersdelight.api.util.CompatItemMeta|public static void setItemModel(ItemMeta meta, NamespacedKey key)
 member|com.huidu.farmersdelight.api.util.DamageTypePack|public static boolean prepare(Path configuration, InputStream defaults, Path pack, String description, String version) throws IOException
@@ -953,6 +993,8 @@ member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static Collect
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static DebugToolExtension find(String name)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void register(DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryDrop(World world, Location at, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, Location dropAt, ItemStack item)
 member|com.huidu.farmersdelight.api.util.KeyLocks|public KeyLocks()
@@ -979,6 +1021,9 @@ member|com.huidu.farmersdelight.api.util.ProtectionCompat|public static boolean 
 member|com.huidu.farmersdelight.api.util.ProtectionCompat|public static boolean canUse(Player player, Block block, String flagName)
 member|com.huidu.farmersdelight.api.util.ProtectionCompat|public static boolean canUse(Player player, Location location, String flagName)
 member|com.huidu.farmersdelight.api.util.ProtectionCompat|public static void registerCustomFlag(String flagName)
+member|com.huidu.farmersdelight.api.util.RequiredPluginWatchdog|public RequiredPluginWatchdog(JavaPlugin addon)
+member|com.huidu.farmersdelight.api.util.RequiredPluginWatchdog|public RequiredPluginWatchdog(JavaPlugin addon, String... requiredNames)
+member|com.huidu.farmersdelight.api.util.RequiredPluginWatchdog|public void onPluginDisable(PluginDisableEvent event)
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public ShutdownBudget withMessages(String stepFailure, String budgetExhausted)
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public boolean awaitTermination(String name, ExecutorService executor)
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public boolean expired()
@@ -986,6 +1031,7 @@ member|com.huidu.farmersdelight.api.util.ShutdownBudget|public boolean step(Stri
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public long remainingMillis()
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public static ShutdownBudget ofMillis(long totalMillis, Logger logger)
 member|com.huidu.farmersdelight.api.util.ShutdownBudget|public static final long MIN_TOTAL_MILLIS
+member|com.huidu.farmersdelight.api.util.ShutdownGate|public static boolean isClosing(Plugin plugin)
 member|com.huidu.farmersdelight.api.util.TooltipUtils|public static void hideDurabilityLine(Item wrapped)
 member|com.huidu.farmersdelight.api.util.WarningThrottle|public WarningThrottle()
 member|com.huidu.farmersdelight.api.util.WarningThrottle|public WarningThrottle(long cooldownMillis, LongSupplier clock)
@@ -1023,6 +1069,7 @@ type|com.huidu.farmersdelight.api.block.HeatSources|public final class HeatSourc
 type|com.huidu.farmersdelight.api.block.SkilletSnapshot|public record SkilletSnapshot(Location location, ItemStack storedItem, ItemStack skilletItem, String recipeId, int progressTicks, int cookTimeTicks, int remainingTicks, boolean heated, int fireAspectLevel)
 type|com.huidu.farmersdelight.api.block.StoveSnapshot|public record StoveSnapshot(Location location, List<ItemStack>items, List<Integer>progressTicks, List<Integer>cookTimeTicks, boolean lit, boolean blockedAbove)
 type|com.huidu.farmersdelight.api.buff.BuffBossbar|public final class BuffBossbar
+type|com.huidu.farmersdelight.api.buff.BuffDisplaySettings|public record BuffDisplaySettings(String icon, int priority, boolean showDuration, boolean showAmplifier, String category, boolean visible)
 type|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public final class CustomBuffRegistry
 type|com.huidu.farmersdelight.api.buff.CustomBuff|public interface CustomBuff
 type|com.huidu.farmersdelight.api.compat.ce.AddonPackSections.Entry|public record Entry(String id, ConfigurationSection section, String source)
@@ -1035,6 +1082,7 @@ type|com.huidu.farmersdelight.api.compat.ce.CraftEngineBlockAccess|public final 
 type|com.huidu.farmersdelight.api.compat.ce.KnifeMineableBlocks|public final class KnifeMineableBlocks
 type|com.huidu.farmersdelight.api.compat.ce.SlotPlaceholder|public final class SlotPlaceholder
 type|com.huidu.farmersdelight.api.compat.ce.TooltipUtils|public final class TooltipUtils
+type|com.huidu.farmersdelight.api.config.AddonConfigBootstrap|public final class AddonConfigBootstrap
 type|com.huidu.farmersdelight.api.config.BehaviorArgRecorder|public final class BehaviorArgRecorder
 type|com.huidu.farmersdelight.api.config.BehaviorArguments|public final class BehaviorArguments
 type|com.huidu.farmersdelight.api.config.ConfigFileUpdater|public final class ConfigFileUpdater
@@ -1138,6 +1186,7 @@ type|com.huidu.farmersdelight.api.tag.KnifeMineableBlocks|public final class Kni
 type|com.huidu.farmersdelight.api.text.FarmersDelightMessages|public final class FarmersDelightMessages
 type|com.huidu.farmersdelight.api.text.FarmersDelightText|public final class FarmersDelightText
 type|com.huidu.farmersdelight.api.trade.FarmersDelightVillagerTrades|public final class FarmersDelightVillagerTrades
+type|com.huidu.farmersdelight.api.trade.TradeOptions|public record TradeOptions(int maxUses, int villagerXp, float priceMultiplier, double chance, boolean experienceReward, boolean ignoreDiscounts, int demand)
 type|com.huidu.farmersdelight.api.util.CeItemInterop|public final class CeItemInterop
 type|com.huidu.farmersdelight.api.util.CompatAttributes|public final class CompatAttributes
 type|com.huidu.farmersdelight.api.util.CompatItemMeta|public final class CompatItemMeta
@@ -1156,7 +1205,9 @@ type|com.huidu.farmersdelight.api.util.PerformanceProbe.Timing|public interface 
 type|com.huidu.farmersdelight.api.util.PerformanceProbe|public final class PerformanceProbe
 type|com.huidu.farmersdelight.api.util.PluginManagerGuard|public final class PluginManagerGuard implements Listener
 type|com.huidu.farmersdelight.api.util.ProtectionCompat|public final class ProtectionCompat
+type|com.huidu.farmersdelight.api.util.RequiredPluginWatchdog|public final class RequiredPluginWatchdog implements Listener
 type|com.huidu.farmersdelight.api.util.ShutdownBudget|public final class ShutdownBudget
+type|com.huidu.farmersdelight.api.util.ShutdownGate|public final class ShutdownGate
 type|com.huidu.farmersdelight.api.util.TooltipUtils|public final class TooltipUtils
 type|com.huidu.farmersdelight.api.util.WarningThrottle|public final class WarningThrottle
 type|com.huidu.farmersdelight.api.visual.DisplayGroup|public final class DisplayGroup
