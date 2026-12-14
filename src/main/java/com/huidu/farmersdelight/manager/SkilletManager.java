@@ -732,12 +732,10 @@ public class SkilletManager {
                     }
                 }
             }
-            if (storedDrop != null) {
-                normalized.getWorld().dropItemNaturally(dropLocation, storedDrop);
-            }
-            if (skilletDrop != null && !skilletDrop.getType().isAir()) {
-                normalized.getWorld().dropItemNaturally(dropLocation, skilletDrop);
-            }
+            List<ItemStack> contents = new ArrayList<>();
+            if (storedDrop != null) contents.add(storedDrop);
+            if (skilletDrop != null && !skilletDrop.getType().isAir()) contents.add(skilletDrop);
+            com.huidu.farmersdelight.storage.StationDropRecovery.deliver(plugin, dropLocation, contents);
         }
         // Only clean up when a skillet actually exists (in memory), to avoid a wasted CEWorld dirty mark on every normal block break.
         if (skillet != null) {

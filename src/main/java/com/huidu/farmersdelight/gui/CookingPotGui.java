@@ -53,6 +53,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     static final Map<UUID, CookingPotGui> activeGuis = new ConcurrentHashMap<>();
 
     private final CookingPotBlockEntity blockEntity;
+    private final CookingPotLayout openedLayout;
     // Injectable region seam for the pot's store writes; built from the plugin on first use.
     private volatile PotRegionDispatch potRegion;
 
@@ -124,7 +125,8 @@ public class CookingPotGui extends AbstractInventoryGui {
         this.recipeSlot = config.getRecipeSlot();
         this.slotMapping = new HashMap<>();
         this.writableSlotMapping = new HashMap<>();
-        CookingPotLayout layout = blockEntity.getLayout();
+        this.openedLayout = blockEntity.getLayout();
+        CookingPotLayout layout = openedLayout;
         mapSlots(ingredientSlots, layout.inputSlots(), true);
         mapSlots(containerSlots, layout.containerSlots(), true);
         mapSlots(bufferSlots, layout.pendingOutputSlots(), false);
@@ -445,7 +447,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     private boolean ensureOwner() {
-        if (potRegion().isOwned(potLocation())) return true;
+        if (potRegion().isOwned(potLocation()) && openedLayout.equals(blockEntity.getLayout())) return true;
         close();
         closeViewerInventory(player, inventory);
         return false;
@@ -588,10 +590,11 @@ public class CookingPotGui extends AbstractInventoryGui {
 
             ItemStack outputItem = outputTaker.takeOutputFromSlot(player, rawSlot, requestedAmount);
             if (outputItem != null && !outputItem.getType().isAir()) {
-                outputTaker.deliverOutputToPlayer(event, player, outputItem);
-                player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
-                Bukkit.getPluginManager().callEvent(new FarmersDelightProduceEvent(
-                        player.getUniqueId(), "cooking_pot", outputItem, cookingPotLocation));
+                if (outputTaker.deliverOutputToPlayer(event, player, rawSlot, outputItem)) {
+                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
+                    Bukkit.getPluginManager().callEvent(new FarmersDelightProduceEvent(
+                            player.getUniqueId(), "cooking_pot", outputItem, cookingPotLocation));
+                }
 
                 updateDisplayItems();
             }

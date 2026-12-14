@@ -41,6 +41,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     private static final String DATA_VERSION = "data_version";
     private static final String ITEMS = "items";
+    private static final String LAYOUT = "slot_layout";
     private static final String COOKING_PROGRESS = "cooking_progress";
     private static final String COOKING_DURATION = "cooking_duration";
     private static final String MEAL_CONTAINER = "meal_container";
@@ -122,6 +123,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
         PerformanceProbe.Sample wait = PerformanceProbe.begin(PerformanceProbe.Operation.SERIALIZATION_LOCK);
         synchronized (entity.getLock()) {
             if (wait != null) wait.close();
+            saveLayout(data, entity.getLayout());
             data.put(ITEMS, ItemUtils.saveBukkitItemsAsListTag(entity.getInventoryInternal()));
             data.put(RECIPES_USED, entity.saveUsedRecipes());
         }
@@ -147,6 +149,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
         data.putInt(DATA_VERSION, VersionHelper.WORLD_VERSION);
         synchronized (entity.getLock()) {
             ItemStack[] inventory = entity.getInventoryInternal();
+            saveLayout(data, entity.getLayout());
             ItemStack[] packed = new ItemStack[inventory.length];
             for (int slot : entity.getLayout().pendingOutputSlots()) {
                 if (slot >= 0 && slot < packed.length) {
@@ -226,7 +229,8 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
         int dataVersion = data.getInt(DATA_VERSION, Config.itemDataFixerUpperFallbackVersion());
         ListTag itemList = Optional.ofNullable(data.getList(ITEMS)).orElseGet(ListTag::new);
-        ItemStack[] items = new ItemStack[entity.getInventorySize()];
+        CookingPotLayout layout = readLayout(data, entity.getLayout());
+        ItemStack[] items = new ItemStack[layout.size()];
         for (int i = 0; i < itemList.size(); i++) {
             CompoundTag slotTag = itemList.getCompound(i);
             int slot = slotTag.getInt("slot");
@@ -234,15 +238,38 @@ public final class CookingPotBlockEntityController extends BlockEntityController
                 items[slot] = ItemUtils.parseStoredItem(slotTag, dataVersion);
             }
         }
-        for (int i = 0; i < entity.getInventorySize(); i++) {
-            entity.setInventorySlotInternal(i, items[i]);
-        }
+        entity.loadInventory(layout, items);
 
         entity.loadUsedRecipes(data.getCompound(RECIPES_USED));
         entity.setCookingProgress(data.getInt(COOKING_PROGRESS, 0));
         entity.setCookingDuration(data.getInt(COOKING_DURATION, 200));
         Tag mealContainerTag = data.get(MEAL_CONTAINER);
         entity.setMealContainer(mealContainerTag == null ? null : ItemUtils.parseStoredItem(mealContainerTag, dataVersion));
+    }
+
+    static void saveLayout(CompoundTag data, CookingPotLayout layout) {
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("default", layout.isDefault());
+        tag.putInt("input", layout.inputSlotsInternal().length);
+        tag.putInt("pending", layout.pendingOutputSlotsInternal().length);
+        tag.putInt("output", layout.outputSlotsInternal().length);
+        tag.putInt("container", layout.containerSlotsInternal().length);
+        data.put(LAYOUT, tag);
+    }
+
+    static CookingPotLayout readLayout(CompoundTag data, CookingPotLayout current) {
+        CompoundTag tag = data.getCompound(LAYOUT);
+        if (tag == null) return current;
+        if (tag.getBoolean("default")) return CookingPotLayout.DEFAULT;
+        int input = tag.getInt("input");
+        int pending = tag.getInt("pending");
+        int output = tag.getInt("output");
+        int container = tag.getInt("container");
+        if (input < 1 || pending < 1 || output < 1 || container < 0
+                || (long) input + pending + output + container > 54) {
+            return current;
+        }
+        return CookingPotLayout.custom(input, pending, output, container);
     }
 
     private void queueLoadData(CompoundTag data) {
@@ -283,6 +310,13 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     }
 
     void refreshFromEntity(CookingPotBlockEntity entity) {
+        if (!this.layout.equals(entity.getLayout())) {
+            Arrays.fill(this.items, Item.empty());
+            Arrays.fill(this.entityBaseline, null);
+            Arrays.fill(this.nonCeOriginal, null);
+            clearDirtySlots();
+            return;
+        }
         boolean hasDirtySlots = hasDirtySlots();
         for (int i = 0; i < this.items.length; i++) {
             if (hasDirtySlots && (this.allSlotsDirty || this.dirtySlots[i])) {
@@ -322,6 +356,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     private CompoundTag saveSnapshotData() {
         CompoundTag data = new CompoundTag();
         data.putInt(DATA_VERSION, VersionHelper.WORLD_VERSION);
+        saveLayout(data, this.layout);
 
         ItemStack[] bukkitItems = new ItemStack[this.items.length];
         for (int i = 0; i < this.items.length; i++) {
@@ -353,6 +388,10 @@ public final class CookingPotBlockEntityController extends BlockEntityController
         if (entity == null || world == null) return;
 
         synchronized (entity.getLock()) {
+            if (!this.layout.equals(entity.getLayout())) {
+                refreshFromEntity(entity);
+                return;
+            }
             for (int i = 0; i < this.items.length; i++) {
                 boolean slotDirty = this.allSlotsDirty || this.dirtySlots[i];
                 ItemStack entityNow = entity.getInventorySlot(i);

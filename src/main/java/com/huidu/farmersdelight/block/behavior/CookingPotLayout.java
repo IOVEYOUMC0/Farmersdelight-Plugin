@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.block.behavior;
 
+import org.bukkit.inventory.ItemStack;
+
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
@@ -95,6 +97,28 @@ public record CookingPotLayout(
 
     public boolean isContainerSlot(int slot) {
         return contains(containerSlots, slot);
+    }
+
+    ItemStack[] migrate(ItemStack[] source, CookingPotLayout target) {
+        ItemStack[] result = new ItemStack[target.size()];
+        if (!moveGroup(source, result, inputSlots, target.inputSlots)
+                || !moveGroup(source, result, pendingOutputSlots, target.pendingOutputSlots)
+                || !moveGroup(source, result, outputSlots, target.outputSlots)
+                || !moveGroup(source, result, containerSlots, target.containerSlots)) {
+            return null;
+        }
+        return result;
+    }
+
+    private static boolean moveGroup(ItemStack[] source, ItemStack[] result, int[] from, int[] to) {
+        int next = 0;
+        for (int slot : from) {
+            ItemStack stack = source[slot];
+            if (stack == null || stack.isEmpty()) continue;
+            if (next == to.length) return false;
+            result[to[next++]] = stack;
+        }
+        return true;
     }
 
     public boolean isDefault() {

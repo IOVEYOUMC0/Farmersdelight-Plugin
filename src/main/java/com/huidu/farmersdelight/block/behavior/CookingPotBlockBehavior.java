@@ -950,9 +950,19 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             return false;
         }
 
-        ItemStack meal = blockEntity.useHeldContainerOnPendingMeal(player, heldItem);
+        CookingPotBlockEntity.HeldServing taken = blockEntity.useHeldContainerOnPendingMeal(heldItem);
+        ItemStack meal = taken == null ? null : taken.item();
         if (meal == null || meal.getType().isAir()) {
             return false;
+        }
+
+        if (!ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), meal)) {
+            if (!blockEntity.restoreHeldContainerMealAfterFailedDelivery(taken)) {
+                plugin.getLogger().severe("Could not restore a held-container meal after delivery was refused at "
+                        + posKey + ". Manual recovery is required.");
+            }
+            saveBlockEntityData(world, posKey);
+            return true;
         }
 
         if (player.getGameMode() != GameMode.CREATIVE) {
@@ -962,8 +972,6 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                         ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND, null);
             }
         }
-
-        ItemDelivery.giveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), meal);
 
         saveBlockEntityData(world, posKey);
         world.playSound(posKey.toLocation(world), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
@@ -1027,7 +1035,14 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         if (entity == null) {
             return;
         }
-        entity.dropUsedRecipeExperience(new Location(world, pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5));
+        Location drop = new Location(world, pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5);
+        FarmersDelightPlugin owner = entity.plugin();
+        if (owner != null && entity.hasStoredContents()) {
+            com.huidu.farmersdelight.storage.StationDropRecovery.archivePot(owner, drop,
+                    CookingPotBlockEntityController.saveData(entity));
+        } else {
+            entity.dropUsedRecipeExperience(drop);
+        }
         saveBlockEntityData(world, posKey);
         removeBlockEntity(world, posKey, false);
     }

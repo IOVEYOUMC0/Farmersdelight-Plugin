@@ -17,17 +17,17 @@ import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.storage.PackedCookingPotItem;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
+import com.huidu.farmersdelight.api.compat.ce.CeItemInterop;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.StationTypes;
 import com.huidu.farmersdelight.util.Text;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
 import com.huidu.farmersdelight.util.scheduler.RegionTasks;
 import net.kyori.adventure.text.Component;
-import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.event.CustomBlockBreakEvent;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.item.Item;
-import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import org.bukkit.GameMode;
@@ -304,7 +304,7 @@ public class BlockBreakListener implements Listener {
     private void cleanupBlockAt(Block block, ImmutableBlockState state, boolean preserveCookingPotContents,
                                 boolean shouldDropItems, boolean explosion) {
         cleanupBlockAt(block, state, preserveCookingPotContents,
-                shouldDropItems ? ImmediateBreakDrops.INSTANCE : null, shouldDropItems, explosion);
+                shouldDropItems ? new ImmediateBreakDrops() : null, shouldDropItems, explosion);
     }
 
     /**
@@ -464,11 +464,15 @@ public class BlockBreakListener implements Listener {
             return;
         }
         ExplodedPotKey key = new ExplodedPotKey(world.getUID(), pos.x(), pos.y(), pos.z());
-        pendingExplodedMeals.put(key, new PendingExplodedMeal(CustomBlockUtils.getId(state), behavior,
-                CookingPotBlockEntityController.savePendingMealData(entity), meal));
-        if (plugin.scheduler() != null) {
-            plugin.scheduler().runLater(() -> pendingExplodedMeals.remove(key), 1L);
-        }
+        PendingExplodedMeal pending = new PendingExplodedMeal(CustomBlockUtils.getId(state), behavior,
+                CookingPotBlockEntityController.savePendingMealData(entity), meal);
+        pendingExplodedMeals.put(key, pending);
+        Runnable archiveUnclaimed = () -> {
+            if (pendingExplodedMeals.remove(key, pending)) {
+                StationDropRecovery.archivePot(plugin, dropLocation, pending.data());
+            }
+        };
+        plugin.scheduler().tryRunLaterAt(dropLocation, archiveUnclaimed, 1L, archiveUnclaimed);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -489,9 +493,16 @@ public class BlockBreakListener implements Listener {
         if (!isSamePotItem(spawned, pending.itemId())) {
             return;
         }
-        pendingExplodedMeals.remove(key);
-        Item updated = PackedCookingPotItem.pack(spawned, pending.behavior().getCustomDataKey(), pending.data(), pending.meal());
-        event.getEntity().setItemStack(updated.minecraftItem() instanceof ItemStack stack ? stack : spawned);
+        try {
+            Item updated = PackedCookingPotItem.pack(spawned, pending.behavior().getCustomDataKey(), pending.data(), pending.meal());
+            ItemStack packed = CeItemInterop.asBukkitStack(updated);
+            if (packed != null && !packed.isEmpty()) {
+                event.getEntity().setItemStack(packed);
+                pendingExplodedMeals.remove(key, pending);
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            reportPotPackFailure(event.getLocation().getWorld(), event.getLocation(), failure);
+        }
     }
 
     private static boolean isSamePotItem(ItemStack stack, String itemId) {
@@ -558,7 +569,7 @@ public class BlockBreakListener implements Listener {
 
         ItemStack storedItem = entity.getStoredItem();
         if (shouldDropItems && storedItem != null && !storedItem.getType().isAir()) {
-            world.dropItemNaturally(dropLocation, storedItem);
+            StationDropRecovery.deliver(plugin, dropLocation, List.of(storedItem));
         }
         entity.removeDisplayEntity();
         CuttingBoardBlockBehavior.removeBlockEntity(world, pos);
@@ -594,19 +605,16 @@ public class BlockBreakListener implements Listener {
         }
     }
 
-    private static final class ImmediateBreakDrops implements BreakDrops {
-        private static final ImmediateBreakDrops INSTANCE = new ImmediateBreakDrops();
-
+    private final class ImmediateBreakDrops implements BreakDrops {
         @Override
         public void drop(World world, Location dropLocation, ItemStack item) {
-            world.dropItemNaturally(dropLocation, item);
+            StationDropRecovery.deliver(plugin, dropLocation, List.of(item));
         }
 
         @Override
         public void dropCeItem(World world, Location dropLocation, Item item) {
-            net.momirealms.craftengine.core.world.World ceWorld = BukkitAdaptor.adapt(world);
-            ceWorld.dropItemNaturally(
-                    new WorldPosition(ceWorld, dropLocation.getX(), dropLocation.getY(), dropLocation.getZ()), item);
+            ItemStack stack = CeItemInterop.asBukkitStack(item);
+            if (stack != null && !stack.isEmpty()) drop(world, dropLocation, stack);
         }
     }
 
@@ -633,17 +641,12 @@ public class BlockBreakListener implements Listener {
             if (!plugin.isEnabled() || world == null || dropLocation == null) {
                 return;
             }
-            for (ItemStack item : items) {
-                world.dropItemNaturally(dropLocation, item);
-            }
-            if (ceItems.isEmpty()) {
-                return;
-            }
-            net.momirealms.craftengine.core.world.World ceWorld = BukkitAdaptor.adapt(world);
+            List<ItemStack> contents = new ArrayList<>(items);
             for (Item item : ceItems) {
-                ceWorld.dropItemNaturally(
-                        new WorldPosition(ceWorld, dropLocation.getX(), dropLocation.getY(), dropLocation.getZ()), item);
+                ItemStack stack = CeItemInterop.asBukkitStack(item);
+                if (stack != null && !stack.isEmpty()) contents.add(stack);
             }
+            StationDropRecovery.deliver(plugin, dropLocation, contents);
         }
     }
 }

@@ -172,7 +172,7 @@ public final class BasketVacuumController extends BlockEntityController {
             }
             ItemStack single = stack.clone();
             single.setAmount(1);
-            ItemStack[] targetBefore = target.getStorageContents();
+            ItemStack[] targetBefore = copyInventoryContents(target.getStorageContents());
             Map<Integer, ItemStack> leftover = target.addItem(single);
             if (!leftover.isEmpty()) {
                 continue;
@@ -219,6 +219,15 @@ public final class BasketVacuumController extends BlockEntityController {
                 && !current.getType().isAir()
                 && current.isSimilar(expected)
                 && current.getAmount() == expected.getAmount();
+    }
+
+    private static ItemStack[] copyInventoryContents(ItemStack[] contents) {
+        ItemStack[] copy = new ItemStack[contents.length];
+        for (int slot = 0; slot < contents.length; slot++) {
+            ItemStack item = contents[slot];
+            copy[slot] = item == null ? null : item.clone();
+        }
+        return copy;
     }
 
     /** Finds the slot whose amount grew by exactly the accepted one-item stack, or -1 when nothing changed. */

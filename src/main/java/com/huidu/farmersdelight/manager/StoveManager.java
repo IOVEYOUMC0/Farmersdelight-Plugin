@@ -14,6 +14,7 @@ import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent;
+import com.huidu.farmersdelight.api.util.ItemDelivery;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.world.BlockPos;
@@ -352,11 +353,13 @@ public class StoveManager {
         if (stove != null) {
             visualManager.cleanupAllVisuals(stove);
             if (shouldDropItems) {
+                List<ItemStack> contents = new ArrayList<>();
                 for (ItemStack item : stove.items) {
                     if (item != null && !item.getType().isAir()) {
-                        normalized.getWorld().dropItemNaturally(dropLocation, item.clone());
+                        contents.add(item);
                     }
                 }
+                com.huidu.farmersdelight.storage.StationDropRecovery.deliver(plugin, dropLocation, contents);
             }
         }
         // Only clean up when a stove actually exists (in memory), to avoid a wasted CEWorld dirty mark on every normal block break.
@@ -801,7 +804,7 @@ public class StoveManager {
         }
         if (stove.blockedAbove) {
             debug(() -> "tick remove: stove blocked above, ejecting all items at " + formatLocation(location));
-            ejectAllItems(location, stove);
+            if (!ejectAllItems(location, stove)) return;
             visualManager.cleanupAllVisuals(stove);
             removeStoredData(location);
             removeTrackedStove(location);
@@ -1003,34 +1006,47 @@ public class StoveManager {
             markStoveDirty(location);
 
             if (result != null && !result.getType().isAir()) {
-                if (ownerId != null) {
-                    Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
-                            ownerId,
-                            ownerName,
-                            "stove",
-                            result,
-                            experience,
-                            location
-                    ));
+                if (result != null && !result.getType().isAir()
+                        && !ItemDelivery.tryDrop(location.getWorld(),
+                        location.clone().add(0.5, 1.0, 0.5), result)) {
+                    throw new IllegalStateException("The stove result drop was refused at " + location);
                 }
-                location.getWorld().dropItemNaturally(location.clone().add(0.5, 1.0, 0.5), result.clone());
+                if (ownerId != null) {
+                    try {
+                        Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
+                                ownerId, ownerName, "stove", result, experience, location));
+                    } catch (RuntimeException | LinkageError failure) {
+                        plugin.getLogger().warning("Could not settle stove cooking experience at "
+                                + location + ": " + failure.getMessage());
+                    }
+                }
             }
         }, () -> repairSlotDisplay(location, stove, slot, previous));
     }
 
-    private void ejectAllItems(Location location, StoveData stove) {
-        List<ItemStack> ejected = new ArrayList<>(SLOT_COUNT);
-        synchronized (stove) {
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                if (stove.items[i] != null && !stove.items[i].getType().isAir()) {
-                    ejected.add(stove.items[i].clone());
-                    clearSlot(stove, i);
+    private boolean ejectAllItems(Location location, StoveData stove) {
+        boolean allDelivered = true;
+        Location dropAt = location.clone().add(0.5, 1.0, 0.5);
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
+            SlotState previous;
+            synchronized (stove) {
+                ItemStack stored = stove.items[slot];
+                if (stored == null || stored.getType().isAir()) continue;
+                previous = captureSlot(stove, slot);
+            }
+            if (!ItemDelivery.tryDrop(location.getWorld(), dropAt, previous.item())) {
+                allDelivered = false;
+                continue;
+            }
+            synchronized (stove) {
+                if (stove.items[slot] != null && stove.items[slot].isSimilar(previous.item())
+                        && stove.items[slot].getAmount() == previous.item().getAmount()) {
+                    clearSlot(stove, slot);
                 }
             }
+            markStoveDirty(location);
         }
-        for (ItemStack item : ejected) {
-            location.getWorld().dropItemNaturally(location.clone().add(0.5, 1.0, 0.5), item);
-        }
+        return allDelivered;
     }
 
     /** Clears one slot's item, timer and owner attribution; shared by every path that removes a slot. */

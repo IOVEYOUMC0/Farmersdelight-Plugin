@@ -468,8 +468,7 @@ public class StoveCookingBlockBehavior extends FarmersDelightBlockBehavior imple
             return;
         }
         Location location = new Location(world, pos.x(), pos.y(), pos.z());
-        // breakStove persists and dirties only the region-owned location being removed.
-        manager.breakStove(location, location.clone().add(0.5, 0.5, 0.5), false);
+        manager.breakStove(location, location.clone().add(0.5, 0.5, 0.5), true);
     }
 
     public static void cleanupAll() {

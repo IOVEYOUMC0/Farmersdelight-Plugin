@@ -17,7 +17,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -145,62 +144,44 @@ public class CookingPotBlockEntity {
         applyLayout(behavior.getLayout(), behavior.getCustomRecipeGroupId());
     }
 
-    private void applyLayout(CookingPotLayout newLayout, String newRecipeGroupId) {
+    void applyLayout(CookingPotLayout newLayout, String newRecipeGroupId) {
         if (newLayout == null) {
             newLayout = CookingPotLayout.DEFAULT;
         }
-        List<ItemStack> overflow = new ArrayList<>();
         synchronized (inventoryLock) {
             String normalizedGroup = normalizeBlank(newRecipeGroupId);
             boolean groupChanged = !Objects.equals(this.recipeGroupId, normalizedGroup);
-            this.recipeGroupId = normalizedGroup;
-            if (this.layout.isDefault() == newLayout.isDefault()
-                    && this.layout.size() == newLayout.size()
-                    && Arrays.equals(this.layout.inputSlotsInternal(), newLayout.inputSlots())
-                    && Arrays.equals(this.layout.pendingOutputSlotsInternal(), newLayout.pendingOutputSlots())
-                    && Arrays.equals(this.layout.outputSlotsInternal(), newLayout.outputSlots())
-                    && Arrays.equals(this.layout.containerSlotsInternal(), newLayout.containerSlots())) {
-                this.layout = newLayout;
+            if (this.layout.equals(newLayout)) {
+                this.recipeGroupId = normalizedGroup;
                 if (groupChanged) bumpInventoryVersion();
                 return;
             }
-            ItemStack[] oldInventory = this.inventory;
+            ItemStack[] migrated = this.layout.migrate(this.inventory, newLayout);
+            if (migrated == null) {
+                return;
+            }
+            this.recipeGroupId = normalizedGroup;
             this.layout = newLayout;
-            this.inventory = Arrays.copyOf(oldInventory, newLayout.size());
-            // A shrinking layout (recipe group change / config reload) drops the tail of the array.
-            // Hand those stacks back to the world instead of letting copyOf swallow them.
-            for (int i = newLayout.size(); i < oldInventory.length; i++) {
-                ItemStack orphan = oldInventory[i];
-                if (orphan != null && !orphan.getType().isAir()) {
-                    overflow.add(orphan.clone());
-                }
-            }
-            // Replacing the entire array is an inventory mutation; bump the version so GUIs rescan it.
-            inventoryVersion++;
+            this.inventory = migrated;
+            bumpInventoryVersion();
         }
-        dropOverflow(overflow);
-    }
-
-    // Spawns orphaned stacks above the pot on the pot's own region. Called outside the inventory lock:
-    // the world write must not happen while the lock is held, and it may need a region hop.
-    private void dropOverflow(List<ItemStack> overflow) {
-        if (overflow.isEmpty()) {
-            return;
-        }
-        World currentWorld = this.world;
-        if (currentWorld == null || plugin == null) {
-            return;
-        }
-        Location loc = new Location(currentWorld, posKey.x() + 0.5, posKey.y() + 1.0, posKey.z() + 0.5);
-        plugin.scheduler().runAt(loc, () -> {
-            for (ItemStack orphan : overflow) {
-                currentWorld.dropItemNaturally(loc, orphan);
-            }
-        });
     }
 
     public CookingPotLayout getLayout() {
         return layout;
+    }
+
+    void loadInventory(CookingPotLayout savedLayout, ItemStack[] items) {
+        synchronized (inventoryLock) {
+            ItemStack[] migrated = savedLayout.equals(this.layout) ? items : savedLayout.migrate(items, this.layout);
+            if (migrated == null) {
+                this.layout = savedLayout;
+                this.inventory = items;
+            } else {
+                this.inventory = migrated;
+            }
+            bumpInventoryVersion();
+        }
     }
 
     public String getRecipeGroupId() {
@@ -695,11 +676,11 @@ public class CookingPotBlockEntity {
 
     public ItemStack useHeldContainerOnPendingMeal(Player player, ItemStack container) {
         // Hand serving bypasses the result slot and leaves recipe XP unclaimed.
-        TakenMeal meal = useHeldContainerOnPendingMeal(container);
+        HeldServing meal = useHeldContainerOnPendingMeal(container);
         return meal == null ? null : meal.item();
     }
 
-    public TakenMeal useHeldContainerOnPendingMeal(ItemStack container) {
+    HeldServing useHeldContainerOnPendingMeal(ItemStack container) {
         synchronized (inventoryLock) {
             if (!doesMealHaveContainer() || !isContainerValid(container)) {
                 return null;
@@ -714,6 +695,7 @@ public class CookingPotBlockEntity {
                 return null;
             }
 
+            ItemStack requiredContainer = mealContainerStack.get().clone();
             ItemStack result = splitItemFromSlot(pendingSlot, 1);
             if (meal.getAmount() <= 0) {
                 setSlot(pendingSlot, null);
@@ -723,7 +705,7 @@ public class CookingPotBlockEntity {
             }
 
             syncWorldlyContainer();
-            return TakenMeal.from(result);
+            return new HeldServing(pendingSlot, result, requiredContainer);
         }
     }
 
@@ -751,6 +733,77 @@ public class CookingPotBlockEntity {
             return null;
         }
         return TakenMeal.from(extractMealPortion(outputSlot, requestedAmount));
+    }
+
+    /** Restores a portion whose player delivery was refused, keeping the pot as its authoritative owner. */
+    public boolean restoreOutputAfterFailedDelivery(int preferredSlot, ItemStack meal) {
+        if (meal == null || meal.isEmpty()) {
+            return true;
+        }
+        synchronized (inventoryLock) {
+            if (isInvalidSlot(preferredSlot) || !layout.isOutputSlot(preferredSlot)) {
+                return false;
+            }
+            ItemStack current = inventory[preferredSlot];
+            if (current == null || current.isEmpty()) {
+                setSlot(preferredSlot, meal.clone());
+                syncWorldlyContainer();
+                return true;
+            }
+            if (current.isSimilar(meal) && current.getAmount() + meal.getAmount() <= current.getMaxStackSize()) {
+                current.setAmount(current.getAmount() + meal.getAmount());
+                bumpInventoryVersion();
+                syncWorldlyContainer();
+                return true;
+            }
+            for (int slot : layout.outputSlotsInternal()) {
+                if (isInvalidSlot(slot) || slot == preferredSlot) {
+                    continue;
+                }
+                ItemStack other = inventory[slot];
+                if (other == null || other.isEmpty()) {
+                    setSlot(slot, meal.clone());
+                    syncWorldlyContainer();
+                    return true;
+                }
+                if (other.isSimilar(meal) && other.getAmount() + meal.getAmount() <= other.getMaxStackSize()) {
+                    other.setAmount(other.getAmount() + meal.getAmount());
+                    bumpInventoryVersion();
+                    syncWorldlyContainer();
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    boolean restoreHeldContainerMealAfterFailedDelivery(HeldServing serving) {
+        synchronized (inventoryLock) {
+            int slot = serving.slot();
+            if (isInvalidSlot(slot) || !layout.isPendingOutputSlot(slot)) {
+                return false;
+            }
+            ItemStack container = mealContainerStack.get();
+            if (container != null && !isSameContainer(serving.container(), container)) {
+                return false;
+            }
+            ItemStack meal = serving.item();
+            ItemStack current = inventory[slot];
+            if (current == null || current.isEmpty()) {
+                setSlot(slot, meal.clone());
+            } else if (current.isSimilar(meal) && current.getAmount() + meal.getAmount() <= current.getMaxStackSize()) {
+                current.setAmount(current.getAmount() + meal.getAmount());
+                bumpInventoryVersion();
+            } else {
+                return false;
+            }
+            mealContainerStack.set(serving.container().clone());
+            syncWorldlyContainer();
+            return true;
+        }
+    }
+
+    record HeldServing(int slot, ItemStack item, ItemStack container) {
     }
 
     public ItemStack takeMealPortion(int requestedAmount) {

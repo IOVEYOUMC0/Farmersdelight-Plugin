@@ -154,6 +154,7 @@ class CookingPotConcurrencyTest {
         @Override public int getAmount() { return amount; }
         @Override public void setAmount(int n) { this.amount = n; }
         @Override public Material getType() { return Material.STONE; }
+        @Override public boolean isEmpty() { return amount <= 0; }
         @Override public boolean hasItemMeta() { return false; }
         @Override public ItemMeta getItemMeta() { return null; }
         @Override public ItemStack clone() { return new StubStack(amount); }

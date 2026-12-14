@@ -7,6 +7,8 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.lang.reflect.Field;
 import java.util.function.Supplier;
 
@@ -59,6 +61,77 @@ class CookingPotExperienceSettlementTest {
         assertEquals(4, ledger(pot).get("rice"));
         assertNotNull(pot.takeMealWithExperience(null));
         assertEquals(2.0, pot.experience);
+    }
+
+    @Test
+    void aRefusedPlayerDeliveryCanRestoreTheTakenMealToItsOutputSlot() {
+        RewardPot pot = new RewardPot();
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
+
+        CookingPotBlockEntity.TakenMeal taken = pot.takeOutputSlotPortionForDelivery(8, 1);
+        assertNotNull(taken);
+        assertEquals(1, pot.getInventorySlot(8).getAmount());
+
+        assertTrue(pot.restoreOutputAfterFailedDelivery(8, taken.item()));
+        assertEquals(2, pot.getInventorySlot(8).getAmount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,0", "2,0", "2,2", "1,2"})
+    void refusedHandServingRestoresPendingMealAndItsContainer(int pending, int ready) {
+        RewardPot pot = new RewardPot();
+        var container = new CookingPotConcurrencyTest.StubStack(1);
+        pot.setMealContainer(container);
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(pending));
+        if (ready > 0) {
+            pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(ready));
+        }
+
+        var taken = pot.useHeldContainerOnPendingMeal(container);
+        assertNotNull(taken);
+        assertEquals(1, taken.item().getAmount());
+        assertTrue(pot.restoreHeldContainerMealAfterFailedDelivery(taken));
+        assertEquals(pending, pot.getInventorySlot(6).getAmount());
+        var output = pot.getInventorySlot(8);
+        assertEquals(ready, output == null ? 0 : output.getAmount());
+        assertTrue(pot.isContainerValid(container));
+        assertEquals(1, pot.getMealContainer().getAmount());
+        assertEquals(0, pot.rewardCalls);
+    }
+
+    @Test
+    void handServingRestoresTheOriginalSlotInAMultiSlotLayout() {
+        var layout = CookingPotLayout.custom(2, 2, 1, 1);
+        var pot = new CookingPotBlockEntity(null, new BlockPosKey(0, 0, 0), null, layout, null);
+        var container = new CookingPotConcurrencyTest.StubStack(1);
+        pot.setMealContainer(container);
+        pot.setInventorySlotInternal(2, new CookingPotConcurrencyTest.StubStack(1));
+        pot.setInventorySlotInternal(3, new CookingPotConcurrencyTest.StubStack(4));
+
+        var taken = pot.useHeldContainerOnPendingMeal(container);
+        assertTrue(pot.restoreHeldContainerMealAfterFailedDelivery(taken));
+        assertEquals(1, pot.getInventorySlot(2).getAmount());
+        assertEquals(4, pot.getInventorySlot(3).getAmount());
+    }
+
+    @Test
+    void layoutMigrationKeepsItemRolesAcrossIdenticallySizedLayouts() {
+        RewardPot pot = new RewardPot();
+        pot.setInventorySlotInternal(7, new CookingPotConcurrencyTest.StubStack(3));
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(5));
+        var custom = CookingPotLayout.custom(6, 1, 1, 1);
+        pot.applyLayout(custom, null);
+        assertEquals(3, pot.getInventorySlot(8).getAmount());
+        assertEquals(5, pot.getInventorySlot(7).getAmount());
+        var data = new net.momirealms.craftengine.libraries.nbt.CompoundTag();
+        CookingPotBlockEntityController.saveLayout(data, custom);
+        assertEquals(custom, CookingPotBlockEntityController.readLayout(data, CookingPotLayout.DEFAULT));
+
+        pot.applyLayout(CookingPotLayout.custom(6, 1, 1, 0), null);
+        assertEquals(custom, pot.getLayout());
+        pot.applyLayout(CookingPotLayout.DEFAULT, null);
+        assertEquals(3, pot.getInventorySlot(7).getAmount());
+        assertEquals(5, pot.getInventorySlot(8).getAmount());
     }
 
     @Test

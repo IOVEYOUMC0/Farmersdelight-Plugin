@@ -63,21 +63,33 @@ public class CookingPotOutputTaker {
         if (entitySlot == null) {
             return null;
         }
-        return blockEntity.takeOutputSlotPortionForDelivery(player, entitySlot, requestedAmount);
+        CookingPotBlockEntity.TakenMeal taken = blockEntity.takeOutputSlotPortionForDelivery(entitySlot,
+                requestedAmount);
+        return taken == null ? null : taken.item();
     }
 
-    public void deliverOutputToPlayer(InventoryClickEvent event, Player player, ItemStack meal) {
+    public boolean deliverOutputToPlayer(InventoryClickEvent event, Player player, int guiSlot, ItemStack meal) {
+        Integer entitySlot = slotMapping.get(guiSlot);
+        if (entitySlot == null || meal == null || meal.isEmpty()) {
+            return false;
+        }
         if (event.isShiftClick()) {
-            ItemDelivery.giveOrDrop(player, meal);
-            return;
+            if (!ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal)) {
+                return blockEntity.restoreOutputAfterFailedDelivery(entitySlot, meal);
+            }
+            blockEntity.awardUsedRecipes(player, meal);
+            return true;
         }
 
         ItemStack cursor = event.getCursor();
         if (cursor == null || cursor.getType().isAir()) {
             player.setItemOnCursor(meal);
-            return;
+            blockEntity.awardUsedRecipes(player, meal);
+            return true;
         }
 
+        ItemStack previousCursor = cursor.clone();
+        ItemStack undelivered = meal.clone();
         int space = Math.min(cursor.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize())
                 - cursor.getAmount();
         if (cursor.isSimilar(meal) && space > 0) {
@@ -86,10 +98,16 @@ public class CookingPotOutputTaker {
             meal.setAmount(meal.getAmount() - moved);
             player.setItemOnCursor(cursor);
             if (meal.getAmount() <= 0) {
-                return;
+                blockEntity.awardUsedRecipes(player, undelivered);
+                return true;
             }
         }
 
-        ItemDelivery.giveOrDrop(player, meal);
+        if (!ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal)) {
+            player.setItemOnCursor(previousCursor);
+            return blockEntity.restoreOutputAfterFailedDelivery(entitySlot, undelivered);
+        }
+        blockEntity.awardUsedRecipes(player, undelivered);
+        return true;
     }
 }
