@@ -24,6 +24,17 @@ public final class DebugToolRegistry {
         EXTENSIONS.remove(name.toLowerCase(Locale.ROOT));
     }
 
+    public static boolean registerIfAbsent(DebugToolExtension extension) {
+        if (extension == null || extension.name() == null) return false;
+        return EXTENSIONS.putIfAbsent(extension.name().toLowerCase(Locale.ROOT), extension) == null;
+    }
+
+    public static void unregister(String name, DebugToolExtension extension) {
+        if (name == null || extension == null) return;
+        EXTENSIONS.computeIfPresent(name.toLowerCase(Locale.ROOT),
+                (key, current) -> current == extension ? null : current);
+    }
+
     @Nullable
     public static DebugToolExtension find(String name) {
         if (name == null) return null;
