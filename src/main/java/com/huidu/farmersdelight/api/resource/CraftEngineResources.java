@@ -24,17 +24,16 @@ public final class CraftEngineResources {
     private CraftEngineResources() {
     }
 
-    /** Installs the files the installed namespace is missing. */
+    /** Installs bundled files when the namespace is new or fills only files missing from an existing namespace. */
     public static int release(JavaPlugin plugin, String namespace) {
         return release(plugin, namespace, true);
     }
 
     /**
-     * Installs the addon's bundled pack into the CraftEngine resources directory. When
-     * completeExisting is false, no files are released at all.
+     * When false, an existing namespace is skipped but a missing namespace is still installed.
      */
     public static int release(JavaPlugin plugin, String namespace, boolean completeExisting) {
-        if (plugin == null || !completeExisting) {
+        if (plugin == null) {
             return 0;
         }
         try {
@@ -62,15 +61,15 @@ public final class CraftEngineResources {
 
     static int release(Path jar, Path pluginsDirectory, String namespace, boolean completeExisting)
             throws IOException {
-        if (!completeExisting) {
-            return 0;
-        }
         if (namespace == null || !NAMESPACE.matcher(namespace).matches()) {
             throw new IllegalArgumentException("Invalid CraftEngine namespace: " + namespace);
         }
         Path resourcesRoot = pluginsDirectory.resolve("CraftEngine").resolve("resources").normalize();
         Path targetRoot = resourcesRoot.resolve(namespace).normalize();
         if (!targetRoot.startsWith(resourcesRoot)) {
+            return 0;
+        }
+        if (Files.exists(targetRoot) && !completeExisting) {
             return 0;
         }
 

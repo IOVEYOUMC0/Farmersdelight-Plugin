@@ -63,6 +63,8 @@ public final class ResourceInstaller {
             if (Files.exists(targetRoot)) {
                 changedFiles = copyBundledResourceFiles(targetRoot);
                 changedFiles += migrateKnownResourceFixes(targetRoot);
+                changedFiles += EggCartonLootMigration.apply(targetRoot.resolve("configuration")
+                        .resolve("blocks.yml"));
                 changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
                 changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
                 changedFiles += CampfireSignalPackMigration.apply(

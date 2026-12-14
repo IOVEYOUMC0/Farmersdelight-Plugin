@@ -24,8 +24,15 @@ class CraftEngineResourcesTest {
         Path jar = createJar();
         Path plugins = directory.resolve("plugins");
 
+        assertEquals(1, CraftEngineResources.release(jar, plugins, "demo", false));
+        assertEquals("bundled", Files.readString(plugins.resolve("CraftEngine/resources/demo/nested/file.txt")));
+        Files.delete(plugins.resolve("CraftEngine/resources/demo/nested/file.txt"));
+        Files.deleteIfExists(plugins.resolve("CraftEngine/resources/demo/nested"));
+        Files.deleteIfExists(plugins.resolve("CraftEngine/resources/demo"));
+        Path namespace = plugins.resolve("CraftEngine/resources/demo");
+        Files.createDirectories(namespace);
+        Files.writeString(namespace.resolve("operator.yml"), "kept");
         assertEquals(0, CraftEngineResources.release(jar, plugins, "demo", false));
-        assertFalse(Files.exists(plugins.resolve("CraftEngine/resources/demo/nested/file.txt")));
         assertEquals(1, CraftEngineResources.release(jar, plugins, "demo", true));
         Path target = plugins.resolve("CraftEngine/resources/demo/nested/file.txt");
         assertEquals("bundled", Files.readString(target));

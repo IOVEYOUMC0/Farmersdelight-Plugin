@@ -1770,8 +1770,6 @@ block:
   farmersdelight:egg_carton:
     behavior:
       type: slab_block
-    template:
-    - farmersdelight:block_loot_template
     settings:
       hardness: 2
       resistance: 3
