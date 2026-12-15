@@ -116,19 +116,23 @@ def main() -> int:
     found = {(addon, key) for addon, keys in misses.items() for key in keys}
     present = [addon for addon in ADDONS if (addons_root / addon).is_dir()]
 
-    if args.update:
-        lines = [HEADER.rstrip("\n")] + [f"{addon}: {key}" for addon, key in sorted(found)]
-        ALLOW.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-        if not args.quiet:
-            print(f"addon config keys: wrote {len(found)} allowance(s) to {ALLOW.name}")
-        return 0
-
     if not present:
         if not args.quiet:
             print("no addon checkout beside this repository; nothing to check")
         return 0
 
-    allowed = parse_allow(ALLOW.read_text(encoding="utf-8")) if ALLOW.is_file() else set()
+    recorded = parse_allow(ALLOW.read_text(encoding="utf-8")) if ALLOW.is_file() else set()
+    absent = set(ADDONS) - set(present)
+    unscanned = {entry for entry in recorded if entry[0] in absent}
+    if args.update:
+        updated = found | unscanned
+        lines = [HEADER.rstrip("\n")] + [f"{addon}: {key}" for addon, key in sorted(updated)]
+        ALLOW.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        if not args.quiet:
+            print(f"addon config keys: wrote {len(updated)} allowance(s) to {ALLOW.name}")
+        return 0
+
+    allowed = recorded - unscanned
     problems = []
     for addon, key in sorted(found - allowed):
         problems.append(f"{addon}: reads '{key}' which its config.yml does not define")

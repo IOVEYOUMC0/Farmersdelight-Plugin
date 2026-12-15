@@ -251,6 +251,32 @@ class AddonConfigKeysSelfTest(CheckSelfTest):
     def run_addon_check(self, tree):
         return run_check(tree, self.script, *self.args, "--addons", str(tree))
 
+    def test_allowances_follow_the_checked_out_addons(self):
+        tree = build_tree({
+            self.config: "enabled: true\n",
+            "tools/addon-config-allow.txt": "BrewinAndChewin: coaster\n",
+        })
+        self.addCleanup(shutil.rmtree, tree)
+        partial = self.run_addon_check(tree)
+        self.assertEqual(0, partial.returncode, partial.stdout + partial.stderr)
+
+        write(tree, "BrewinAndChewin/src/main/resources/config.yml", "enabled: true\n")
+        stale = self.run_addon_check(tree)
+        self.assertNotEqual(0, stale.returncode)
+        self.assertIn("BrewinAndChewin: allowance 'coaster' no longer matches a read", stale.stdout)
+
+    def test_partial_update_preserves_absent_addons_and_replaces_present_entries(self):
+        tree = build_tree({
+            self.path: 'getConfig().getBoolean("new-key");\n',
+            "tools/addon-config-allow.txt": "BrewinAndChewin: coaster\nCrabbersDelight: obsolete\n",
+        })
+        self.addCleanup(shutil.rmtree, tree)
+        result = run_check(tree, self.script, "--addons", str(tree), "--update")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        lines = (tree / "tools/addon-config-allow.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(["BrewinAndChewin: coaster", "CrabbersDelight: new-key"],
+                         [line for line in lines if line and not line.startswith("#")])
+
     def test_a_leaf_below_a_defined_parent_still_fails(self):
         tree = build_tree({self.config: "keg:\n  tank:\n    capacity-mb: 1000\n"})
         try:
