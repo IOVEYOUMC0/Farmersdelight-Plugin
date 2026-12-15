@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -144,8 +146,10 @@ class AsyncPoolMetricsTest {
             start.countDown();
             for (Thread thread : threads) {
                 thread.join(10_000L);
+                assertFalse(thread.isAlive(), "the submitter finished");
             }
             reader.join(10_000L);
+            assertFalse(reader.isAlive(), "the reader finished");
         } finally {
             pool.shutdown();
             pool.awaitTermination(10, TimeUnit.SECONDS);
@@ -156,9 +160,69 @@ class AsyncPoolMetricsTest {
         assertTrue(finalSnapshot.consistent());
         assertEquals(0L, finalSnapshot.inFlight(), "everything handed over either finished or was refused");
         assertEquals(finalSnapshot.submitted(), finalSnapshot.completed() + finalSnapshot.rejected());
-        assertTrue(finalSnapshot.submitted() > 0L, "the run handed work over");
+        assertEquals((long) submitters * each, finalSnapshot.submitted());
         assertTrue(finalSnapshot.rejected() > 0L, "a queue of four refuses some of it");
         assertEquals(accepted.get() + finalSnapshot.rejected(), finalSnapshot.submitted());
+    }
+
+    @Test
+    void terminationAndAnOutstandingRefusalCountTheSameSubmissionOnce() throws Exception {
+        ThreadPoolExecutor pool = BoundedExecutor.create(1, 1, Thread::new);
+        AsyncPoolMetrics metrics = new AsyncPoolMetrics();
+        CountDownLatch refusing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        pool.setRejectedExecutionHandler((task, executor) -> {
+            refusing.countDown();
+            try {
+                if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("refusal timed out");
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError(interrupted);
+            }
+            throw new RejectedExecutionException("pool stopped");
+        });
+        pool.shutdown();
+        assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+        var attempt = new FutureTask<>(() -> metrics.trySubmit(pool, () -> { }));
+        Thread submitter = new Thread(attempt);
+        submitter.start();
+        try {
+            assertTrue(refusing.await(5, TimeUnit.SECONDS));
+            metrics.accountTerminated(pool);
+            assertEquals(new AsyncSnapshot(1, 0, 1, 0), metrics.snapshot(pool));
+        } finally {
+            release.countDown();
+        }
+        assertFalse(attempt.get(5, TimeUnit.SECONDS));
+        assertEquals(new AsyncSnapshot(1, 0, 1, 0), metrics.snapshot(pool));
+        assertFalse(metrics.trySubmit(pool, () -> { }));
+        assertEquals(new AsyncSnapshot(2, 0, 2, 0), metrics.snapshot(pool));
+    }
+
+    @Test
+    void aLateWorkerExitSettlesTasksDroppedByAnExternalDrain() throws Exception {
+        ThreadPoolExecutor pool = BoundedExecutor.create(1, 1, Thread::new);
+        AsyncPoolMetrics metrics = new AsyncPoolMetrics();
+        CountDownLatch running = new CountDownLatch(1);
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        try {
+            metrics.submit(pool, () -> {
+                running.countDown();
+                release.join();
+            });
+            assertTrue(running.await(5, TimeUnit.SECONDS));
+            metrics.submit(pool, () -> { });
+            assertEquals(1, pool.shutdownNow().size());
+            metrics.accountTerminated(pool);
+            assertEquals(0, metrics.snapshot(pool).completed());
+            release.complete(null);
+            assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+            AsyncSnapshot drained = metrics.snapshot(pool);
+            assertEquals(new AsyncSnapshot(2, 1, 1, 0), drained);
+            assertEquals(drained, metrics.snapshot(pool));
+        } finally {
+            release.complete(null);
+            pool.shutdownNow();
+        }
     }
 
     @Test
