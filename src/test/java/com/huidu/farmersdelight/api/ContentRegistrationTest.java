@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -125,6 +128,49 @@ class ContentRegistrationTest {
     }
 
     @Test
+    void withdrawnFactoryIsNotReplayedAfterThePresenceProbe() {
+        install();
+        ContentRegistration.registerFunction(VALID, FUNCTION);
+        bridge.clearRegistry();
+        bridge.forgetApplications();
+        bridge.onProbe = () -> assertTrue(ContentRegistration.unregister(VALID));
+        assertEquals(0, ContentRegistration.apply(ContentRegistration.Kind.FUNCTION));
+        assertTrue(bridge.applied().isEmpty());
+    }
+
+    @Test
+    void ownerDisableDuringReplayWithdrawsOnlyItsOwnFactory() throws Exception {
+        install();
+        Plugin owner = plugin();
+        ContentRegistration.registerFunction(owner, VALID, FUNCTION);
+        ContentRegistration.registerCondition(plugin(), VALID, CONDITION);
+        bridge.clearRegistry();
+        bridge.forgetApplications();
+        var probing = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        bridge.onProbe = () -> {
+            probing.countDown();
+            try {
+                assertTrue(resume.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError(interrupted);
+            }
+        };
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var replay = pool.submit(() -> ContentRegistration.apply(ContentRegistration.Kind.FUNCTION));
+            try {
+                assertTrue(probing.await(5, TimeUnit.SECONDS));
+                assertEquals(1, ContentRegistration.unregisterAll(owner));
+            } finally {
+                resume.countDown();
+            }
+            assertEquals(0, replay.get(5, TimeUnit.SECONDS));
+        }
+        assertEquals(1, ContentRegistration.apply(ContentRegistration.Kind.CONDITION));
+        assertEquals(Set.of("CONDITION|testplugin:my_type"), bridge.applied());
+    }
+
+    @Test
     void unregisterRemovesTheEntryAndStopsReplay() {
         install();
         ContentRegistration.registerLootFunction(VALID, LOOT);
@@ -224,9 +270,11 @@ class ContentRegistrationTest {
         private final Set<String> present = new LinkedHashSet<>();
         private final Set<String> applied = new LinkedHashSet<>();
         private boolean contentLoaded;
+        private Runnable onProbe = () -> {};
 
         @Override
         public boolean isRegistered(ContentRegistration.Kind kind, Key id) {
+            onProbe.run();
             return present.contains(slot(kind, id));
         }
 

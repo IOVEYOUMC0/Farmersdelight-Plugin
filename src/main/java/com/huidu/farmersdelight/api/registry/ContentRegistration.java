@@ -79,6 +79,7 @@ public final class ContentRegistration {
     }
 
     private static final Set<String> RESERVED_NAMESPACES = Set.of(Key.MINECRAFT_NAMESPACE, "farmersdelight");
+    private static final Object REGISTRATION_LOCK = new Object();
     private static final Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
     // Ids withdrawn through unregister(). CraftEngine keeps the type, so a later registration of the same
     // id has to be refused with that reason instead of the generic "already registered" one.
@@ -152,10 +153,7 @@ public final class ContentRegistration {
             if (entry.owner() != owner) {
                 continue;
             }
-            if (ENTRIES.remove(mapEntry.getKey(), entry)) {
-                WITHDRAWN.add(keyOf(entry.id()));
-                removed++;
-            }
+            if (withdraw(entry)) removed++;
         }
         return removed;
     }
@@ -175,12 +173,20 @@ public final class ContentRegistration {
             if (!entry.id().namespace().equals(normalized)) {
                 continue;
             }
-            if (ENTRIES.remove(mapEntry.getKey(), entry)) {
-                WITHDRAWN.add(keyOf(entry.id()));
-                removed++;
-            }
+            if (withdraw(entry)) removed++;
         }
         return removed;
+    }
+
+    private static boolean withdraw(Entry entry) {
+        synchronized (REGISTRATION_LOCK) {
+            String key = keyOf(entry.id());
+            String slot = entryKey(entry.kind(), key);
+            if (ENTRIES.get(slot) != entry) return false;
+            ENTRIES.remove(slot);
+            WITHDRAWN.add(slot);
+            return true;
+        }
     }
 
     /**
@@ -195,12 +201,8 @@ public final class ContentRegistration {
         String key = keyOf(id);
         boolean removed = false;
         for (Kind kind : Kind.values()) {
-            if (ENTRIES.remove(entryKey(kind, key)) != null) {
-                removed = true;
-            }
-        }
-        if (removed) {
-            WITHDRAWN.add(key);
+            Entry entry = ENTRIES.get(entryKey(kind, key));
+            if (entry != null && withdraw(entry)) removed = true;
         }
         return removed;
     }
@@ -246,8 +248,14 @@ public final class ContentRegistration {
             if (entry.kind() != kind || bridge.isRegistered(kind, entry.id())) {
                 continue;
             }
-            bridge.register(kind, entry.id(), entry.factory());
-            applied++;
+            synchronized (REGISTRATION_LOCK) {
+                // An owner can withdraw while CE is being queried, or another pass can restore the type.
+                String slot = entryKey(kind, keyOf(entry.id()));
+                if (ENTRIES.get(slot) != entry || bridge.isRegistered(kind, entry.id())) continue;
+                if (ENTRIES.get(slot) != entry) continue;
+                bridge.register(kind, entry.id(), entry.factory());
+                applied++;
+            }
         }
         return applied;
     }
@@ -276,13 +284,23 @@ public final class ContentRegistration {
             throw new IllegalArgumentException("namespace '" + id.namespace() + "' is reserved by FarmersDelight"
                     + " and Minecraft; register under your own plugin namespace");
         }
+        synchronized (REGISTRATION_LOCK) {
+            register(kind, id, factory, owner);
+        }
+        if (bridge.contentLoaded()) {
+            I18n.logWarning("plugin.content_registration_late", "id", keyOf(id), "kind", kind.label());
+        }
+    }
+
+    private static void register(Kind kind, Key id, Object factory, Plugin owner) {
         String key = keyOf(id);
-        if (ENTRIES.containsKey(entryKey(kind, key))) {
+        String slot = entryKey(kind, key);
+        if (ENTRIES.containsKey(slot)) {
             throw new IllegalStateException("id " + key + " is already registered by an external plugin as a "
                     + kind.label());
         }
         if (bridge.isRegistered(kind, id)) {
-            if (WITHDRAWN.contains(key)) {
+            if (WITHDRAWN.contains(slot)) {
                 throw new IllegalStateException("id " + key + " was unregistered earlier and CraftEngine keeps a"
                         + " registered type for the rest of the run, so it cannot be registered again;"
                         + " use a different id");
@@ -291,23 +309,20 @@ public final class ContentRegistration {
                     + kind.label() + " (FarmersDelight's own content or another plugin)");
         }
         Entry entry = new Entry(kind, id, factory, owner);
-        if (ENTRIES.putIfAbsent(entryKey(kind, key), entry) != null) {
+        if (ENTRIES.putIfAbsent(slot, entry) != null) {
             throw new IllegalStateException("id " + key + " is already registered by an external plugin as a "
                     + kind.label());
         }
-        WITHDRAWN.remove(key);
         try {
             bridge.register(kind, id, factory);
         } catch (RuntimeException | LinkageError failure) {
             // CraftEngine refused the registration (frozen type table, reload in progress): drop the record
             // again, otherwise isRegistered()/unregister() would report an entry that does not exist and the
             // same id could never be retried.
-            ENTRIES.remove(entryKey(kind, key));
+            if (ENTRIES.get(slot) == entry) ENTRIES.remove(slot);
             throw failure;
         }
-        if (bridge.contentLoaded()) {
-            I18n.logWarning("plugin.content_registration_late", "id", key, "kind", kind.label());
-        }
+        WITHDRAWN.remove(slot);
     }
 
     private static String keyOf(Key id) {
