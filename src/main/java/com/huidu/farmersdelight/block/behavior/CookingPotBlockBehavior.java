@@ -736,6 +736,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                                                      Direction direction,
                                                      boolean preferEmptySlots) {
         synchronized (entity.getLock()) {
+            if (entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return item.clone();
             controller.refreshFromEntity(entity);
             return controller.insertStackThroughFace(item, direction, preferEmptySlots);
         }
@@ -1082,11 +1083,12 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                 // going through getOrCreateBlockEntity, so apply parked saved data here too — otherwise
                 // the hopper reads/fills an empty shadow and the late apply overwrites its insertions.
                 controller.loadPendingDataIfReady();
-                entity = getBlockEntity(world, pos);
+                // Bind even an empty pot on first access. A delayed setChanged must never create
+                // a new entity or select a replacement pot by coordinates.
+                entity = getOrCreateBlockEntity(world, new BlockPosKey(pos), this);
             }
-            if (entity != null) {
-                controller.refreshFromEntity(entity);
-            }
+            if (entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return null;
+            controller.refreshFromEntity(entity);
             return controller.container();
         });
     }

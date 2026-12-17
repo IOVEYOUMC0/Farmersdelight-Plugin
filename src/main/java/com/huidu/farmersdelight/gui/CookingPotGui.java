@@ -315,7 +315,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         }
         // Empty buffer / output slot → paint the invisible background placeholder so the painted background shows
         // through (matches the keg). The placeholder is PDC-tagged and never persisted (these slots aren't writable
-        // and the output-take / takeOutputFromSlot path reads the block entity, not the GUI inventory).
+        // and the output delivery path reads the block entity, not the GUI inventory).
         if (display == null && (config.isBufferSlot(guiSlot) || config.isOutputSlot(guiSlot))) {
             display = placeholderItem();
         }
@@ -447,7 +447,8 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     private boolean ensureOwner() {
-        if (potRegion().isOwned(potLocation()) && openedLayout.equals(blockEntity.getLayout())) return true;
+        if (potRegion().isOwned(potLocation()) && openedLayout.equals(blockEntity.getLayout())
+                && CookingPotBlockBehavior.getBlockEntity(world, blockEntity.getPosKey()) == blockEntity) return true;
         close();
         closeViewerInventory(player, inventory);
         return false;
@@ -588,16 +589,13 @@ public class CookingPotGui extends AbstractInventoryGui {
                 return;
             }
 
-            ItemStack outputItem = outputTaker.takeOutputFromSlot(player, rawSlot, requestedAmount);
-            if (outputItem != null && !outputItem.getType().isAir()) {
-                if (outputTaker.deliverOutputToPlayer(event, player, rawSlot, outputItem)) {
-                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
-                    Bukkit.getPluginManager().callEvent(new FarmersDelightProduceEvent(
-                            player.getUniqueId(), "cooking_pot", outputItem, cookingPotLocation));
-                }
-
-                updateDisplayItems();
+            ItemStack outputItem = outputTaker.takeAndDeliver(event, player, rawSlot, requestedAmount);
+            if (outputItem != null) {
+                player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
+                Bukkit.getPluginManager().callEvent(new FarmersDelightProduceEvent(
+                        player.getUniqueId(), "cooking_pot", outputItem, cookingPotLocation));
             }
+            updateDisplayItems();
             return;
         }
 

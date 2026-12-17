@@ -1,15 +1,23 @@
 package com.huidu.farmersdelight.block.behavior;
 
+import com.huidu.farmersdelight.gui.CookingPotOutputTaker;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import org.bukkit.entity.Player;
 import org.bukkit.Material;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryAction;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.function.Supplier;
 
 import java.util.Map;
@@ -61,6 +69,107 @@ class CookingPotExperienceSettlementTest {
         assertEquals(4, ledger(pot).get("rice"));
         assertNotNull(pot.takeMealWithExperience(null));
         assertEquals(2.0, pot.experience);
+    }
+
+    @Test
+    void refusedFullOutputDoesNotConsumeAPendingMealOrItsBowl() {
+        RewardPot pot = new RewardPot();
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(64));
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(3));
+        pot.setInventorySlot(7, new CookingPotConcurrencyTest.StubStack(3));
+        pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
+
+        var taken = pot.takeOutputSlotPortionForDelivery(8, 1);
+        assertNotNull(taken);
+        assertTrue(pot.restoreOutputAfterFailedDelivery(8, taken.item()));
+        assertEquals(64, pot.getInventorySlot(8).getAmount());
+        assertEquals(3, pot.getInventorySlot(6).getAmount());
+        assertEquals(3, pot.getInventorySlot(7).getAmount());
+        assertEquals(0, pot.rewardCalls);
+    }
+
+    @Test
+    void outputCommitRefillsOnlyAfterAReceiptAndChargesOneBowlPerPortion() throws Exception {
+        var pot = new RewardPot();
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(64));
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(3));
+        pot.setInventorySlot(7, new CookingPotConcurrencyTest.StubStack(3));
+        pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
+        ledger(pot).put("rice", 4);
+        assertNull(pot.deliverOutput(8, 2, meal -> {
+            pot.tryMovePendingToOutput();
+            assertEquals(64, pot.getInventorySlot(8).getAmount());
+            return false;
+        }));
+        assertEquals(3, pot.getInventorySlot(6).getAmount());
+        assertEquals(3, pot.getInventorySlot(7).getAmount());
+        assertEquals(4, ledger(pot).get("rice"));
+        assertEquals(2, pot.deliverOutput(8, 2, meal -> true).getAmount());
+        assertEquals(64, pot.getInventorySlot(8).getAmount());
+        assertEquals(1, pot.getInventorySlot(6).getAmount());
+        assertEquals(1, pot.getInventorySlot(7).getAmount());
+    }
+
+    @Test
+    void shiftClickCreditsTheLedgerOnlyAfterTheInventoryAcceptsTheMeal() throws Exception {
+        RewardPot pot = new RewardPot();
+        ledger(pot).put("rice", 4);
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
+        var taker = new CookingPotOutputTaker(pot, Map.of(12, 8));
+        var view = (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
+                new Class<?>[]{InventoryView.class}, (self, method, args) -> {
+                    if (method.getName().equals("convertSlot")) return args[0];
+                    throw new AssertionError(method.getName());
+                });
+        var click = new InventoryClickEvent(view, InventoryType.SlotType.RESULT, 12,
+                ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+        var slots = new ItemStack[1];
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        var inventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{PlayerInventory.class}, (self, method, args) -> switch (method.getName()) {
+                    case "getStorageContents" -> slots;
+                    case "addItem" -> {
+                        slots[0] = ((ItemStack[]) args[0])[0].clone();
+                        if (attempts.incrementAndGet() == 1) throw new IllegalStateException("rejected after insert");
+                        yield new java.util.HashMap<Integer, ItemStack>();
+                    }
+                    case "setStorageContents" -> {
+                        slots[0] = ((ItemStack[]) args[0])[0];
+                        yield null;
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (self, method, args) -> switch (method.getName()) {
+                    case "getLocation" -> null;
+                    case "getInventory" -> inventory;
+                    default -> throw new AssertionError(method.getName());
+                });
+
+        assertNull(taker.takeAndDeliver(click, player, 12, 2));
+        assertNull(slots[0]);
+        assertEquals(2, pot.getInventorySlot(8).getAmount());
+        assertEquals(4, ledger(pot).get("rice"));
+        assertEquals(0, pot.rewardCalls);
+        var delivered = taker.takeAndDeliver(click, player, 12, 2);
+        assertNotNull(delivered);
+        assertEquals(2, delivered.getAmount());
+        assertEquals(2, attempts.get());
+        assertNull(taker.takeAndDeliver(click, player, 12, 2));
+        assertEquals(2, slots[0].getAmount());
+        assertNull(pot.getInventorySlot(8));
+        assertTrue(ledger(pot).isEmpty());
+        assertEquals(2.0, pot.experience);
+        assertEquals(1, pot.rewardCalls);
+    }
+
+    @Test
+    void nonPositiveRequestsNeverRemoveFood() {
+        RewardPot pot = new RewardPot();
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(3));
+        assertNull(pot.takeOutputSlotPortionForDelivery(8, 0));
+        assertNull(pot.takeMealPortion(-1));
+        assertEquals(3, pot.getInventorySlot(8).getAmount());
     }
 
     @Test

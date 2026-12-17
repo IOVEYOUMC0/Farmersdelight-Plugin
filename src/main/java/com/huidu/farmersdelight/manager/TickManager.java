@@ -706,15 +706,7 @@ public class TickManager {
         }
 
         if (recipe != null) {
-            // Restarts the bar when the matched recipe is a different dish than the one the progress was
-            // accumulated for (see beginCookingRecipe: the id survives the passes with no matching recipe).
-            entity.beginCookingRecipe(recipe.getId());
-            entity.setCookingDuration(recipe.getCookTime());
-
-            int newProgress = CookingPotBlockEntity.advanceOrDecayProgress(
-                    entity.getCookingProgress(), entity.getCookingDuration(), elapsedTicks, true);
-            entity.setCookingProgress(newProgress);
-            if (newProgress >= entity.getCookingDuration()) {
+            if (entity.advanceCooking(recipe, elapsedTicks)) {
                 Location blockLoc = ManagerSupport.toLocation(world, posKey);
                 if (blockLoc == null) {
                     unregisterCookingPotBlock(activeBlock, world, posKey);
@@ -727,8 +719,7 @@ public class TickManager {
                 }
             }
         } else if (entity.getCookingProgress() > 0) {
-            entity.setCookingProgress(CookingPotBlockEntity.advanceOrDecayProgress(
-                    entity.getCookingProgress(), entity.getCookingDuration(), elapsedTicks, false));
+            entity.advanceCooking(null, elapsedTicks);
         }
 
         if (entity.getCookingProgress() > 0 && recipe != null) {

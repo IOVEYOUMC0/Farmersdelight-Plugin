@@ -58,38 +58,27 @@ public class CookingPotOutputTaker {
         return GuiTakeAmounts.take(click, stored, cursorAmount, cursorEmpty, cursorSimilar, limit);
     }
 
-    public ItemStack takeOutputFromSlot(Player player, int guiSlot, int requestedAmount) {
+    public ItemStack takeAndDeliver(InventoryClickEvent event, Player player, int guiSlot, int requestedAmount) {
         Integer entitySlot = slotMapping.get(guiSlot);
-        if (entitySlot == null) {
-            return null;
-        }
-        CookingPotBlockEntity.TakenMeal taken = blockEntity.takeOutputSlotPortionForDelivery(entitySlot,
-                requestedAmount);
-        return taken == null ? null : taken.item();
+        if (entitySlot == null) return null;
+        ItemStack delivered = blockEntity.deliverOutput(entitySlot, requestedAmount,
+                meal -> deliverOutputToPlayer(event, player, meal));
+        if (delivered != null) blockEntity.awardUsedRecipes(player, delivered);
+        return delivered;
     }
 
-    public boolean deliverOutputToPlayer(InventoryClickEvent event, Player player, int guiSlot, ItemStack meal) {
-        Integer entitySlot = slotMapping.get(guiSlot);
-        if (entitySlot == null || meal == null || meal.isEmpty()) {
-            return false;
-        }
+    private boolean deliverOutputToPlayer(InventoryClickEvent event, Player player, ItemStack meal) {
         if (event.isShiftClick()) {
-            if (!ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal)) {
-                return blockEntity.restoreOutputAfterFailedDelivery(entitySlot, meal);
-            }
-            blockEntity.awardUsedRecipes(player, meal);
-            return true;
+            return ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal);
         }
 
         ItemStack cursor = event.getCursor();
         if (cursor == null || cursor.getType().isAir()) {
             player.setItemOnCursor(meal);
-            blockEntity.awardUsedRecipes(player, meal);
             return true;
         }
 
         ItemStack previousCursor = cursor.clone();
-        ItemStack undelivered = meal.clone();
         int space = Math.min(cursor.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize())
                 - cursor.getAmount();
         if (cursor.isSimilar(meal) && space > 0) {
@@ -98,16 +87,14 @@ public class CookingPotOutputTaker {
             meal.setAmount(meal.getAmount() - moved);
             player.setItemOnCursor(cursor);
             if (meal.getAmount() <= 0) {
-                blockEntity.awardUsedRecipes(player, undelivered);
                 return true;
             }
         }
 
         if (!ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal)) {
             player.setItemOnCursor(previousCursor);
-            return blockEntity.restoreOutputAfterFailedDelivery(entitySlot, undelivered);
+            return false;
         }
-        blockEntity.awardUsedRecipes(player, undelivered);
         return true;
     }
 }

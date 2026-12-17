@@ -8,10 +8,16 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,36 +89,168 @@ class CookingPotConcurrencyTest {
         AtomicInteger stocked = new AtomicInteger(0);
         AtomicInteger taken = new AtomicInteger(0);
 
-        Thread stocker = new Thread(() -> {
+        AtomicInteger cleared = new AtomicInteger();
+        List<Runnable> work = new ArrayList<>();
+        work.add(() -> {
             for (int i = 0; i < rounds; i++) {
                 be.setInventorySlotInternal(OUTPUT_SLOT, new StubStack(stackPerRound));
                 stocked.addAndGet(stackPerRound);
                 Thread.yield();
-                be.setInventorySlotInternal(OUTPUT_SLOT, null);
-                Thread.yield();
+                be.withInventoryLock(() -> {
+                    var remaining = be.getInventorySlot(OUTPUT_SLOT);
+                    if (remaining != null) cleared.addAndGet(remaining.getAmount());
+                    be.setInventorySlotInternal(OUTPUT_SLOT, null);
+                });
             }
-        }, "stocker");
-
-        List<Thread> viewers = new ArrayList<>();
+        });
         for (int v = 0; v < 4; v++) {
-            viewers.add(new Thread(() -> {
+            work.add(() -> {
                 for (int i = 0; i < rounds * stackPerRound; i++) {
-                    CookingPotBlockEntity.TakenMeal meal = be.takeOutputSlotPortionForDelivery(OUTPUT_SLOT, 1);
-                    if (meal != null && meal.item() != null) {
-                        taken.addAndGet(meal.item().getAmount());
-                    }
+                    var meal = be.takeOutputSlotPortionForDelivery(OUTPUT_SLOT, 1);
+                    if (meal != null) taken.addAndGet(meal.item().getAmount());
                 }
-            }, "viewer-" + v));
+            });
         }
+        runConcurrently(work);
+        assertEquals(rounds * stackPerRound, stocked.get());
+        assertEquals(stocked.get(), taken.get() + cleared.get());
+        assertNull(be.getInventorySlot(OUTPUT_SLOT));
+    }
 
-        stocker.start();
-        for (Thread v : viewers) v.start();
-        stocker.join();
-        for (Thread v : viewers) v.join();
+    @Test
+    void pausedDeliveryBlocksOtherTakesAndRetainsTheSavedSource() throws Exception {
+        var pot = freshPot();
+        seedOutput(pot, 4);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> pot.deliverOutput(OUTPUT_SLOT, 3, offered -> {
+                assertFalse(Thread.holdsLock(pot.getLock()));
+                started.countDown();
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    throw new AssertionError(interrupted);
+                }
+                return false;
+            }));
+            try {
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                pool.submit(() -> {
+                    assertTrue(pot.hasOutputReservation());
+                    assertNull(pot.deliverOutput(OUTPUT_SLOT, 2, item -> true));
+                    assertNull(pot.takeMealPortion(1));
+                    assertFalse(pot.removeForAutomation(OUTPUT_SLOT, pot.getInventorySlot(OUTPUT_SLOT), new StubStack(4), 1));
+                    assertNull(pot.takeOutputSlotPortionForDelivery(OUTPUT_SLOT, 1));
+                    pot.tryMovePendingToOutput();
+                    var saved = CookingPotBlockEntityController.snapshot(pot, false);
+                    assertEquals(4, saved.items()[OUTPUT_SLOT].getAmount());
+                }).get(5, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            assertNull(first.get(5, TimeUnit.SECONDS));
+        }
+        assertFalse(pot.hasOutputReservation());
+        assertEquals(4, pot.deliverOutput(OUTPUT_SLOT, 10, item -> true).getAmount());
+        assertNull(pot.getInventorySlot(OUTPUT_SLOT));
+    }
 
-        assertTrue(taken.get() <= stocked.get(),
-                "Total taken (" + taken.get() + ") must never exceed total stocked (" + stocked.get()
-                        + ") — anything higher is a dup.");
+    @Test
+    void throwingCallbackReleasesTheReservationAndDoesNotMutateTheSource() {
+        var pot = freshPot();
+        seedOutput(pot, 4);
+        assertThrows(IllegalStateException.class, () -> pot.deliverOutput(OUTPUT_SLOT, 3, item -> {
+            item.setAmount(0);
+            throw new IllegalStateException("refused");
+        }));
+        assertEquals(4, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+        assertEquals(3, pot.deliverOutput(OUTPUT_SLOT, 3, item -> {
+            item.setAmount(0);
+            return true;
+        }).getAmount());
+        assertEquals(1, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+    }
+
+    @Test
+    void hopperAndViewersCannotBothClaimTheLastPortion() throws Exception {
+        var pot = freshPot();
+        seedOutput(pot, 1);
+        var observed = pot.getInventorySlot(OUTPUT_SLOT);
+        AtomicInteger taken = new AtomicInteger();
+        Runnable viewer = () -> {
+            if (pot.deliverOutput(OUTPUT_SLOT, 1, item -> true) != null) taken.incrementAndGet();
+        };
+        Runnable hopper = () -> {
+            if (pot.removeForAutomation(OUTPUT_SLOT, observed, observed, 1)) taken.incrementAndGet();
+        };
+        runConcurrently(List.of(viewer, viewer, hopper, hopper));
+        assertEquals(1, taken.get());
+        assertNull(pot.getInventorySlot(OUTPUT_SLOT));
+        assertFalse(pot.removeForAutomation(OUTPUT_SLOT, observed, observed, 1));
+    }
+
+    @Test
+    void staleHopperCannotTakeFromChangedStackOrFromReplacedDish() {
+        var pot = freshPot();
+        seedOutput(pot, 4);
+        var observed = pot.getInventorySlot(OUTPUT_SLOT);
+        assertEquals(1, pot.deliverOutput(OUTPUT_SLOT, 1, item -> true).getAmount());
+        assertFalse(pot.removeForAutomation(OUTPUT_SLOT, observed, observed, 1));
+        assertFalse(pot.removeForAutomation(OUTPUT_SLOT, new StubStack(3, Material.DIRT), new StubStack(3, Material.DIRT), 1));
+        assertEquals(3, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+        assertTrue(pot.removeForAutomation(OUTPUT_SLOT, pot.getInventorySlot(OUTPUT_SLOT), new StubStack(3), 1));
+        assertEquals(2, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+    }
+
+    @Test
+    void replacingOrGrowingAnExposedStackCannotWithdrawAnUnrelatedItem() {
+        var pot = freshPot();
+        seedOutput(pot, 7);
+        var baseline = pot.getInventorySlot(OUTPUT_SLOT);
+        assertFalse(pot.removeForAutomation(OUTPUT_SLOT, baseline, new StubStack(7, Material.DIRT), 1));
+        assertFalse(pot.removeForAutomation(OUTPUT_SLOT, baseline, new StubStack(8), 1));
+        assertEquals(7, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+        assertTrue(pot.removeForAutomation(OUTPUT_SLOT, baseline, new StubStack(7), 1));
+        assertEquals(6, pot.getInventorySlot(OUTPUT_SLOT).getAmount());
+    }
+
+    @Test
+    void concurrentSavesKeepTheLedgerProgressContainerAndPendingBatchTogether() throws Exception {
+        var pot = freshPot();
+        installBatch(pot, 1);
+        var original = CookingPotBlockEntityController.snapshot(pot, false);
+        runConcurrently(List.of(() -> {
+            for (int i = 0; i < 2000; i++) installBatch(pot, 1 + i % 2);
+        }, () -> {
+            for (int i = 0; i < 2000; i++) {
+                var saved = CookingPotBlockEntityController.snapshot(pot, false);
+                int n = saved.items()[6].getAmount();
+                assertEquals(n, saved.container().getAmount());
+                assertEquals(n, saved.recipes().getInt("dish"));
+                assertEquals(n, saved.progress().ticks());
+                assertEquals("dish" + n, saved.progress().recipe());
+                assertEquals(100 + n, saved.progress().duration());
+                var packed = CookingPotBlockEntityController.snapshot(pot, true);
+                assertEquals(packed.items()[6].getAmount(), packed.container().getAmount());
+                assertEquals(0, packed.progress().ticks());
+                assertNull(packed.progress().recipe());
+                assertNull(packed.recipes());
+                assertNull(packed.items()[0]);
+            }
+        }));
+        assertEquals(1, original.items()[6].getAmount());
+        assertEquals(1, original.recipes().getInt("dish"));
+    }
+
+    private static void installBatch(CookingPotBlockEntity pot, int n) {
+        var items = new ItemStack[9];
+        items[0] = new StubStack(n);
+        items[6] = new StubStack(n);
+        var ledger = new net.momirealms.craftengine.libraries.nbt.CompoundTag();
+        ledger.putInt("dish", n);
+        pot.restoreInventory(CookingPotLayout.DEFAULT, items, ledger,
+                new CookingPotBlockEntity.Progress("dish" + n, null, n, 100 + n), new StubStack(n));
     }
 
     // ----- helpers -----
@@ -127,38 +265,47 @@ class CookingPotConcurrencyTest {
         assertNotNull(be.getMealDisplayItem(), "Stub stack must land in the output slot before the race starts.");
     }
 
-    private static void runConcurrently(int threads, Runnable body) throws InterruptedException {
-        CyclicBarrier start = new CyclicBarrier(threads);
-        List<Thread> workers = new ArrayList<>();
-        for (int i = 0; i < threads; i++) {
-            workers.add(new Thread(() -> {
-                try {
-                    start.await();
-                } catch (Exception ignored) {
-                }
-                body.run();
-            }, "worker-" + i));
+    private static void runConcurrently(int threads, Runnable body) throws Exception {
+        runConcurrently(java.util.Collections.nCopies(threads, body));
+    }
+
+    private static void runConcurrently(List<Runnable> work) throws Exception {
+        var start = new CyclicBarrier(work.size());
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (Runnable worker : work) {
+            calls.add(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                worker.run();
+                return null;
+            });
         }
-        for (Thread t : workers) t.start();
-        for (Thread t : workers) t.join();
+        try (var pool = Executors.newFixedThreadPool(work.size())) {
+            for (var future : pool.invokeAll(calls, 15, TimeUnit.SECONDS)) future.get();
+        }
     }
 
     static final class StubStack extends ItemStack {
         private int amount;
+        private final Material type;
 
         StubStack(int amount) {
-            super();  // skips Material lookup
+            this(amount, Material.STONE);
+        }
+
+        StubStack(int amount, Material type) {
+            super();
             this.amount = amount;
+            this.type = type;
         }
 
         @Override public int getAmount() { return amount; }
         @Override public void setAmount(int n) { this.amount = n; }
-        @Override public Material getType() { return Material.STONE; }
+        @Override public Material getType() { return type; }
         @Override public boolean isEmpty() { return amount <= 0; }
         @Override public boolean hasItemMeta() { return false; }
         @Override public ItemMeta getItemMeta() { return null; }
-        @Override public ItemStack clone() { return new StubStack(amount); }
+        @Override public ItemStack clone() { return new StubStack(amount, type); }
         @Override public int getMaxStackSize() { return 64; }
-        @Override public boolean isSimilar(ItemStack other) { return other instanceof StubStack; }
+        @Override public boolean isSimilar(ItemStack other) { return other instanceof StubStack && type == other.getType(); }
     }
 }
