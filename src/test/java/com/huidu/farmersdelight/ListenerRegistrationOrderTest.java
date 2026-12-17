@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight;
 
 import com.huidu.farmersdelight.api.util.PluginManagerGuard;
+import com.huidu.farmersdelight.compat.CropSeasons;
 import com.huidu.farmersdelight.listener.BackstabListener;
 import com.huidu.farmersdelight.listener.BlockBreakListener;
 import com.huidu.farmersdelight.listener.BlockPlaceListener;
@@ -44,6 +45,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * Locks the interaction handler registration order.
@@ -145,13 +147,15 @@ class ListenerRegistrationOrderTest {
             EnchantmentDatapackInstaller.class,
             TagDatapackInstaller.class,
             VillagerTradeListener.class,
-            ChunkLoadListener.class);
+            ChunkLoadListener.class,
+            CropSeasons.class);
 
     @Test
     void visualAndWorldHandlersAreBuiltInRegistrationOrder() {
-        List<? extends Class<? extends Listener>> actual = new ListenerRegistry(null)
-                .buildVisualAndWorldHandlers()
-                .stream()
+        ListenerRegistry registry = new ListenerRegistry(null);
+        List<Listener> handlers = registry.buildVisualAndWorldHandlers();
+        assertSame(registry.cropSeasons(), handlers.getLast());
+        List<? extends Class<? extends Listener>> actual = handlers.stream()
                 .map(Listener::getClass)
                 .toList();
 

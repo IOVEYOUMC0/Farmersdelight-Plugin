@@ -42,6 +42,7 @@ public final class Constants {
     public static final String BEHAVIOR_CUTTING_BOARD = "farmersdelight:cutting_board";
     public static final String BEHAVIOR_SKILLET = "farmersdelight:skillet";
     public static final String BEHAVIOR_STOVE = "farmersdelight:stove";
+    public static final String BEHAVIOR_SEASON_CROP = "farmersdelight:season_crop";
     public static final String BEHAVIOR_TALL_CROP = "farmersdelight:tall_crop";
     public static final String BEHAVIOR_TATAMI = "farmersdelight:tatami";
     public static final String BEHAVIOR_WILD_RICE = "farmersdelight:wild_rice";

@@ -146,6 +146,7 @@ console:
     craftengine_resources_release_failed: "Failed to release CraftEngine farmersdelight resources: {error}"
     auraskills_hook_failed: "Failed to initialize AuraSkills API compatibility: {error}"
     auraskills_skill_missing: "AuraSkills skill was not found: {skill}"
+    season_read_failed: "Could not read the season from {provider}. Using base growth where no season is available. {error}"
     leveler_xp_failed: "Failed to add CraftEngine leveler experience: {error}"
     auraskills_xp_failed: "Failed to add AuraSkills XP for skill {skill} to {player}: {error}"
     registered_block_behaviors: "Registered custom block behaviors."

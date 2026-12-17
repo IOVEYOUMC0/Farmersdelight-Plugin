@@ -146,6 +146,7 @@ console:
     craftengine_resources_release_failed: "释放 CraftEngine farmersdelight 资源失败：{error}"
     auraskills_hook_failed: "AuraSkills API 兼容初始化失败：{error}"
     auraskills_skill_missing: "AuraSkills 找不到技能：{skill}"
+    season_read_failed: "无法从 {provider} 获取季节，缺少季节的世界使用基础生长速度。{error}"
     leveler_xp_failed: "添加 CraftEngine 技能经验失败：{error}"
     auraskills_xp_failed: "给玩家 {player} 添加 AuraSkills 技能 {skill} 经验失败：{error}"
     registered_block_behaviors: "已注册自定义方块行为。"

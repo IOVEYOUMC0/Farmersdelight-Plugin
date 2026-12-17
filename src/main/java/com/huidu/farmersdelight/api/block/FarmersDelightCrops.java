@@ -43,7 +43,7 @@ public final class FarmersDelightCrops {
         }
         BlockDefinition definition = CraftEngineBlocks.byId(blockId);
         return definition != null
-                && CustomBlockUtils.getBehavior(definition.defaultState(), CropBlockBehavior.class) != null;
+                && CustomBlockUtils.cropBehavior(definition.defaultState()) != null;
     }
 
     /** Neutral-id overload; no CraftEngine type in the caller's code. */
@@ -82,7 +82,7 @@ public final class FarmersDelightCrops {
             return new CropSnapshot(blockId.toString(), age, maxAge(ageProperty), seedItemId(state),
                     false, false, vine.isHarvestReady(state));
         }
-        CropBlockBehavior crop = CustomBlockUtils.getBehavior(state, CropBlockBehavior.class);
+        CropBlockBehavior crop = CustomBlockUtils.cropBehavior(state);
         if (crop != null) {
             return new CropSnapshot(blockId.toString(), crop.getAge(state), maxAge(crop.ageProperty),
                     seedItemId(state), false, false, crop.isMaxAge(state));
@@ -115,7 +115,7 @@ public final class FarmersDelightCrops {
         if (vine != null) {
             return vine.isHarvestReady(state);
         }
-        CropBlockBehavior crop = CustomBlockUtils.getBehavior(state, CropBlockBehavior.class);
+        CropBlockBehavior crop = CustomBlockUtils.cropBehavior(state);
         if (crop != null) {
             return crop.isMaxAge(state);
         }

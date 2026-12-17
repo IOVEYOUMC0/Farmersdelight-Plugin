@@ -43,6 +43,7 @@ import com.huidu.farmersdelight.config.PluginConfigFiles;
 import com.huidu.farmersdelight.config.DebugSettings;
 import com.huidu.farmersdelight.config.KnifeSettings;
 import com.huidu.farmersdelight.compat.AuraSkillsHook;
+import com.huidu.farmersdelight.compat.CropSeasons;
 import com.huidu.farmersdelight.compat.LevelerExperienceRewards;
 import com.huidu.farmersdelight.gui.CookingPotGui;
 import com.huidu.farmersdelight.gui.GuiCacheInvalidator;
@@ -1362,6 +1363,10 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     public AdvancedTagGroups advancedTagGroups() {
         PackSections parser = packSections;
         return parser == null ? AdvancedTagGroups.EMPTY : parser.advancedTagGroups();
+    }
+
+    public CropSeasons cropSeasons() {
+        return listeners.cropSeasons();
     }
 
     public SchedulerAdapter scheduler() {

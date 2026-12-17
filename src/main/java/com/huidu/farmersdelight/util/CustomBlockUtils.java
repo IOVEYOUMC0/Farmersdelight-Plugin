@@ -2,8 +2,10 @@ package com.huidu.farmersdelight.util;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.util.WarningThrottle;
+import com.huidu.farmersdelight.block.behavior.SeasonCropBehavior;
 import com.huidu.farmersdelight.i18n.I18n;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import net.momirealms.craftengine.bukkit.block.behavior.CropBlockBehavior;
 import net.momirealms.craftengine.bukkit.world.BukkitWorldManager;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.behavior.BlockBehavior;
@@ -118,6 +120,14 @@ public final class CustomBlockUtils {
 
     public static boolean hasId(Location location, String blockId) {
         return location != null && location.getWorld() != null && hasId(location.getBlock(), blockId);
+    }
+
+    /** Shared crop identity for harvesting and the read-only crop API. */
+    public static CropBlockBehavior cropBehavior(ImmutableBlockState state) {
+        CropBlockBehavior nativeCrop = getBehavior(state, CropBlockBehavior.class);
+        if (nativeCrop != null) return nativeCrop;
+        SeasonCropBehavior seasonal = getBehavior(state, SeasonCropBehavior.class);
+        return seasonal == null ? null : seasonal.crop();
     }
 
     public static boolean hasBehavior(ImmutableBlockState state, Class<? extends BlockBehavior> behaviorClass) {

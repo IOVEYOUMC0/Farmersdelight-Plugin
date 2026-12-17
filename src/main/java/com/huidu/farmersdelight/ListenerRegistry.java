@@ -2,6 +2,7 @@ package com.huidu.farmersdelight;
 
 import com.huidu.farmersdelight.api.util.PluginManagerGuard;
 import com.huidu.farmersdelight.block.behavior.MushroomColonyBehavior;
+import com.huidu.farmersdelight.compat.CropSeasons;
 import com.huidu.farmersdelight.config.EnchantmentSettings;
 import com.huidu.farmersdelight.effect.EffectListener;
 import com.huidu.farmersdelight.effect.EffectManager;
@@ -70,6 +71,8 @@ final class ListenerRegistry {
     private LegacyIdMigrationHooks legacyIdMigrationHooks;
     private HandCookedSkewerHooks handCookedSkewerHooks;
     private ChunkLoadListener chunkLoadListener;
+    // The CE factory needs this instance during onLoad, before listener registration.
+    private final CropSeasons cropSeasons = new CropSeasons();
 
     // Datapack installers: they also listen, so they are installed and registered together.
     private EnchantmentDatapackInstaller enchantmentDatapackInstaller;
@@ -203,7 +206,8 @@ final class ListenerRegistry {
                 // Villager and wandering trader trades use the world-data section. Composting chances and
                 // furnace burn times are configured in CraftEngine item definitions.
                 new VillagerTradeListener(),
-                new ChunkLoadListener(plugin));
+                new ChunkLoadListener(plugin),
+                cropSeasons);
     }
 
     /**
@@ -227,6 +231,7 @@ final class ListenerRegistry {
             plugin.queueDatapackReload(I18n.formatConsole("plugin.datapack_reason_apply_tag_changes"));
         }
         chunkLoadListener.loadAlreadyLoadedChunks();
+        cropSeasons.start(plugin);
     }
 
     /** Records the world-facing handlers this registry later has to consult or tear down. */
@@ -282,6 +287,10 @@ final class ListenerRegistry {
 
     RopeBlockListener ropeBlockListener() {
         return ropeBlockListener;
+    }
+
+    CropSeasons cropSeasons() {
+        return cropSeasons;
     }
 
     ChunkLoadListener chunkLoadListener() {
@@ -429,6 +438,7 @@ final class ListenerRegistry {
      */
     void stop() {
         HandlerList.unregisterAll((Plugin) plugin);
+        cropSeasons.stop();
         RicePlantListener.shutdownActive();
         if (ropeBlockListener != null) {
             ropeBlockListener.shutdown();

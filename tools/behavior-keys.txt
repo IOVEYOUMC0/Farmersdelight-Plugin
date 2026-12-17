@@ -10,6 +10,7 @@ OrganicCompostBlockBehavior.java: activator.bonus-per-neighbor, brown-mushroom-c
 RichSoilBlockBehavior.java: boost-chance, brown-mushroom-colony, mushroom-colony.brown, mushroom-colony.red, red-mushroom-colony
 RichSoilFarmlandBlockBehavior.java: boost-chance, farmersdelight:rich_soil, moisture-property, rich-soil-block, unaffected-blocks
 RopeBlockBehavior.java: connection-exceptions, connection-mode, connector-blocks, placement-mode, restricted, vanilla
+SeasonGrowth.java: season-multipliers
 SkilletBlockBehavior.java: add-food-sound, display-support, farmersdelight.use.skillet, permission, require-non-full-support, sizzle-sound, support.display, support.require-non-full
 StoveCookingBlockBehavior.java: burn.damage, burn.enabled, crackle-sound, extinguish.enabled, extinguish.sound, extinguish.water-sound, fire-charge-sound, ignite.enabled, ignite.fire-charge-sound, ignite.sound, tool-damage, water-extinguish-sound
 TallCropBlockBehavior.java: age, age-property, bone-meal.age-bonus, bone-meal.is-target, bone-meal.overflow, bone_meal_age_bonus, grow-speed, half, half.lower-value, half.property, half.upper-value, harvest-tool.items, is-bone-meal-target, light.requirement, max-age.lower, max-age.upper, requires-water, reset-on-harvest, reset-to-age, supporting, supporting-property, upper.block, upper.min-age, vanilla-growth

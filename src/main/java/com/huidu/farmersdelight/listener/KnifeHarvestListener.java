@@ -65,7 +65,7 @@ public class KnifeHarvestListener implements Listener {
     }
 
     private void cutCraftEngineCrop(BlockBreakEvent event, Player player, Block block, ImmutableBlockState state) {
-        CropBlockBehavior crop = CustomBlockUtils.getBehavior(state, CropBlockBehavior.class);
+        CropBlockBehavior crop = CustomBlockUtils.cropBehavior(state);
         if (crop == null || CustomBlockUtils.hasBehavior(state, TomatoVineBlockBehavior.class)
                 || isUnaffectedByKnifeHarvest(state)) {
             return;
