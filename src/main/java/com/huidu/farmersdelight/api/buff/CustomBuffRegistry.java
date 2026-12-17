@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.api.buff;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.PluginAccess;
 import com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent;
+import com.huidu.farmersdelight.manager.BuffParticleManager;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.ApiStatus;
@@ -80,6 +81,10 @@ public final class CustomBuffRegistry {
     }
 
     public static boolean syncState(Player player, CustomBuff buff) {
+        return syncState(player, buff, true);
+    }
+
+    private static boolean syncState(Player player, CustomBuff buff, boolean explicit) {
         if (player == null || buff == null || buff.id() == null) {
             return false;
         }
@@ -92,6 +97,8 @@ public final class CustomBuffRegistry {
             // A broken addon reporter must not break the caller that triggered the sync.
             return false;
         }
+        // Explicit reports can activate a zero-stack effect. Periodic polls skip inactive entries.
+        if (explicit || level > 0) BuffParticleManager.sync(player, buff, level);
         Integer previous = swapLastLevel(player.getUniqueId(), buff.id(), level);
         int previousLevel = previous == null ? 0 : previous;
         if (previousLevel == level) {
@@ -126,9 +133,13 @@ public final class CustomBuffRegistry {
     }
 
     public static void syncAll(Player player) {
+        syncAll(player, true);
+    }
+
+    private static void syncAll(Player player, boolean explicit) {
         if (player == null) return;
         for (CustomBuff buff : ENTRIES) {
-            syncState(player, buff);
+            syncState(player, buff, explicit);
         }
         BuffBossbar.refresh(player);
     }
@@ -150,17 +161,14 @@ public final class CustomBuffRegistry {
                 continue;
             }
             plugin.scheduler().runForEntity(player, () -> {
-                if (player.isOnline()) {
-                    syncAll(player);
-                } else {
-                    LAST_LEVELS.remove(playerId);
-                }
-            }, () -> LAST_LEVELS.remove(playerId));
+                if (Bukkit.getPlayer(playerId) == player) syncAll(player, false);
+            });
         }
     }
 
     public static void forget(Player player) {
         if (player != null) {
+            BuffParticleManager.forget(player);
             LAST_LEVELS.remove(player.getUniqueId());
         }
     }

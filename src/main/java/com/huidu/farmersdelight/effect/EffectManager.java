@@ -5,6 +5,7 @@ import com.huidu.farmersdelight.api.buff.BuffBossbar;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
+import com.huidu.farmersdelight.manager.BuffParticleManager;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.attribute.Attribute;
@@ -171,6 +172,7 @@ public final class EffectManager {
         }
         putBuff(playerId, kind, new BuffState(result[0], newInitial, result[1]));
         EffectListener.trackPlayer(player);
+        BuffParticleManager.sync(player, CustomBuffRegistry.byId(kind.bossbarKey.toString()), result[1]);
         if (kind == BuffKind.NOURISHMENT) {
             var advMgr = FarmersDelightPlugin.getInstance().getAdvancementManager();
             if (advMgr != null) advMgr.award(player, "eat_nourishing_food");

@@ -69,6 +69,7 @@ public final class FarmersDelightApi {
             "buffs",
             // Optional per-buff icon HUD metadata and display placeholders.
             "buff-display-metadata",
+            "buff-particles",
             "region-task-settlement",
             "item-delivery-receipts",
             // com.huidu.farmersdelight.api.block: station identification and read-only snapshots.

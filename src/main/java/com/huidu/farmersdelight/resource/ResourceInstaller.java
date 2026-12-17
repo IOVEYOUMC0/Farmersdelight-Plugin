@@ -69,6 +69,9 @@ public final class ResourceInstaller {
                 changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
                 changedFiles += CampfireSignalPackMigration.apply(
                         targetRoot.resolve("configuration").resolve("blocks.yml"));
+                try (JarFile jar = new JarFile(pluginJar)) {
+                    changedFiles += BuffHudPackMigration.apply(jar, targetRoot, "farmersdelight");
+                }
             } else {
                 changedFiles = copyBundledResourceDirectory(targetRoot);
             }

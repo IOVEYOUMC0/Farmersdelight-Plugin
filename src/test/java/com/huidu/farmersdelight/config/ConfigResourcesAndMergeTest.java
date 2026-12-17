@@ -98,6 +98,37 @@ class ConfigResourcesAndMergeTest {
     }
 
     @Test
+    void hudUpgradeKeepsExplicitCapBackendAndIndependentRotationSettings() throws Exception {
+        var bundled = ConfigResources.yaml(resourcePlugin(new AtomicInteger()), "buff-config.yml");
+        var existing = new YamlConfiguration();
+        existing.loadFromString("""
+                display:
+                  backend: external
+                  hud-max-icons: 6
+                  rotation-interval-ticks: 120
+                  background:
+                    icon-opacity: 0
+                    rail: false
+                    bossbar-color: YELLOW
+                  overflow:
+                    show-count: false
+                """);
+        ConfigFileUpdater.copyMissingKeys(bundled, existing, List.of());
+        assertEquals("external", existing.getString("display.backend"));
+        assertEquals(6, existing.getInt("display.hud-max-icons"));
+        assertEquals(0, existing.getInt("display.background.icon-opacity", -1));
+        assertFalse(existing.getBoolean("display.background.rail", true));
+        assertEquals("YELLOW", existing.getString("display.background.bossbar-color"));
+        assertEquals("#414144", existing.getString("display.background.color"));
+        assertEquals(120, existing.getInt("display.rotation-interval-ticks"));
+        assertEquals(80, existing.getInt("display.overflow.rotation-interval-ticks"));
+        assertEquals(4, existing.getInt("display.overflow.fixed-icons"));
+        assertEquals("rotating", existing.getString("display.overflow.mode"));
+        assertFalse(existing.getBoolean("display.overflow.show-count", true));
+        assertEquals(0, ConfigFileUpdater.copyMissingKeys(bundled, existing, List.of()));
+    }
+
+    @Test
     void aDeletedRegistryEntryStaysDeletedButAWipedRegistrySectionIsRefilled() throws Exception {
         YamlConfiguration bundled = new YamlConfiguration();
         bundled.loadFromString("""

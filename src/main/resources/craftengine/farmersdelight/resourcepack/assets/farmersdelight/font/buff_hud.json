@@ -1,0 +1,70 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        "\ue1ff": -1,
+        "\ue1fe": -2,
+        "\ue1fc": -4,
+        "\ue1f8": -8,
+        "\ue1f0": -16,
+        "\ue1e0": -32,
+        "\ue1c0": -64,
+        "\ue180": -128,
+        "\ue201": 1,
+        "\ue202": 2,
+        "\ue204": 4,
+        "\ue208": 8,
+        "\ue210": 16,
+        "\ue220": 32,
+        "\ue240": 64,
+        "\ue280": 128
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_hud/rail.png",
+      "height": 7,
+      "ascent": -2,
+      "chars": [
+        "\ue000"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_hud/meter.png",
+      "height": 1,
+      "ascent": -1,
+      "chars": [
+        "\ue010\ue011\ue012\ue013\ue014\ue015\ue016\ue017\ue018\ue019\ue01a\ue01b\ue01c\ue01d"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_hud/clock.png",
+      "height": 5,
+      "ascent": -3,
+      "chars": [
+        "0123456789:h+"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_hud/rank.png",
+      "height": 9,
+      "ascent": 9,
+      "chars": [
+        "\ue030\ue031\ue032\ue033\ue034\ue035\ue036\ue037\ue038\ue039\ue03a"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_hud/symbols.png",
+      "height": 13,
+      "ascent": 10,
+      "chars": [
+        "\ue040\ue041\ue042\ue043\ue044\ue045"
+      ]
+    }
+  ]
+}

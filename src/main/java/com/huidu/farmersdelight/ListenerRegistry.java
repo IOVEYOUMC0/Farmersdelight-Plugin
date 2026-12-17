@@ -354,6 +354,7 @@ final class ListenerRegistry {
         // for players who still hold a buff, and a reload that switches it off has to stop the running pass.
         if (effectListener != null) {
             effectListener.applySystemEnabled(buffSystemEnabled);
+            plugin.buffSystem.reloadParticles();
         }
         if (foodEatListener != null) {
             foodEatListener.reload();

@@ -1,0 +1,25 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_background/fill.png",
+      "height": 11,
+      "ascent": 9,
+      "chars": ["\ue051\ue052\ue053\ue054"]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_background/border.png",
+      "height": 13,
+      "ascent": 10,
+      "chars": ["\ue061\ue062\ue063\ue064"]
+    },
+    {
+      "type": "bitmap",
+      "file": "farmersdelight:font/buff_background/symbols.png",
+      "height": 9,
+      "ascent": 9,
+      "chars": ["\ue070\ue071\ue072\ue073\ue074\ue075"]
+    }
+  ]
+}

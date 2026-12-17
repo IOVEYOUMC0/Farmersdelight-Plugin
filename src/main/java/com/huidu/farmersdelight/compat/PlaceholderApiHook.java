@@ -8,6 +8,7 @@ import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.recipe.FarmersDelightRecipeDiscovery;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
 import com.huidu.farmersdelight.manager.BuffBossbarManager;
+import com.huidu.farmersdelight.manager.BuffHudSnapshot;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -17,6 +18,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 public final class PlaceholderApiHook extends PlaceholderExpansion {
 
@@ -82,10 +86,19 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
             return Integer.toString(discovered(offline, FarmersDelightRecipeDiscovery.TYPE_COOKING_POT)
                     + discovered(offline, FarmersDelightRecipeDiscovery.TYPE_CUTTING_BOARD));
         }
+        if (key.startsWith("buff_hud")) {
+            String result = BuffHudPlaceholders.resolve(offline, key, PlaceholderApiHook::hudSnapshot);
+            if (result != null) return result;
+        }
         if (key.startsWith("buff_")) {
             return resolveBuff(offline, key.substring("buff_".length()));
         }
         return null;
+    }
+
+    private static @Nullable BuffHudSnapshot hudSnapshot(UUID playerId) {
+        BuffBossbarManager manager = BuffBossbarManager.active();
+        return manager == null ? null : manager.hudSnapshot(playerId);
     }
 
     private static int discovered(@Nullable OfflinePlayer offline, String typeId) {
@@ -202,5 +215,74 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
         if (offline instanceof Player p && p.isOnline()) return Optional.of(p);
         Player p = Bukkit.getPlayer(offline.getUniqueId());
         return (p != null && p.isOnline()) ? Optional.of(p) : Optional.empty();
+    }
+}
+
+/** PAPI can poll off-thread. Read a single published HUD frame without querying live players or addons. */
+final class BuffHudPlaceholders {
+    private static final Pattern ROW = Pattern.compile("buff_hud_row_([0-9]+)(_mini)?");
+    private static final Pattern SLOT = Pattern.compile(
+            "buff_hud_slot_([0-9]+)_(id|icon|name|time|time_fmt|level|progress|show_duration|show_amplifier)");
+
+    private BuffHudPlaceholders() {
+    }
+
+    static @Nullable String resolve(@Nullable OfflinePlayer offline, String key,
+                                    Function<UUID, BuffHudSnapshot> snapshots) {
+        BuffHudSnapshot snapshot = offline == null ? null : snapshots.apply(offline.getUniqueId());
+        return switch (key) {
+            case "buff_hud" -> snapshot == null ? "" : snapshot.text();
+            case "buff_hud_mini" -> snapshot == null ? "" : snapshot.miniMessage();
+            case "buff_hud_count" -> snapshot == null ? "0" : Integer.toString(snapshot.entries().size());
+            case "buff_hud_page" -> snapshot == null ? "0" : Integer.toString(snapshot.page());
+            case "buff_hud_pages" -> snapshot == null ? "0" : Integer.toString(snapshot.pages());
+            case "buff_hud_rows" -> snapshot == null ? "0" : Integer.toString(snapshot.rows().size());
+            default -> key.startsWith("buff_hud_row_") ? row(snapshot, key) : slot(snapshot, key);
+        };
+    }
+
+    private static int index(String key, java.util.regex.Matcher match) {
+        try {
+            return Integer.parseInt(key, match.start(1), match.end(1), 10);
+        } catch (NumberFormatException overflow) {
+            return 0;
+        }
+    }
+
+    private static @Nullable String row(@Nullable BuffHudSnapshot snapshot, String key) {
+        var match = ROW.matcher(key);
+        if (!match.matches()) return null;
+        int index = index(key, match);
+        if (snapshot == null || index < 1 || index > snapshot.rows().size()) return "";
+        var row = snapshot.rows().get(index - 1);
+        return match.group(2) == null ? row.text() : row.miniMessage();
+    }
+
+    private static @Nullable String slot(@Nullable BuffHudSnapshot snapshot, String key) {
+        var match = SLOT.matcher(key);
+        // Other buff_<namespace>_<id>_<field> requests still use the original resolver.
+        if (!match.matches()) return null;
+        int index = index(key, match);
+        String field = match.group(2);
+        if (snapshot == null || index < 1 || index > snapshot.entries().size()) {
+            return switch (field) {
+                case "id", "icon", "name" -> "";
+                case "time_fmt" -> "0:00";
+                default -> "0";
+            };
+        }
+        var entry = snapshot.entries().get(index - 1);
+        return switch (field) {
+            case "id" -> entry.id();
+            case "icon" -> entry.icon();
+            case "name" -> entry.name();
+            case "time" -> Integer.toString(entry.seconds());
+            case "time_fmt" -> FarmersDelightText.formatDuration(entry.seconds());
+            case "level" -> Integer.toString(entry.level());
+            case "progress" -> Integer.toString(entry.percent());
+            case "show_duration" -> entry.showDuration() ? "1" : "0";
+            case "show_amplifier" -> entry.showAmplifier() ? "1" : "0";
+            default -> null;
+        };
     }
 }

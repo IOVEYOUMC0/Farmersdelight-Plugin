@@ -44,6 +44,21 @@ public interface CustomBuff {
         return BuffDisplaySettings.DEFAULT;
     }
 
+    /** RGB for the icon HUD meter, or -1 to use the shared palette. */
+    default int effectColor() {
+        return -1;
+    }
+
+    /** RGB of the ambient potion particle at the current level, or -1 to suppress it. */
+    default int particleColor(int level) {
+        return -1;
+    }
+
+    /** Probability from 0 to 1 after this buff wins the player's single particle slot. */
+    default double particleChance(int level) {
+        return 1.0;
+    }
+
     default void saveState(Player player) {
     }
 

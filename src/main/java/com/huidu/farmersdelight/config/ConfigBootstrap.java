@@ -104,6 +104,7 @@ public final class ConfigBootstrap {
             "items",
             "tags");
     private static final List<String> BUFF_CONFIG_REGISTRY_SECTIONS = List.of(
+            "particles.buffs",
             "display.buffs",
             "display.styles",
             "comfort.foods",
@@ -325,6 +326,12 @@ public final class ConfigBootstrap {
             // Shares the validation pass's parse. This is the one reader that may add missing keys in place,
             // which is why the mutated instance is stored back rather than being left to diverge from the cache.
             YamlConfiguration existing = readUserYaml(configPath, true);
+            // Adding child defaults under a scalar would replace the operator's value before validation.
+            if (BUFF_CONFIG_FILE.equals(fileName)) {
+                for (String path : List.of("particles", "display", "display.overflow", "display.background")) {
+                    if (existing.isSet(path) && !existing.isConfigurationSection(path)) return existing;
+                }
+            }
             YamlConfiguration bundled = readBundledYaml(fileName);
             if (bundled == null) {
                 return existing;

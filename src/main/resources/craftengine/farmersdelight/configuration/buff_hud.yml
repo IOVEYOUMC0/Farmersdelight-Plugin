@@ -1,0 +1,11 @@
+images:
+  farmersdelight:buff_hud_comfort:
+    file: farmersdelight:font/buff_effect/comfort.png
+    height: 9
+    ascent: 9
+    font: farmersdelight:buff_icons_9
+  farmersdelight:buff_hud_nourishment:
+    file: farmersdelight:font/buff_effect/nourishment.png
+    height: 9
+    ascent: 9
+    font: farmersdelight:buff_icons_9

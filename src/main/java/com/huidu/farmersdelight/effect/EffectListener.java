@@ -74,6 +74,7 @@ public class EffectListener implements Listener {
     private static void registerOwnBuffs() {
         CustomBuffRegistry.register(new CustomBuff() {
             @Override public String id() { return "farmersdelight:comfort"; }
+            @Override public int effectColor() { return 0xDDF3F5; }
             @Override public boolean isActive(Player player) { return EffectManager.hasComfort(player); }
             @Override public void remove(Player player) { EffectManager.removeComfort(player); }
             @Override public boolean apply(Player player, int level, int durationSeconds) {
@@ -94,6 +95,7 @@ public class EffectListener implements Listener {
         });
         CustomBuffRegistry.register(new CustomBuff() {
             @Override public String id() { return "farmersdelight:nourishment"; }
+            @Override public int effectColor() { return 0xF3B300; }
             @Override public boolean isActive(Player player) { return EffectManager.hasNourishment(player); }
             @Override public void remove(Player player) { EffectManager.removeNourishment(player); }
             @Override public boolean apply(Player player, int level, int durationSeconds) {

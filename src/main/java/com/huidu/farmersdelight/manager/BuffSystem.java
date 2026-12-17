@@ -26,6 +26,8 @@ public final class BuffSystem {
     private final FarmersDelightPlugin plugin;
     private volatile boolean enabled = true;
     private BuffBossbarManager bossbarManager;
+    private BuffParticleSettings particleSettings;
+    private BuffParticleManager particles;
     // Set by flushBeforeRuntimeDisable(): the buff/bossbar state is already persisted, so the budgeted onDisable
     // steps must not repeat the work (and on Folia must not try the now-refused schedulers).
     private volatile boolean runtimeFlushDone;
@@ -55,11 +57,32 @@ public final class BuffSystem {
         bossbarManager.applyConfig(plugin.getBuffConfigSection("display"), enabled);
         EffectManager.applyBossbarStyles(plugin.getBuffConfigSection("display.styles"));
         bossbarManager.start();
+        reloadParticles();
         registerVisualHandlers.accept(bossbarManager);
+    }
+
+    public void setParticleSettings(BuffParticleSettings settings) {
+        particleSettings = settings;
+    }
+
+    public void reloadParticles() {
+        stopParticles();
+        if (enabled && particleSettings.enabled() && !runtimeFlushDone) {
+            particles = new BuffParticleManager(plugin, particleSettings);
+            particles.start();
+        }
+    }
+
+    private void stopParticles() {
+        if (particles != null) {
+            particles.stop();
+            particles = null;
+        }
     }
 
     /** Stops the bossbar task; idempotent, and skips the work already done by the runtime flush. */
     public void stop() {
+        stopParticles();
         if (bossbarManager == null) {
             return;
         }
@@ -146,6 +169,7 @@ public final class BuffSystem {
             return;
         }
         saveOnlinePlayerBuffs(budget);
+        stopParticles();
         if (bossbarManager != null) {
             bossbarManager.stop();
         }

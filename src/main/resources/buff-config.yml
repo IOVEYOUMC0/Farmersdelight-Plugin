@@ -3,7 +3,7 @@
 # enabled=false turns the whole system off — no buff is applied or ticked, the effect ticker never starts,
 # nothing is shown on any display channel, and the /fd buff subcommand is hidden from help and
 # tab-completion and rejected when typed. Addon API calls stay safe no-ops, so an addon keeps working.
-# display.enabled is the narrower switch: it only silences the display while effects keep being applied and ticked.
+# display.enabled controls the HUD. Ambient particles have their own switch below.
 enabled: true
 
 # Buff persistence. Comfort / Nourishment remaining time is mirrored into player PDC on quit and
@@ -14,16 +14,71 @@ enabled: true
 persistence:
   restore-retry-delay-ticks: 40
 
+# Ambient particles around players. Independent of the HUD backend, vanilla potions and ability cues.
+# Every 1-1200 ticks, select one active effect and roll its chance. Invisible players are hidden by default.
+particles:
+  enabled: true
+  interval-ticks: 5
+  hide-when-invisible: true
+  # Optional overrides by full ID. Color is a quoted RGB value. Chance ranges from 0 to 1.
+  # Enable a normally hidden buff to use its registered color, or provide a color of your own.
+  # buffs:
+  #   farmersdelight:comfort:
+  #     enabled: true
+  #     color: '#DDF3F5'
+  #     chance: 0.5
+  #   fruitsdelight:brightening:
+  #     enabled: false
+
 # Buff display — registered CustomBuff states are shared with FD's selected display backend.
 # Legacy bossbar feeds remain supported by the bossbar backend.
 # Set enabled: false to suppress every buff display globally regardless of per-addon toggles.
 display:
   enabled: true
-  backend: bossbar
-  # icon_hud = one compact icon-and-time HUD title built from registered buffs.
+  backend: icon_hud
+  # icon_hud = FD draws icons, progress and clocks in one BossBar per row.
+  # Requires the updated CraftEngine resource pack. Use bossbar for a text-only installation.
+  # Existing explicit backend choices are preserved. No other plugin's bar or texture is replaced.
   # bossbar = honor each addon's existing BossBar feed and layout-mode.
-  # betterhud = publish PlaceholderAPI values for an external BetterHUD profile.
+  # external (aliases betterhud, mythichud, custom-nameplates) = publish the same state without drawing anything.
+  # Use %farmersdelight_buff_hud% for plain text or %farmersdelight_buff_hud_mini% as a full
+  # BossBar title where PlaceholderAPI is resolved before MiniMessage. Hide when buff_hud_count is 0.
+  # Individual values: %farmersdelight_buff_hud_slot_1_time_fmt%, ..._progress% (0-100), ..._id%.
   # none = suppress every buff display.
+  # 1-8 icons per row. Higher priority first. On overflow, ties favor harmful effects,
+  # then visible clocks with 1-10 seconds left, then ID. Slot placeholders always use priority and ID.
+  hud-max-icons: 8
+  # Applies to icon_hud and the graphical MiniMessage placeholders. Plain text and slot data are unchanged.
+  background:
+    # Opacity of the shared frame and fill: 0 (off), 25, 50, 75 or 100. Icons keep their original colors.
+    icon-opacity: 100
+    color: '#414144'
+    border-color: '#29292C'
+    # Optional category overrides. Unset entries use border-color.
+    # beneficial-border-color: '#418359'
+    # harmful-border-color: '#A14048'
+    # neutral-border-color: '#62667A'
+    # FD's own strip behind the clocks. To hide the vanilla strip as well, use a color that
+    # your existing resource pack makes transparent. FD never replaces vanilla BossBar sprites.
+    rail: true
+    # icon_hud only. For external displays set the color in the plugin drawing the bar.
+    bossbar-color: WHITE
+  overflow:
+    # rotating = keep the first icons and cycle the rest. A short final page wraps to fill the row.
+    # compact = keep the first row only. multiple_rows = one BossBar per row, subject to client limits.
+    # PAPI: %farmersdelight_buff_hud_page%, ..._pages%, ..._rows%, ..._row_2%, ..._row_2_mini%.
+    # Page and row numbers start at 1. The original text and MiniMessage placeholders return row 1.
+    mode: rotating
+    # Clamped to 0 through hud-max-icons minus one to leave room to rotate.
+    fixed-icons: 4
+    # Minimum 20 ticks. The HUD samples changes once per second and on explicit updates.
+    rotation-interval-ticks: 80
+    # Append +N for effects outside the current row in rotating or compact mode.
+    show-count: true
+  # HUD images use <namespace>:buff_hud_<path>. Transparent 18x18 icons use height/ascent 9
+  # and font <namespace>:buff_icons_9 or buff_icons_10 according to the measured advance.
+  # Older 16x13 framed images (advance 17) keep their baked background. Override with hud-icon.
+  # The legacy icon remains available for combined and PAPI.
   # Overrides are optional. Add an entry by full buff ID to replace the metadata registered by an addon.
   buffs:
     farmersdelight:comfort:

@@ -792,6 +792,8 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // CraftEngine already reports are skipped.
         BehaviorRegistrar.replayContentRegistrations(this);
         ReloadCacheInvalidator.clear();
+        BuffBossbarManager bars = getBuffBossbarManagerOrNull();
+        if (bars != null) bars.refreshHudGlyphs();
         AddonVillagerTradesPackLoader.reload(this);
         if (specialRecipeRegistry != null) {
             specialRecipeRegistry.invalidateIndex();

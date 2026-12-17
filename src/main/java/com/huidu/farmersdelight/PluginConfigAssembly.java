@@ -14,6 +14,8 @@ import com.huidu.farmersdelight.gui.GuiConfig;
 import com.huidu.farmersdelight.gui.editor.RecipeEditorView;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.listener.worlddata.WorldDataConfig;
+import com.huidu.farmersdelight.manager.BuffBossbarManager;
+import com.huidu.farmersdelight.manager.BuffParticleSettings;
 import com.huidu.farmersdelight.util.CommonTagResolver;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.compat.KaleidoscopeCompat;
@@ -94,13 +96,15 @@ final class PluginConfigAssembly {
     }
 
     /** Reads every config file once; the enable path and every reload pass share this sequence. */
-    void apply() {        YamlConfiguration worldDataConfig = plugin.configFiles.loadWorldData();
+    void apply() {
+        YamlConfiguration worldDataConfig = plugin.configFiles.loadWorldData();
         YamlConfiguration loadedDropsConfig = plugin.configFiles.loadDrops();
         YamlConfiguration loadedBuffConfig = plugin.configFiles.loadBuffConfig();
+        BuffBossbarManager.validateHudConfig(loadedBuffConfig);
+        BuffParticleSettings particles = BuffParticleSettings.read(loadedBuffConfig);
         plugin.configAccess.dropsConfig = loadedDropsConfig;
         plugin.configAccess.buffConfig = loadedBuffConfig;
         plugin.advancementSystem.setEnabled(plugin.getConfig().getBoolean("advancements.enabled", true));
-        plugin.buffSystem.setEnabled(loadedBuffConfig.getBoolean("enabled", true));
         plugin.enchantmentCompatibility.reload(plugin.getConfig().getConfigurationSection("enchantments"));
         // Re-read on every reload so a debug switch edited in config.yml takes effect; the enable path
         // has already read it once, earlier, for the startup lines that precede this method.
@@ -175,6 +179,8 @@ final class PluginConfigAssembly {
         WorldDataConfig.reload(plugin, worldDataConfig);
         // Load the c: common-tag mapping before recipes load; it feeds recipe tag matching/indexing.
         CommonTagResolver.reload(plugin);
+        plugin.buffSystem.setEnabled(loadedBuffConfig.getBoolean("enabled", true));
+        plugin.buffSystem.setParticleSettings(particles);
     }
 
     void loadDebugFlags() {

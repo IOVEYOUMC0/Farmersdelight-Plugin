@@ -2,6 +2,7 @@ package com.huidu.farmersdelight.api.resource;
 
 import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.resource.BuffHudPackMigration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -15,7 +16,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Installs the bundled CraftEngine namespace, writing only files the installed namespace is missing.
+ * Installs missing namespace files. Packs can opt into the framed HUD icon migration with a hash manifest.
  */
 public final class CraftEngineResources {
 
@@ -24,7 +25,7 @@ public final class CraftEngineResources {
     private CraftEngineResources() {
     }
 
-    /** Installs bundled files when the namespace is new or fills only files missing from an existing namespace. */
+    /** Completes the namespace and applies the pack's optional HUD migration. */
     public static int release(JavaPlugin plugin, String namespace) {
         return release(plugin, namespace, true);
     }
@@ -76,7 +77,11 @@ public final class CraftEngineResources {
         String prefix = "craftengine/" + namespace + "/";
         int copied;
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            copied = copyEntries(zip, prefix, targetRoot, !Files.exists(targetRoot));
+            boolean existing = Files.exists(targetRoot);
+            copied = copyEntries(zip, prefix, targetRoot, !existing);
+            if (existing && completeExisting) {
+                copied += BuffHudPackMigration.apply(zip, targetRoot, namespace);
+            }
         }
         return copied;
     }

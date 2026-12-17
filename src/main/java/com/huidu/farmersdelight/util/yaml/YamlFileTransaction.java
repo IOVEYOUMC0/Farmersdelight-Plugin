@@ -92,6 +92,20 @@ public final class YamlFileTransaction {
     private YamlFileTransaction() {
     }
 
+    /** Commits a validated pack migration only against the exact source it inspected. */
+    public static void replaceWithBackup(Path file, String expected, String replacement) throws IOException {
+        Path target = file.toAbsolutePath().normalize();
+        synchronized (LOCKS.computeIfAbsent(target, ignored -> new Object())) {
+            if (!Files.readString(target).equals(expected)) {
+                throw new IOException(target + " changed during migration");
+            }
+            if (expected.equals(replacement)) return;
+            Path backup = Files.createTempFile(target.getParent(), target.getFileName() + ".", ".bak");
+            Files.writeString(backup, expected);
+            writeAtomically(target, replacement);
+        }
+    }
+
     /** Applies every edit in order, then writes the result atomically. A null check skips the verification. */
     public static Outcome apply(Path file, List<Edit> edits, ValueWriter writer, Check check) {
         if (file == null || edits == null || edits.isEmpty() || writer == null) {
