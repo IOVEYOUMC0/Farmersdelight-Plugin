@@ -2,9 +2,11 @@ package com.huidu.farmersdelight.visual;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Displays;
 import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.PeriodicStagger;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
+import com.huidu.farmersdelight.i18n.I18n;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
@@ -36,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
 
@@ -82,10 +85,9 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
     private final Set<ProxyDisplay> pendingSync = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean pendingSyncScheduled = new AtomicBoolean();
 
-    // Debug metrics
-    // Counters wired into the create/update/destroy + per-viewer packet paths so a debug build can
-    // measure (a) how many real packets actually go out for what business activity and (b) how often
-    // the text-diff short-circuit fires. All counters are reset on plugin reload (see reload()).
+    // Gauges follow map membership. Event counters span the lifetime of this manager.
+    private final AtomicInteger liveItems = new AtomicInteger();
+    private final AtomicInteger liveTexts = new AtomicInteger();
     private final AtomicLong itemSpawnCount = new AtomicLong();
     private final AtomicLong itemUpdateCount = new AtomicLong();
     private final AtomicLong textSpawnCount = new AtomicLong();
@@ -96,7 +98,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
     private final AtomicLong viewerDestroyPacketCount = new AtomicLong();
     private final AtomicLong viewerUpdatePacketCount = new AtomicLong();
     private final AtomicLong syncRunCount = new AtomicLong();
-    private volatile long debugStatsResetEpochMs = System.currentTimeMillis();
+    private final long statsStartedNanos = System.nanoTime();
 
     public ProxyItemDisplayManager(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
@@ -197,6 +199,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
                     newCullable(entityId, destroyPacket)
             );
             refreshCulling(display);
+            liveItems.incrementAndGet();
             displays.put(entityId, display);
             indexDisplay(display);
             markDisplaySnapshotDirty();
@@ -236,6 +239,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
                 newCullable(entityId, destroyPacket)
         );
         refreshCulling(display);
+        liveTexts.incrementAndGet();
         displays.put(entityId, display);
         indexDisplay(display);
         markDisplaySnapshotDirty();
@@ -368,6 +372,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
     public void destroyDisplay(int entityId) {
         ProxyDisplay removed = displays.remove(entityId);
         if (removed != null) {
+            (removed.isText() ? liveTexts : liveItems).decrementAndGet();
             synchronized (removed) {
                 unindexDisplay(removed);
                 destroyForAllViewers(removed);
@@ -1171,40 +1176,38 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
                 spec.interpolationDurationTicks(), spec.interpolationDelayTicks());
     }
 
-    public List<String> debugStats() {
-        long elapsedMs = Math.max(1L, System.currentTimeMillis() - debugStatsResetEpochMs);
-        double seconds = elapsedMs / 1000.0;
-        long iSpawn = itemSpawnCount.get();
-        long iUpdate = itemUpdateCount.get();
-        long tSpawn = textSpawnCount.get();
-        long tUpdate = textUpdateCount.get();
-        long tDiff = textUpdateDiffHitCount.get();
-        long destroy = destroyCount.get();
-        long vSpawn = viewerSpawnPacketCount.get();
-        long vDestroy = viewerDestroyPacketCount.get();
-        long vUpdate = viewerUpdatePacketCount.get();
-        long sync = syncRunCount.get();
-        long totalPackets = vSpawn + vDestroy + vUpdate;
-        long totalAttempts = tUpdate + tDiff;
-        double diffRate = totalAttempts == 0 ? 0.0 : (double) tDiff / totalAttempts * 100.0;
-        return List.of(
-                String.format("displays=%d (item=%d text=%d) window=%.1fs", displays.size(),
-                        countByKind(false), countByKind(true), seconds),
-                String.format("item: spawn=%d update=%d (%.1f/s)", iSpawn, iUpdate, (iSpawn + iUpdate) / seconds),
-                String.format("text: spawn=%d update=%d diff-hit=%d (%.1f%% short-circuit)",
-                        tSpawn, tUpdate, tDiff, diffRate),
-                String.format("destroy=%d sync-runs=%d", destroy, sync),
-                String.format("viewer pkts: spawn=%d destroy=%d update=%d total=%d (%.1f/s)",
-                        vSpawn, vDestroy, vUpdate, totalPackets, totalPackets / seconds)
-        );
+    public Displays displaySnapshotStats() {
+        return new Displays(liveItems.get(), liveTexts.get(), itemSpawnCount.get(), itemUpdateCount.get(),
+                textSpawnCount.get(), textUpdateCount.get(), textUpdateDiffHitCount.get(), destroyCount.get(),
+                syncRunCount.get(), viewerSpawnPacketCount.get(), viewerDestroyPacketCount.get(),
+                viewerUpdatePacketCount.get(), Math.max(1L, (System.nanoTime() - statsStartedNanos) / 1_000_000L));
     }
 
-    private int countByKind(boolean text) {
-        int n = 0;
-        for (ProxyDisplay d : displays.values()) {
-            if (d.isText() == text) n++;
-        }
-        return n;
+    public List<Component> displayStatistics(Player player) {
+        var stats = displaySnapshotStats();
+        double seconds = stats.elapsedMillis() / 1000.0;
+        long totalAttempts = stats.textUpdates() + stats.skippedTextUpdates();
+        double diffRate = totalAttempts == 0 ? 0.0 : (double) stats.skippedTextUpdates() / totalAttempts * 100.0;
+        return List.of(
+                I18n.getComponent("command.stats_displays", player, Map.of("count", "" + stats.total(),
+                        "items", "" + stats.items(), "texts", "" + stats.texts(), "seconds", decimal(seconds))),
+                I18n.getComponent("command.stats_display_items", player, Map.of("spawn", "" + stats.itemSpawns(),
+                        "update", "" + stats.itemUpdates(), "rate", decimal((stats.itemSpawns() + stats.itemUpdates()) / seconds))),
+                I18n.getComponent("command.stats_display_text", player, Map.of("spawn", "" + stats.textSpawns(),
+                        "update", "" + stats.textUpdates(), "hits", "" + stats.skippedTextUpdates(), "ratio", decimal(diffRate))),
+                I18n.getComponent("command.stats_display_sync", player, Map.of("destroy", "" + stats.destroys(),
+                        "runs", "" + stats.syncRuns())),
+                I18n.getComponent("command.stats_display_packets", player, Map.of("spawn", "" + stats.spawnPackets(),
+                        "destroy", "" + stats.destroyPackets(), "update", "" + stats.updatePackets(), "total", "" + stats.totalPackets(),
+                        "rate", decimal(stats.totalPackets() / seconds))));
+    }
+
+    private static String decimal(double value) {
+        return String.format(java.util.Locale.ROOT, "%.1f", value);
+    }
+
+    public List<String> debugStats() {
+        return displayStatistics(null).stream().map(PlainTextComponentSerializer.plainText()::serialize).toList();
     }
 
     private TextDisplaySpec normalizeText(TextDisplaySpec spec) {

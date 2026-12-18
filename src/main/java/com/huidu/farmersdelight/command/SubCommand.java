@@ -45,6 +45,10 @@ abstract class SubCommand {
         return helpKey;
     }
 
+    final String permission() {
+        return permission == null ? CommandSupport.BASE_PERMISSION : permission;
+    }
+
     final boolean isAvailable() {
         return availability == null || availability.getAsBoolean();
     }

@@ -56,10 +56,15 @@ Drink food defaults and cider duration were checked in a local verification roun
 
 The build resolves CraftEngine 26.9.1 from its official Maven repository; pass `-PceVersion=<version>` to compile against another release, or `-PceJar=<plugin.jar>` (also `FARMERSDELIGHT_CE_JAR`) and optionally `-PceLibraries=<directory>` to use a local CraftEngine build.
 
-`build` produces two artifacts in `build/libs/`: the runnable plugin (`farmersdelight-<version>.jar`, the shadow jar) and the addon-facing api-only jar (`farmersdelight-plugin-<version>-api.jar`, and the same content as the module's plain `farmersdelight-plugin-<version>.jar`), which contains only `com.huidu.farmersdelight.api.**`. The api is also published under the coordinates `com.huidu.farmersdelight:farmersdelight-plugin:<version>`, which addons consume through one of two channels:
+`build` produces two artifacts in `build/libs/`: the runnable plugin (`farmersdelight-<version>.jar`, the shadow jar) and the addon-facing api-only jar (`farmersdelight-plugin-<version>-api.jar`, and the same content as the module's plain `farmersdelight-plugin-<version>.jar`), which contains only `com.huidu.farmersdelight.api.**`. The api is also published under the coordinates `com.huidu.farmersdelight:farmersdelight-plugin:<version>`.
 
-* **Local checkout (preferred).** With this repository checked out beside the addon (`../FarmersDelight`) the addon build is a Gradle composite build: it builds `:apiJar` here and substitutes the coordinate, so nothing is fetched and builds work offline.
-* **No checkout.** Otherwise the addon resolves the coordinate through a Gradle source dependency on this git repository at a pinned version, which is checked out and built in place — that channel needs network access.
+Use a sibling checkout (`../FarmersDelight`) or `-PfarmersDelightSource=<checkout>` for composite builds. Without a checkout, official addons try Maven Local and then the matching FD Git tag. The template pins a public revision. Offline builds require dependencies in cache or a local source.
+
+### Versioning and diagnostics
+
+Change only [gradle/version.properties](gradle/version.properties) for the plugin version. Use SemVer: increment major for breaking contracts, minor for compatible functionality, patch for fixes. Allowed previews are `-alpha.N`, `-beta.N` and `-rc.N` with N starting at 1. Use the exact FD version as the release tag. Never move a published tag. Addons maintain their own versions and check API revision and features.
+
+Gradle generates descriptors and manifest metadata. `-PbuildNumber=142` overrides CI, local builds default to `local`, and unavailable Git metadata to `unknown`. Use `/fd version` for version and environment, `/fd stats` for runtime data. Only admins get full diagnostics. Check packages with `./gradlew clean build generatePomFileForFarmersdelightApiPublication` and `python tools/check_build_metadata.py . --pom`.
 
 ## Credits
 

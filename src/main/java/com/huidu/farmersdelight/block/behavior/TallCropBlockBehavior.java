@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.config.BehaviorArguments;
 import com.huidu.farmersdelight.api.event.FarmersDelightHarvestEvent;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.BehaviorArgParser;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.Constants;
@@ -428,7 +429,8 @@ public class TallCropBlockBehavior extends FarmersDelightBlockBehavior implement
                 net.momirealms.craftengine.core.world.World ceWorld = BukkitAdaptor.adapt(world);
                 WorldPosition wPos = new WorldPosition(ceWorld, loc.getX(), loc.getY(), loc.getZ());
 
-                if (dropsHarvestLoot(bukkitPlayer.getGameMode())) {
+                boolean harvest = dropsHarvestLoot(bukkitPlayer.getGameMode());
+                if (harvest) {
                     if (state.owner().value().loot() == null) {
                         runConfiguredBreakLoot(state, bukkitBlock, bukkitPlayer, mainHand, wPos);
                     } else {
@@ -442,8 +444,14 @@ public class TallCropBlockBehavior extends FarmersDelightBlockBehavior implement
 
                 ItemUtils.swingHand(bukkitPlayer, context.getHand());
 
-                CraftEngineBlocks.remove(bukkitBlock);
+                // CE handles the loot itself. Count one confirmed crop removal, not the number of drops.
+                boolean countHarvest = harvest && GameplayCounters.enabled()
+                        && state.equals(CustomBlockUtils.getStateIfResident(bukkitBlock));
+                boolean removed = CraftEngineBlocks.remove(bukkitBlock);
                 resetLowerAfterUpperHarvest(pos, world);
+                if (countHarvest && removed && isResident(bukkitBlock) && bukkitBlock.getType().isAir()) {
+                    GameplayCounters.record(bukkitPlayer.getUniqueId(), "farmersdelight:crops_harvested", 1);
+                }
                 return InteractionResult.SUCCESS_AND_CANCEL;
             }
             return InteractionResult.PASS;

@@ -1,37 +1,46 @@
 package com.huidu.farmersdelight.command;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Source;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
-import com.huidu.farmersdelight.api.recipe.RecipeType;
+import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Source;
 import com.huidu.farmersdelight.api.recipe.RecipeStationType;
+import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.gui.RecipeViewGui;
-import com.huidu.farmersdelight.gui.recipebook.RecipeBookGui;
-import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.gui.editor.RecipeEditorView;
+import com.huidu.farmersdelight.gui.recipebook.RecipeBookGui;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
 import com.huidu.farmersdelight.recipe.RecipeIds;
+import com.huidu.farmersdelight.util.scheduler.PluginTask;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.huidu.farmersdelight.command.CommandSupport.ADMIN_PERMISSION;
 import static com.huidu.farmersdelight.command.CommandSupport.DISCOVERY_PERMISSION;
-import static com.huidu.farmersdelight.command.CommandSupport.MINI;
+import static com.huidu.farmersdelight.command.CommandSupport.button;
+import static com.huidu.farmersdelight.command.CommandSupport.message;
 import static com.huidu.farmersdelight.command.CommandSupport.normalize;
 import static com.huidu.farmersdelight.command.CommandSupport.onlinePlayerNames;
+import static com.huidu.farmersdelight.command.CommandSupport.parsePositiveInt;
 import static com.huidu.farmersdelight.command.CommandSupport.prefixFilter;
+import static com.huidu.farmersdelight.command.CommandSupport.send;
 import static com.huidu.farmersdelight.command.CommandSupport.sendNoPermission;
+import static com.huidu.farmersdelight.command.CommandSupport.sendPage;
 
 final class RecipeSubCommand extends SubCommand {
 
@@ -59,12 +68,17 @@ final class RecipeSubCommand extends SubCommand {
         }
 
         if (!(sender instanceof Player player)) {
-            sender.sendMessage(I18n.getComponent("command.player_only"));
+            send(sender, message(sender, "command.player_only"));
             return;
         }
 
         if (args.length >= 2 && normalize(args[1]).equals("edit")) {
             executeRecipeEdit(player, args);
+            return;
+        }
+
+        if (args.length > 2) {
+            send(sender, message(sender, "command.recipe_usage"));
             return;
         }
 
@@ -85,9 +99,9 @@ final class RecipeSubCommand extends SubCommand {
         String sub = normalize(args[1]);
         if (sub.equals("special") || sub.equals("special_recipes")) {
             gui.openSpecialRecipes(player);
-        } else if (RecipeStationType.isCookingPot(sub)) {
+        } else if (RecipeStationType.isCookingPot(sub) || RecipeDiscoveryManager.TYPE_COOKING_POT.equals(sub)) {
             gui.openCookingPotRecipes(player);
-        } else if (RecipeStationType.isCuttingBoard(sub)) {
+        } else if (RecipeStationType.isCuttingBoard(sub) || RecipeDiscoveryManager.TYPE_CUTTING_BOARD.equals(sub)) {
             gui.openCuttingBoardRecipes(player);
         } else {
             RecipeType type = resolveRecipeType(sub);
@@ -97,7 +111,8 @@ final class RecipeSubCommand extends SubCommand {
                 // FarmersDelight's recipe-list style rather than FD's cooking-pot list.
                 RecipeBookGui.openType(player, type, null);
             } else {
-                gui.open(player);
+                send(sender, message(sender, "command.recipe_unknown", Map.of("type", args[1],
+                        "book", button(sender, "command.recipe_open", "/fd recipe", false))));
             }
         }
     }
@@ -137,14 +152,14 @@ final class RecipeSubCommand extends SubCommand {
             sendNoPermission(player);
             return;
         }
-        if (args.length < 3) {
-            player.sendMessage(I18n.getComponent("gui.editor.usage", player));
+        if (args.length < 3 || args.length > 5) {
+            send(player, message(player, "gui.editor.usage"));
             return;
         }
         String type = normalize(args[2]);
         String id = args.length >= 4 ? normalize(args[3]) : null;
         if (id != null && !RecipeEditorView.isValidRecipeId(id)) {
-            player.sendMessage(I18n.getComponent("gui.editor.feedback.invalid_id", player));
+            send(player, message(player, "gui.editor.feedback.invalid_id"));
             return;
         }
         String group = args.length >= 5 ? normalize(args[4]) : null;
@@ -160,27 +175,41 @@ final class RecipeSubCommand extends SubCommand {
             sendNoPermission(sender);
             return;
         }
-        RecipeDiscoveryManager manager = plugin.getRecipeDiscoveryManager();
-        if (manager == null) {
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_unavailable"));
-            return;
-        }
         if (args.length < 3) {
             sendRecipeDiscoveryUsage(sender);
+            return;
+        }
+        RecipeDiscoveryManager manager = plugin.getRecipeDiscoveryManager();
+        if (manager == null) {
+            send(sender, message(sender, "command.recipe_discovery_unavailable"));
             return;
         }
         switch (normalize(args[2])) {
             case "unlock" -> executeRecipeDiscoverySet(sender, manager, args, true);
             case "lock" -> executeRecipeDiscoverySet(sender, manager, args, false);
-            case "list" -> executeRecipeDiscoveryList(sender, manager, args);
-            case "status" -> executeRecipeDiscoveryStatus(sender, manager, args);
+            case "list", "status" -> {
+                boolean list = normalize(args[2]).equals("list");
+                String tail = args[args.length - 1];
+                int page = sender instanceof Player ? 1 : 0;
+                if (tail.startsWith("--page=")) {
+                    page = parsePositiveInt(tail.substring("--page=".length()), -1);
+                    args = Arrays.copyOf(args, args.length - 1);
+                }
+                if (page < 0 || args.length > (list ? 5 : 4)) {
+                    sendRecipeDiscoveryUsage(sender);
+                } else if (list) {
+                    executeRecipeDiscoveryList(sender, manager, args, page);
+                } else {
+                    executeRecipeDiscoveryStatus(sender, manager, args, page);
+                }
+            }
             default -> sendRecipeDiscoveryUsage(sender);
         }
     }
 
     private void executeRecipeDiscoverySet(CommandSender sender, RecipeDiscoveryManager manager,
                                            String[] args, boolean unlock) {
-        if (args.length < 4) {
+        if (args.length < 4 || args.length > (normalize(args[3]).equals("all") ? 5 : 6)) {
             sendRecipeDiscoveryUsage(sender);
             return;
         }
@@ -192,10 +221,11 @@ final class RecipeSubCommand extends SubCommand {
             }
             warnIfDiscoveryDisabled(sender, manager);
             withDiscoveryData(sender, manager, target, () -> {
+                int total = manager.allRecipeKeysByType().values().stream().mapToInt(List::size).sum();
                 int changed = unlock
                         ? manager.unlockAll(target.id(), Source.COMMAND)
                         : manager.lockAll(target.id(), Source.COMMAND);
-                sendDiscoveryChange(sender, unlock, changed, "all", target.name());
+                sendDiscoveryChange(sender, unlock, changed, total, "all", target.name());
             });
             return;
         }
@@ -203,7 +233,7 @@ final class RecipeSubCommand extends SubCommand {
         Map<String, List<String>> known = manager.allRecipeKeysByType();
         String typeId = resolveDiscoveryType(known.keySet(), typeToken);
         if (typeId == null) {
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_unknown_type", Map.of(
+            send(sender, message(sender, "command.recipe_discovery_unknown_type", Map.of(
                     "type", args[3],
                     "types", String.join(", ", known.keySet()))));
             return;
@@ -223,25 +253,31 @@ final class RecipeSubCommand extends SubCommand {
         String resolvedRecipe = everyRecipe ? null
                 : RecipeIds.canonical(typeId, recipeToken, Set.copyOf(known.getOrDefault(typeId, List.of())));
         if (!everyRecipe && resolvedRecipe == null) {
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_unknown_recipe", Map.of(
+            send(sender, message(sender, "command.recipe_discovery_unknown_recipe", Map.of(
                     "recipe", recipeToken,
-                    "type", typeId)));
+                    "type", typeName(sender, typeId))));
             return;
         }
         warnIfDiscoveryDisabled(sender, manager);
         withDiscoveryData(sender, manager, target, () -> {
+            int total = everyRecipe ? manager.allRecipeKeysByType().getOrDefault(typeId, List.of()).size() : 1;
             int changed;
             if (everyRecipe) {
                 changed = unlock
                         ? manager.unlockAllOfType(target.id(), typeId, Source.COMMAND)
                         : manager.lockAllOfType(target.id(), typeId, Source.COMMAND);
             } else {
+                if (!manager.isKnownRecipe(typeId, resolvedRecipe)) {
+                    send(sender, message(sender, "command.recipe_discovery_unknown_recipe",
+                            Map.of("recipe", recipeToken, "type", typeName(sender, typeId))));
+                    return;
+                }
                 boolean moved = unlock
                         ? manager.unlock(target.id(), typeId, resolvedRecipe, Source.COMMAND)
                         : manager.lock(target.id(), typeId, resolvedRecipe, Source.COMMAND);
                 changed = moved ? 1 : 0;
             }
-            sendDiscoveryChange(sender, unlock, changed, typeId, target.name());
+            sendDiscoveryChange(sender, unlock, changed, total, typeId, target.name());
         });
     }
 
@@ -253,7 +289,7 @@ final class RecipeSubCommand extends SubCommand {
         synchronized (discoveryCommands) {
             previous = discoveryCommands.put(playerId, completed);
         }
-        Runnable start = () -> manager.prepareCommand(playerId).thenAccept(loaded -> {
+        Runnable start = () -> manager.prepareCommand(playerId).whenComplete((loaded, failure) -> {
             var released = new AtomicBoolean();
             Runnable release = () -> {
                 if (!released.compareAndSet(false, true)) return;
@@ -265,19 +301,28 @@ final class RecipeSubCommand extends SubCommand {
             };
             Runnable onSender = () -> {
                 try {
-                    if (loaded) {
+                    if (!sender.hasPermission(CommandSupport.BASE_PERMISSION) || !canUse(sender) || !canUseDiscovery(sender)) {
+                        sendNoPermission(sender);
+                    } else if (failure == null && Boolean.TRUE.equals(loaded)) {
                         action.run();
                     } else {
-                        sender.sendMessage(I18n.getComponent("command.recipe_discovery_storage_unavailable"));
+                        send(sender, message(sender, "command.recipe_discovery_storage_unavailable"));
                     }
                 } finally {
                     release.run();
                 }
             };
-            if (sender instanceof Player player) {
-                plugin.scheduler().runForEntity(player, onSender, release);
-            } else {
-                plugin.scheduler().run(onSender);
+            try {
+                if (sender instanceof Entity entity) {
+                    plugin.scheduler().runForEntity(entity, onSender, release);
+                } else if (plugin.scheduler().isFolia()) {
+                    if (plugin.scheduler().runLater(onSender, 0L) == PluginTask.NOOP) release.run();
+                } else {
+                    plugin.scheduler().run(onSender);
+                }
+            } catch (RuntimeException | LinkageError error) {
+                release.run();
+                throw error;
             }
         });
         if (previous == null) start.run();
@@ -288,11 +333,11 @@ final class RecipeSubCommand extends SubCommand {
         if (!manager.isEnabled()) {
             // The stored state is still edited and persisted; it just has no visible effect until the
             // feature is switched on, so say so rather than letting the operator think nothing happened.
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_feature_off"));
+            send(sender, message(sender, "command.recipe_discovery_feature_off"));
         }
     }
 
-    private void executeRecipeDiscoveryList(CommandSender sender, RecipeDiscoveryManager manager, String[] args) {
+    private void executeRecipeDiscoveryList(CommandSender sender, RecipeDiscoveryManager manager, String[] args, int page) {
         Map<String, List<String>> known = manager.allRecipeKeysByType();
         // The type is optional, so the token after "list" may be either a type or a player name. When it is
         // the last token and names an online player, the player wins: type tokens like "pot" or "board" are
@@ -308,6 +353,10 @@ final class RecipeSubCommand extends SubCommand {
                 typeId = resolveDiscoveryType(known.keySet(), normalize(token));
                 if (typeId != null) {
                     playerIndex++;
+                } else if (args.length > playerIndex + 1) {
+                    send(sender, message(sender, "command.recipe_discovery_unknown_type", Map.of(
+                            "type", token, "types", String.join(", ", known.keySet()))));
+                    return;
                 }
             }
         }
@@ -320,11 +369,12 @@ final class RecipeSubCommand extends SubCommand {
         }
         String selectedType = typeId;
         withDiscoveryData(sender, manager, target,
-                () -> sendDiscoveryList(sender, manager, target, selectedType, known.getOrDefault(selectedType, List.of())));
+                () -> sendDiscoveryList(sender, manager, target, selectedType, page));
     }
 
     private void sendDiscoveryList(CommandSender sender, RecipeDiscoveryManager manager, DiscoveryTarget target,
-                                   String typeId, List<String> all) {
+                                   String typeId, int page) {
+        List<String> all = manager.allRecipeKeysByType().getOrDefault(typeId, List.of());
         Set<String> unlockedIds = manager.unlockedOf(target.id(), typeId);
         List<String> shown = new ArrayList<>();
         for (String recipeId : all) {
@@ -335,33 +385,33 @@ final class RecipeSubCommand extends SubCommand {
             }
         }
         if (shown.isEmpty()) {
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_list_empty", Map.of(
-                    "type", typeId,
+            send(sender, message(sender, "command.recipe_discovery_list_empty", Map.of(
+                    "type", typeName(sender, typeId),
                     "player", target.name())));
             return;
         }
-        sender.sendMessage(I18n.getComponent("command.recipe_discovery_list", Map.of(
-                "type", typeId,
-                "player", target.name(),
-                "count", String.valueOf(shown.size()),
-                "total", String.valueOf(all.size()),
-                "recipes", String.join(", ", shown))));
+        send(sender, message(sender, "command.recipe_discovery_list", Map.of(
+                "type", typeName(sender, typeId), "player", target.name(),
+                "count", shown.size(), "total", all.size(), "recipes", "")));
+        String navigation = RecipeEditorView.isValidRecipeId(typeId) ? listCommand(typeId, target) + " --page=" : null;
+        sendPage(sender, shown, page, navigation,
+                id -> message(sender, "command.recipe_discovery_entry", Map.of("recipe", id)));
     }
 
-    private void executeRecipeDiscoveryStatus(CommandSender sender, RecipeDiscoveryManager manager, String[] args) {
+    private void executeRecipeDiscoveryStatus(CommandSender sender, RecipeDiscoveryManager manager, String[] args, int page) {
         DiscoveryTarget target = resolveDiscoveryTarget(sender, args, 3);
         if (target == null) {
             return;
         }
-        withDiscoveryData(sender, manager, target, () -> sendDiscoveryStatus(sender, manager, target));
+        withDiscoveryData(sender, manager, target, () -> sendDiscoveryStatus(sender, manager, target, page));
     }
 
-    private void sendDiscoveryStatus(CommandSender sender, RecipeDiscoveryManager manager, DiscoveryTarget target) {
+    private void sendDiscoveryStatus(CommandSender sender, RecipeDiscoveryManager manager, DiscoveryTarget target, int page) {
         Map<String, List<String>> known = manager.allRecipeKeysByType();
         int unlockedTotal = 0;
         int total = 0;
-        List<String[]> lines = new ArrayList<>();
-        for (Map.Entry<String, List<String>> entry : known.entrySet()) {
+        List<Component> lines = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : new TreeMap<>(known).entrySet()) {
             List<String> ids = entry.getValue();
             Set<String> unlockedIds = manager.unlockedOf(target.id(), entry.getKey());
             int count = 0;
@@ -372,18 +422,42 @@ final class RecipeSubCommand extends SubCommand {
             }
             unlockedTotal += count;
             total += ids.size();
-            lines.add(new String[]{entry.getKey(), String.valueOf(count), String.valueOf(ids.size())});
+            String typeId = entry.getKey();
+            Component row = message(sender, "command.recipe_discovery_status_line", Map.of(
+                    "type", typeName(sender, typeId), "unlocked", count, "total", ids.size()));
+            if (sender instanceof Player && RecipeEditorView.isValidRecipeId(typeId)) {
+                row = row.clickEvent(ClickEvent.runCommand(listCommand(typeId, target)))
+                        .hoverEvent(message(sender, "command.recipe_discovery_view"));
+            }
+            lines.add(row);
         }
-        sender.sendMessage(I18n.getComponent("command.recipe_discovery_status", Map.of(
+        send(sender, message(sender, "command.recipe_discovery_status", Map.of(
                 "player", target.name(),
                 "unlocked", String.valueOf(unlockedTotal),
                 "total", String.valueOf(total))));
-        for (String[] line : lines) {
-            sender.sendMessage(I18n.getComponent("command.recipe_discovery_status_line", Map.of(
-                    "type", line[0],
-                    "unlocked", line[1],
-                    "total", line[2])));
+        sendPage(sender, lines, page, "/fd recipe discovery status " + target.argument() + " --page=");
+    }
+
+    private static String listCommand(String typeId, DiscoveryTarget target) {
+        return "/fd recipe discovery list " + typeId + " " + target.argument();
+    }
+
+    static Component typeName(CommandSender sender, String typeId) {
+        Component name = switch (typeId) {
+            case RecipeDiscoveryManager.TYPE_COOKING_POT -> message(sender, "command.recipe_pot");
+            case RecipeDiscoveryManager.TYPE_CUTTING_BOARD -> message(sender, "command.recipe_board");
+            case "all" -> message(sender, "command.recipe_all");
+            default -> null;
+        };
+        if (name == null && typeId.matches("[a-z0-9_-]+:[a-z0-9_-]+")) {
+            String key = "command.recipe_types." + typeId.replace(':', '.');
+            Component translated = message(sender, key);
+            if (!CommandSupport.plain(translated).equals(key)) name = translated;
         }
+        if (name == null) return Component.text(typeId);
+        if ("all".equals(typeId)) return name;
+        return sender instanceof Player ? name.hoverEvent(Component.text(typeId))
+                : name.append(Component.text(" (" + typeId + ")"));
     }
 
     private boolean canUseDiscovery(CommandSender sender) {
@@ -399,13 +473,13 @@ final class RecipeSubCommand extends SubCommand {
             if (sender instanceof Player self) {
                 return new DiscoveryTarget(self.getUniqueId(), self.getName());
             }
-            sender.sendMessage(I18n.getComponent("command.player_only"));
+            send(sender, message(sender, "command.recipe_discovery_need_player"));
             return null;
         }
         String token = args[index];
         Player online = Bukkit.getPlayerExact(token);
         if (online != null) {
-            return new DiscoveryTarget(online.getUniqueId(), online.getName());
+            return new DiscoveryTarget(online.getUniqueId(), token);
         }
         try {
             return new DiscoveryTarget(UUID.fromString(token), token);
@@ -417,26 +491,32 @@ final class RecipeSubCommand extends SubCommand {
             String name = cached.getName();
             return new DiscoveryTarget(cached.getUniqueId(), name == null ? token : name);
         }
-        sender.sendMessage(I18n.getComponent("command.recipe_discovery_player_not_found",
+        send(sender, message(sender, "command.recipe_discovery_player_not_found",
                 Map.of("player", token)));
         return null;
     }
 
-    private void sendDiscoveryChange(CommandSender sender, boolean unlock, int changed,
+    private void sendDiscoveryChange(CommandSender sender, boolean unlock, int changed, int total,
                                      String typeId, String playerName) {
-        sender.sendMessage(I18n.getComponent(
+        send(sender, message(sender,
                 unlock ? "command.recipe_discovery_unlocked" : "command.recipe_discovery_locked",
-                Map.of(
-                        "count", String.valueOf(changed),
-                        "type", typeId,
-                        "player", playerName)));
+                Map.of("count", changed, "skipped", Math.max(0, total - changed),
+                        "type", typeName(sender, typeId), "player", playerName)));
     }
 
     private void sendRecipeDiscoveryUsage(CommandSender sender) {
-        sender.sendMessage(MINI.deserialize(I18n.get("command.recipe_discovery_usage")));
+        send(sender, message(sender, "command.recipe_discovery_usage"));
+        if (sender instanceof Player) {
+            send(sender, button(sender, "command.recipe_status", "/fd recipe discovery status", false).appendSpace()
+                    .append(button(sender, "command.recipe_unlock", "/fd recipe discovery unlock ", true)).appendSpace()
+                    .append(button(sender, "command.recipe_lock", "/fd recipe discovery lock ", true)));
+        }
     }
 
     private record DiscoveryTarget(UUID id, String name) {
+        String argument() {
+            return name.matches("[A-Za-z0-9_]{1,16}") ? name : id.toString();
+        }
     }
 
     @Override
@@ -542,6 +622,9 @@ final class RecipeSubCommand extends SubCommand {
                 }
             }
             case "list" -> {
+                if (args.length == 6 || args.length >= 4 && args[args.length - 1].startsWith("--")) {
+                    return prefixFilter(normalize(args[args.length - 1]), List.of("--page="));
+                }
                 if (args.length == 4) {
                     // The type is optional here, so both a type and a player name are valid next tokens.
                     List<String> options = new ArrayList<>(discoveryTypeTokens(manager.allRecipeKeysByType()));
@@ -553,6 +636,9 @@ final class RecipeSubCommand extends SubCommand {
                 }
             }
             case "status" -> {
+                if (args.length == 5 || args.length == 4 && args[3].startsWith("--")) {
+                    return prefixFilter(normalize(args[args.length - 1]), List.of("--page="));
+                }
                 if (args.length == 4) {
                     return prefixFilter(normalize(args[3]), onlinePlayerNames());
                 }

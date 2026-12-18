@@ -73,7 +73,7 @@ class KaleidoscopeIntegrationTest {
         int load = coordinator.indexOf("plugin.loadRecipeManagers(logKey);");
         int refresh = coordinator.indexOf("KaleidoscopeCompat.refreshStockpotFoods(plugin);", load);
         assertTrue(refresh > load, "the stockpot whitelist is built from the loaded recipe set");
-        String compat = Files.readString(COMPAT);
+        String compat = Files.readString(COMPAT).replace("\r\n", "\n");
         assertTrue(compat.contains("KaleidoscopeStockpotBridge.sync(plugin, other, stockpotRecipes)"),
                 "the stockpot bridge has to follow the same lifecycle as the tag and knife registries");
         assertTrue(compat.contains("KaleidoscopeStockpotBridge.refreshAllowedFoods(plugin)"),

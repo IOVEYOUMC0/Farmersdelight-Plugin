@@ -18,7 +18,7 @@ public final class FarmersDelightCommandRegistrar {
     public static void register(FarmersDelightPlugin plugin) {
         FarmersDelightCommand commandHandler = new FarmersDelightCommand(plugin);
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
-                event.registrar().register("farmersdelight", "Main FarmersDelight command", List.of("fd"),
+                event.registrar().register("farmersdelight", CommandSupport.plain(CommandSupport.message(null, "command.description")), List.of("fd"),
                         new BasicCommand() {
                             @Override
                             public void execute(@NotNull CommandSourceStack source,

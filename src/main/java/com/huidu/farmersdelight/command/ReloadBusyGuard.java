@@ -1,9 +1,5 @@
 package com.huidu.farmersdelight.command;
 
-import com.huidu.farmersdelight.i18n.I18n;
-import org.bukkit.command.CommandSender;
-
-import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
@@ -78,13 +74,5 @@ final class ReloadBusyGuard {
         running = false;
         lastFinishedMillis = clock.getAsLong();
         hasFinished = true;
-    }
-
-    /** Builds the sink that reports a refusal to sender in their own locale. */
-    static RejectionSink messageTo(CommandSender sender) {
-        return remainingSeconds -> sender.sendMessage(remainingSeconds == null
-                ? I18n.getComponent("command.reload_busy")
-                : I18n.getComponent("command.reload_cooldown", Map.of(
-                        "seconds", String.valueOf(remainingSeconds))));
     }
 }

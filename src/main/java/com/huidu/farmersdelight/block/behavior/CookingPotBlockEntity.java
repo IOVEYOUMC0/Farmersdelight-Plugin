@@ -6,6 +6,7 @@ import com.huidu.farmersdelight.api.event.FarmersDelightProduceEvent;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.api.rule.RecipeConditions;
 import com.huidu.farmersdelight.api.rule.RecipeContext;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.ItemUtils;
 import net.momirealms.craftengine.core.world.BlockPos;
@@ -502,12 +503,15 @@ public class CookingPotBlockEntity {
             }
         }
         // World state and plugin events stay outside both monitors.
+        if (settlement != null) {
+            GameplayCounters.recordItem(null, "farmersdelight:cooking_pot", settlement.result());
+        }
         syncWorldlyContainer();
         // Same reason as canCook: dispatch after both monitors are released.
         firePendingCookStart();
         if (settlement != null) {
             craftingHandler.ejectRemainders(world, blockLoc, settlement.remainders());
-            fireCookFinished(world, blockLoc, settlement.recipe());
+            fireCookFinished(world, blockLoc, settlement.result());
         }
         return settlement != null;
     }
@@ -535,10 +539,10 @@ public class CookingPotBlockEntity {
         List<ItemStack> remainders = craftingHandler.consumeIngredientsInternal(consumption);
         cookingProgress.set(0);
         currentRecipe.set(null);
-        return new Settlement(recipe, remainders);
+        return new Settlement(resultItem, remainders);
     }
 
-    private record Settlement(CookingPotRecipe recipe, List<ItemStack> remainders) {
+    private record Settlement(ItemStack result, List<ItemStack> remainders) {
         Settlement {
             remainders = copyStacks(remainders);
         }
@@ -557,14 +561,13 @@ public class CookingPotBlockEntity {
         }
     }
 
-    private void fireCookFinished(World world, Location blockLoc, CookingPotRecipe recipe) {
-        if (!FarmersDelightPlugin.isEnabled0() || world == null || blockLoc == null || recipe == null) {
+    private void fireCookFinished(World world, Location blockLoc, ItemStack result) {
+        if (!FarmersDelightPlugin.isEnabled0() || world == null || blockLoc == null || result == null) {
             return;
         }
-        // Notify addons (achievements, statistics, loot) that the pot produced a meal. The id is null when a
-        // villager cooked, letting listeners tell player vs automated production via getPlayerId() == null.
+        // The pot has no authoritative cook. A later player claim is a separate action.
         Bukkit.getPluginManager().callEvent(new FarmersDelightProduceEvent(
-                null, "cooking", recipe.getResult(), blockLoc));
+                null, "cooking", result, blockLoc));
     }
 
     // Static results depend on the inventory and the published recipe generation.

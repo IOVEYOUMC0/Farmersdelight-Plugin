@@ -35,6 +35,8 @@ public final class CustomBuffRegistry {
     // The reload path publishes this volatile value to region and tick threads.
     // Addons may still register buffs while disabled; only granting buffs is suppressed.
     private static volatile boolean systemEnabled = true;
+    // Some addon restoreState implementations call syncState before returning.
+    private static final ThreadLocal<UUID> RESTORING = new ThreadLocal<>();
 
     private CustomBuffRegistry() {
     }
@@ -42,6 +44,13 @@ public final class CustomBuffRegistry {
     @ApiStatus.Internal
     public static void setSystemEnabled(boolean enabled) {
         systemEnabled = enabled;
+        if (!enabled) {
+            // EffectListener drops the built-ins on disable. Keep independent addon state intact.
+            LAST_LEVELS.forEach((id, levels) -> {
+                swapLastLevel(id, "farmersdelight:comfort", 0);
+                swapLastLevel(id, "farmersdelight:nourishment", 0);
+            });
+        }
     }
 
     public static boolean isSystemEnabled() {
@@ -104,7 +113,8 @@ public final class CustomBuffRegistry {
         if (previousLevel == level) {
             return false;
         }
-        fireChange(new FarmersDelightBuffChangeEvent(player, buff.id(), previousLevel, level, remaining));
+        fireChange(new FarmersDelightBuffChangeEvent(player, buff.id(), previousLevel, level, remaining,
+                player.getUniqueId().equals(RESTORING.get())));
         BuffBossbar.refresh(player);
         return true;
     }
@@ -174,21 +184,20 @@ public final class CustomBuffRegistry {
     }
 
     private static Integer swapLastLevel(UUID playerId, String buffId, int level) {
-        if (level <= 0) {
-            Map<String, Integer> levels = LAST_LEVELS.get(playerId);
-            if (levels == null) {
-                return null;
+        // Serialize removal of the last entry with a concurrent gain for the same player.
+        if (level <= 0 && !LAST_LEVELS.containsKey(playerId)) return null;
+        Integer[] previous = new Integer[1];
+        LAST_LEVELS.compute(playerId, (id, levels) -> {
+            if (level <= 0) {
+                if (levels == null) return null;
+                previous[0] = levels.remove(buffId);
+                return levels.isEmpty() ? null : levels;
             }
-            Integer previous = levels.remove(buffId);
-            // Racy but benign: a concurrent put for another buff can land between the isEmpty check
-            // and the outer remove. This is only a diff cache, so the worst outcomes are one leftover
-            // empty map, or one spurious "gained" event on the next sync for that other buff.
-            if (levels.isEmpty()) {
-                LAST_LEVELS.remove(playerId, levels);
-            }
-            return previous;
-        }
-        return LAST_LEVELS.computeIfAbsent(playerId, id -> new ConcurrentHashMap<>()).put(buffId, level);
+            if (levels == null) levels = new ConcurrentHashMap<>();
+            previous[0] = levels.put(buffId, level);
+            return levels;
+        });
+        return previous[0];
     }
 
     public static void saveAll(Player player) {
@@ -210,6 +219,17 @@ public final class CustomBuffRegistry {
         // Restoring would put a buff straight back into play, so the master switch has to gate it too. The
         // saved state stays on the player, so nothing is lost if the system is switched on again.
         if (player == null || !systemEnabled) return;
+        UUID previous = RESTORING.get();
+        RESTORING.set(player.getUniqueId());
+        try {
+            restoreEntries(player);
+        } finally {
+            if (previous == null) RESTORING.remove();
+            else RESTORING.set(previous);
+        }
+    }
+
+    private static void restoreEntries(Player player) {
         for (CustomBuff buff : ENTRIES) {
             try {
                 buff.restoreState(player);

@@ -15,6 +15,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Match the exact Git source dependency tag
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "$(sed -n 's/^version=//p' gradle/version.properties)"
+
       # ApiDocsDriftTest compares the addon-facing api documentation, which lives in the wiki repository,
       # against the code. The wiki checkout is what lets that test run; it fails rather than skips when the
       # documentation is missing.
@@ -35,10 +39,27 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build and run all JUnit tests
-        run: ./gradlew clean build -PdebugTools=${{ matrix.debug-tools }} --no-daemon --stacktrace
+        run: ./gradlew clean build generatePomFileForFarmersdelightApiPublication -PdebugTools=${{ matrix.debug-tools }} --no-daemon --stacktrace
+
+      - name: Verify descriptors, manifest, API jars and publication
+        run: python3 tools/check_build_metadata.py . --pom ${{ matrix.debug-tools && '--debug' || '' }}
+
+      - name: Check SemVer, source archives and build number overrides
+        if: matrix.debug-tools == false
+        run: python3 tools/test_build_metadata.py
 
       - name: Require zero failing, errored or skipped tests
         run: python3 tools/check_test_results.py .
+
+      - name: Upload verified plugin and API jars
+        if: matrix.debug-tools == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: FarmersDelight-${{ github.run_number }}
+          path: |
+            build/libs/*.jar
+            build/publications/farmersdelightApi/pom-default.xml
+          if-no-files-found: error
 
       - name: Upload test report
         if: always()

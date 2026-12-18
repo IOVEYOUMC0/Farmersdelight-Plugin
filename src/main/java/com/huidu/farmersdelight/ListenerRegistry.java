@@ -28,6 +28,7 @@ import com.huidu.farmersdelight.listener.KnifeHarvestListener;
 import com.huidu.farmersdelight.listener.NourishmentEatListener;
 import com.huidu.farmersdelight.listener.PetFoodListener;
 import com.huidu.farmersdelight.listener.RecipeDiscoveryListener;
+import com.huidu.farmersdelight.statistics.StatisticsListener;
 import com.huidu.farmersdelight.listener.RicePlantListener;
 import com.huidu.farmersdelight.listener.RichSoilHoeListener;
 import com.huidu.farmersdelight.listener.RopeBlockListener;
@@ -157,6 +158,7 @@ final class ListenerRegistry {
         wireSkilletSkewerExclusion();
 
         register(new PluginManagerGuard(plugin.getName()));
+        register(new StatisticsListener());
     }
 
     /**

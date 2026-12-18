@@ -32,6 +32,16 @@ class ApiDocsDriftTest {
     private static final Pattern FEATURE_ROW = Pattern.compile("^\\|\\s*`([a-z0-9-]+)`\\s*\\|");
     private static final Pattern CURRENT_VERSION = Pattern.compile("\\*\\*(\\d+)\\*\\*");
 
+    // Standalone builds can lack the companion wiki. CI and partial wiki checkouts must validate both locales.
+    private static boolean standaloneWithoutWiki() {
+        return "false".equals(System.getProperty("fd.requireWiki")) && DOC_ROOTS.stream().noneMatch(Files::exists);
+    }
+
+    private static void requireBaselineSignature(String signature) throws IOException {
+        String member = "member|" + FarmersDelightApi.class.getName() + "|public " + signature;
+        assertTrue(Files.readAllLines(Path.of("tools", "api-signatures.txt")).contains(member), member);
+    }
+
     /** The documentation page for one locale, from whichever checkout has it. */
     private static Path docsFor(String locale) {
         for (Path root : DOC_ROOTS) {
@@ -47,6 +57,17 @@ class ApiDocsDriftTest {
     @Test
     void featureTableListsEveryFeatureId() throws IOException {
         Set<String> code = FarmersDelightApi.get().features();
+        if (standaloneWithoutWiki()) {
+            requireBaselineSignature("Set<String>features()");
+            requireBaselineSignature("boolean hasFeature(String feature)");
+            assertTrue(code.containsAll(Set.of("compat-ce", "item-delivery-receipts", "region-task-settlement",
+                    "buff-display-metadata", "buff-particles", "gameplay-stats", "runtime-stats",
+                    "stats-batch", "stats-catalog", "stats-change-event", "stats-cached-top")));
+            for (String feature : code) {
+                assertTrue(feature.matches("[a-z0-9-]+") && FarmersDelightApi.get().hasFeature(feature), feature);
+            }
+            return;
+        }
         for (String locale : new String[]{"en", "zh-cn"}) {
             Path doc = docsFor(locale);
             Set<String> documented = new LinkedHashSet<>();
@@ -67,6 +88,11 @@ class ApiDocsDriftTest {
     @Test
     void documentedApiVersionMatchesTheCode() throws IOException {
         int code = FarmersDelightApi.get().apiVersion();
+        if (standaloneWithoutWiki()) {
+            requireBaselineSignature("int apiVersion()");
+            assertEquals(4, code);
+            return;
+        }
         for (String locale : new String[]{"en", "zh-cn"}) {
             Path doc = docsFor(locale);
             // Take the first bold number inside the apiVersion() section rather than matching a

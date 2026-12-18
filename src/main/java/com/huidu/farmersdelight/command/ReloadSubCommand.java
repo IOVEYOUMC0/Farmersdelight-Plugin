@@ -2,7 +2,6 @@ package com.huidu.farmersdelight.command;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.event.ReloadTarget;
-import com.huidu.farmersdelight.i18n.I18n;
 import org.bukkit.command.CommandSender;
 
 import java.util.ArrayList;
@@ -10,7 +9,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import static com.huidu.farmersdelight.command.CommandSupport.message;
 import static com.huidu.farmersdelight.command.CommandSupport.normalize;
+import static com.huidu.farmersdelight.command.CommandSupport.send;
 
 final class ReloadSubCommand extends SubCommand {
 
@@ -42,15 +43,12 @@ final class ReloadSubCommand extends SubCommand {
     void execute(CommandSender sender, String label, String[] args) {
         String token = args.length >= 2 ? normalize(args[1]) : "config";
         ReloadTarget target = ReloadTarget.fromCommand(token);
-        if (target == null) {
+        if (target == null || args.length > 2) {
             sendReloadUsage(sender);
             return;
         }
 
-        // On Folia a command runs on the sender's region thread, but a reload reads/writes files and
-        // republishes the whole config, both of which belong on the global thread. scheduler().run() runs
-        // inline on Paper's main thread and dispatches to the global region on Folia, so the guard and the
-        // report stay on one thread.
+        // Publish the config on the global scheduler. The reporter returns to the sender's region.
         plugin.scheduler().run(() -> runReload(sender, target));
     }
 
@@ -58,7 +56,7 @@ final class ReloadSubCommand extends SubCommand {
         // Refuse before doing any work: the caller is told to wait rather than being queued behind a pass that
         // is already occupying the tick thread. The sink travels with the request so a concurrent sender sees
         // their own refusal.
-        if (!busyGuard.begin(ReloadBusyGuard.messageTo(sender))) {
+        if (!busyGuard.begin(seconds -> ReloadCommandReporter.refused(plugin, sender, seconds))) {
             return;
         }
         // One pass, one set of figures: the previous pass's phases are dropped before any work starts.
@@ -103,7 +101,7 @@ final class ReloadSubCommand extends SubCommand {
             // the sender and release the guard. The pass itself is ended in the finally below.
             String message = failure.getMessage() == null
                     ? failure.getClass().getSimpleName() : failure.getMessage();
-            ReloadCommandReporter.failure(sender, message);
+            ReloadCommandReporter.failure(plugin, sender, message);
         } finally {
             if (!deferred) {
                 plugin.endReloadPass();
@@ -114,29 +112,16 @@ final class ReloadSubCommand extends SubCommand {
     }
 
     private void finishAsyncReload(CommandSender sender, long startedNanos, boolean published) {
-        java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean();
-        Runnable cleanup = () -> {
-            if (finished.compareAndSet(false, true)) {
-                plugin.endReloadPass();
-                busyGuard.finish();
+        try {
+            if (published) {
+                ReloadTiming.recordTargeted(System.nanoTime() - startedNanos);
+                ReloadCommandReporter.success(plugin, sender);
+            } else {
+                ReloadCommandReporter.failure(plugin, sender, null);
             }
-        };
-        Runnable finish = () -> {
-            try {
-                if (published) {
-                    ReloadTiming.recordTargeted(System.nanoTime() - startedNanos);
-                    ReloadCommandReporter.success(plugin, sender);
-                } else {
-                    ReloadCommandReporter.failure(sender, "Recipe publication did not complete");
-                }
-            } finally {
-                cleanup.run();
-            }
-        };
-        if (sender instanceof org.bukkit.entity.Entity entity) {
-            plugin.scheduler().runForEntity(entity, finish, cleanup);
-        } else {
-            plugin.scheduler().run(finish);
+        } finally {
+            plugin.endReloadPass();
+            busyGuard.finish();
         }
     }
 
@@ -157,7 +142,7 @@ final class ReloadSubCommand extends SubCommand {
     }
 
     private void sendReloadUsage(CommandSender sender) {
-        sender.sendMessage(I18n.getComponent("command.reload_usage",
+        send(sender, message(sender, "command.reload_usage",
                 Map.of("targets", String.join("|", RELOAD_TARGETS))));
     }
 }

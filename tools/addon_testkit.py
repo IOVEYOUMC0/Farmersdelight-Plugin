@@ -11,7 +11,7 @@ Usage:
     python tools/addon_testkit.py ../MyAddon --skip-build
     python tools/addon_testkit.py ../MyAddon --skip-build --smoke \
         --server-dir ../test1 \
-        --fd-jar ../FarmersDelight/build/libs/farmersdelight-1.0.4.jar
+        --fd-jar ../FarmersDelight/build/libs/farmersdelight-<version>.jar
 
 The source server is never started or modified; smoke copies jars/properties into the addon's
 build/addon-testkit-smoke directory and starts its own fresh world on a random local port.

@@ -2,7 +2,9 @@ package com.huidu.farmersdelight.command;
 
 import com.huidu.farmersdelight.BuildFlags;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.i18n.I18n;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import org.bukkit.entity.Player;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -14,7 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 import static com.huidu.farmersdelight.command.CommandSupport.BASE_PERMISSION;
-import static com.huidu.farmersdelight.command.CommandSupport.MINI;
+import static com.huidu.farmersdelight.command.CommandSupport.message;
+import static com.huidu.farmersdelight.command.CommandSupport.send;
 import static com.huidu.farmersdelight.command.CommandSupport.normalize;
 import static com.huidu.farmersdelight.command.CommandSupport.sendNoPermission;
 import org.jetbrains.annotations.NotNull;
@@ -41,6 +44,7 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
         register(new CleanupSubCommand(plugin));
         register(new BuffSubCommand(plugin));
         register(new StatsSubCommand(plugin));
+        register(new VersionSubCommand(plugin));
         register(new SubCommand("help", List.of("?"), null, "command.help_help") {
             @Override
             void execute(CommandSender sender, String label, String[] args) {
@@ -126,29 +130,46 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
     }
 
     private void sendHelp(CommandSender sender, String label) {
-        sender.sendMessage(MINI.deserialize(I18n.get("command.help_title")));
-        for (SubCommand command : commandList) {
-            if (!command.canUse(sender)) {
-                continue;
-            }
-            // Show the label the sender actually typed and list the aliases, so a player who knows
-            // /fd recipebook can find the entry instead of guessing from the bare subcommand name.
-            StringBuilder line = new StringBuilder("<yellow>/").append(label).append(' ').append(command.name())
-                    .append("</yellow>");
-            if (!command.aliases().isEmpty()) {
-                line.append(" <dark_gray>(").append(String.join(", ", command.aliases()))
-                        .append(")</dark_gray>");
-            }
-            line.append(" <gray>-</gray> ").append(resolveHelpText(command));
-            sender.sendMessage(MINI.deserialize(line.toString()));
-        }
+        send(sender, message(sender, "command.help_title"));
+        String root = "/fd ";
+        group(sender, root, "command.help_play", "recipe", "version", "help");
+        group(sender, root, "command.help_manage", "buff", "stats");
+        group(sender, root, "command.help_maintain", "reload", "cleanup", "debugtools");
     }
 
-    private String resolveHelpText(SubCommand command) {
-        String helpKey = command.helpKey();
-        if (helpKey.startsWith("literal:")) {
-            return helpKey.substring("literal:".length());
+    private void group(CommandSender sender, String root, String heading, String... names) {
+        boolean started = false;
+        for (String name : names) {
+            SubCommand command = commands.get(name);
+            if (command == null || !command.canUse(sender)) continue;
+            if (!started) send(sender, message(sender, heading));
+            started = true;
+            String path = root + name;
+            Component summary = message(sender, "command.help_line",
+                    Map.of("path", path, "description", message(sender, command.helpKey())));
+            Component details = message(sender, "command.help_" + name + "_usage");
+            if (name.equals("recipe") && (sender.hasPermission(CommandSupport.ADMIN_PERMISSION)
+                    || sender.hasPermission(CommandSupport.DISCOVERY_PERMISSION))) {
+                details = details.appendNewline().append(message(sender, "command.help_discovery_usage"))
+                        .appendNewline().append(message(sender, "command.help_permission",
+                                Map.of("permission", CommandSupport.DISCOVERY_PERMISSION + " / " + CommandSupport.ADMIN_PERMISSION)));
+            }
+            if (!command.aliases().isEmpty()) {
+                details = details.appendNewline().append(message(sender, "command.help_alias",
+                        Map.of("aliases", String.join(", ", command.aliases()))));
+            }
+            details = details.appendNewline().append(message(sender, "command.help_permission",
+                    Map.of("permission", command.permission())));
+            if (sender instanceof Player) {
+                ClickEvent click = switch (name) {
+                    case "version", "stats", "help", "recipe" -> ClickEvent.runCommand(path);
+                    default -> ClickEvent.suggestCommand(path + " ");
+                };
+                send(sender, summary.hoverEvent(message(sender, command.helpKey()).appendNewline().append(details)).clickEvent(click));
+            } else {
+                send(sender, summary);
+                send(sender, details);
+            }
         }
-        return I18n.get(helpKey);
     }
 }

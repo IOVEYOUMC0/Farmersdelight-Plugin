@@ -1,5 +1,11 @@
 package com.huidu.farmersdelight.manager;
 
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Async;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Hotspot;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Overview;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Profile;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.State;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Timing;
 import com.huidu.farmersdelight.api.util.PerformanceProbe;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
@@ -10,6 +16,7 @@ import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.PeriodicStagger;
+import com.huidu.farmersdelight.util.scheduler.AsyncSnapshot;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
@@ -21,6 +28,7 @@ import org.bukkit.block.Block;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.UUID;
 import com.huidu.farmersdelight.config.DebugCategory;
@@ -38,6 +46,8 @@ public class TickManager {
     // Lock-free mark queue: producers are event-driven (GUI clicks, block interactions, chunk loads)
     // and the single consumer is tick(). FIFO drain preserves last-operation-wins semantics per block.
     private final ConcurrentLinkedQueue<PendingChange> pendingChanges = new ConcurrentLinkedQueue<>();
+    private final AtomicInteger pendingAdditions = new AtomicInteger();
+    private final AtomicInteger pendingRemovals = new AtomicInteger();
 
     private record PendingChange(ActiveBlock block, boolean add) {
     }
@@ -124,7 +134,9 @@ public class TickManager {
         activeGenerations.clear();
         activeBlockSnapshot = List.of();
         activeCookingPotCount = 0;
-        pendingChanges.clear();
+        while (pollChange() != null) {
+            // Drain via the counted path even if a region is still retiring.
+        }
         lastProcessedTicks.clear();
         progressDisplayLastUpdateTicks.clear();
         heatSourceLastCheckTicks.clear();
@@ -291,12 +303,24 @@ public class TickManager {
     
     public void markActive(World world, BlockPosKey posKey, BlockType type) {
         if (world == null || posKey == null || type == null) return;
-        pendingChanges.add(new PendingChange(new ActiveBlock(world.getUID(), world, posKey, type), true));
+        enqueueChange(new ActiveBlock(world.getUID(), world, posKey, type), true);
     }
 
     public void markInactive(World world, BlockPosKey posKey, BlockType type) {
         if (world == null || posKey == null || type == null) return;
-        pendingChanges.add(new PendingChange(new ActiveBlock(world.getUID(), world, posKey, type), false));
+        enqueueChange(new ActiveBlock(world.getUID(), world, posKey, type), false);
+    }
+
+    // Account before publication and after removal so concurrent polls never report a negative depth.
+    private void enqueueChange(ActiveBlock block, boolean add) {
+        (add ? pendingAdditions : pendingRemovals).incrementAndGet();
+        pendingChanges.add(new PendingChange(block, add));
+    }
+
+    private PendingChange pollChange() {
+        PendingChange change = pendingChanges.poll();
+        if (change != null) (change.add() ? pendingAdditions : pendingRemovals).decrementAndGet();
+        return change;
     }
 
     /**
@@ -312,7 +336,7 @@ public class TickManager {
             if (worldId.equals(block.worldId())
                     && (key.x() >> 4) == chunkX
                     && (key.z() >> 4) == chunkZ) {
-                pendingChanges.add(new PendingChange(block, false));
+                enqueueChange(block, false);
             }
         }
     }
@@ -330,7 +354,7 @@ public class TickManager {
         effectManager.cleanupWorld(worldId);
         for (ActiveBlock block : activeBlocks) {
             if (worldId.equals(block.worldId())) {
-                pendingChanges.add(new PendingChange(block, false));
+                enqueueChange(block, false);
             }
         }
     }
@@ -360,7 +384,7 @@ public class TickManager {
 
             boolean changed = false;
             PendingChange change;
-            while ((change = pendingChanges.poll()) != null) {
+            while ((change = pollChange()) != null) {
                 if (change.add()) {
                     if (activeBlocks.add(change.block())) {
                         changed = true;
@@ -477,17 +501,16 @@ public class TickManager {
         return getPerformanceSnapshot(performanceMonitor.snapshot());
     }
 
+    /** Polling must not copy profiling histories or enumerate pending changes. */
+    public Overview runtimeOverview(AsyncSnapshot pool) {
+        var activity = performanceMonitor.activity();
+        return new Overview(activeBlocks.size(), activeBlockSnapshot.size(), pendingAdditions.get(),
+                pendingRemovals.get(), cookingPotTickBudget, TICK_INTERVAL, activity.state(),
+                new Async(pool.submitted(), pool.completed(), pool.rejected(), pool.queueDepth()),
+                activity.lastActiveBlocks());
+    }
+
     private PerformanceSnapshot getPerformanceSnapshot(PerformanceMonitor.Snapshot profile) {
-        // Weakly-consistent walk of the mark queue (diagnostics only); duplicates count as queued ops.
-        int pendingAdditionsSize = 0;
-        int pendingRemovalsSize = 0;
-        for (PendingChange change : pendingChanges) {
-            if (change.add()) {
-                pendingAdditionsSize++;
-            } else {
-                pendingRemovalsSize++;
-            }
-        }
         return new PerformanceSnapshot(
                 profile.pass().calls(),
                 profile.pass().totalNanos(),
@@ -497,8 +520,8 @@ public class TickManager {
                 profile.lastProcessedBlocks(),
                 activeBlocks.size(),
                 activeBlockSnapshot.size(),
-                pendingAdditionsSize,
-                pendingRemovalsSize,
+                pendingAdditions.get(),
+                pendingRemovals.get(),
                 cookingPotTickBudget,
                 TICK_INTERVAL,
                 profile.active(),
@@ -788,6 +811,29 @@ public class TickManager {
     ) {
         public double averageNanos() {
             return samples <= 0L ? 0.0D : (double) totalNanos / samples;
+        }
+
+        public State state() {
+            if (statsEnabled) return State.RECORDING;
+            return features.isEmpty() && samples == 0 && elapsedNanos == 0 ? State.IDLE : State.COMPLETE;
+        }
+
+        public Profile profile() {
+            var dispatch = new PerformanceMonitor.TimingSnapshot(samples, totalNanos, lastNanos, maxNanos, historyNanos);
+            Map<String, Timing> timings = new LinkedHashMap<>();
+            features.entrySet().stream().filter(e -> e.getValue().calls() > 0)
+                    .sorted(Comparator.<Map.Entry<PerformanceMonitor.Feature, PerformanceMonitor.TimingSnapshot>>
+                            comparingLong(e -> e.getValue().totalNanos()).reversed()
+                            .thenComparing(e -> e.getKey().id()))
+                    .forEachOrdered(e -> timings.put(e.getKey().id(), e.getValue().summary()));
+            var hottest = blockNanos.entrySet().stream()
+                    .sorted(Map.Entry.<PerformanceMonitor.Hotspot, Long>comparingByValue().reversed())
+                    .limit(5).map(e -> {
+                        var pos = e.getKey().position();
+                        return new Hotspot(e.getKey().worldId(), pos.x(), pos.y(), pos.z(), e.getValue());
+                    }).toList();
+            return new Profile(state(), elapsedNanos, dispatch.summary(), lastActiveBlocks, lastProcessedBlocks,
+                    timings, hottest, omittedHotspotCalls);
         }
     }
 

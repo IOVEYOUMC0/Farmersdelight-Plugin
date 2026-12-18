@@ -70,10 +70,10 @@ class MessageChannelContractTest {
         assertTrue(command.contains("ReloadCommandReporter.success(plugin, sender);"),
                 "the sender still gets the styled receipt, which is the one visible line for the event");
         String reporter = flat(RELOAD_REPORTER);
-        assertTrue(reporter.contains("I18n.getComponent(\"general.config_reloaded\""),
-                "the extracted reporter still sends the styled receipt");
-        assertTrue(reporter.contains("I18n.getComponent(\"command.reload_report\""),
-                "the timing report stays with the receipt");
+        assertFalse(reporter.contains("general.config_reloaded"),
+                "do not send a second acknowledgement before the timing report");
+        assertTrue(reporter.contains("send(sender, receipt(sender, total, issues, phases, progress))"),
+                "the sender gets one combined receipt for this pass");
     }
 
     @Test

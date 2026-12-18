@@ -25,6 +25,7 @@ public final class ConfigBootstrap {
     private static final String WORLD_DATA_FILE = "world-data.yml";
     private static final String DROPS_FILE = "drops.yml";
     private static final String DISPLAY_OVERRIDES_FILE = "display-overrides.yml";
+    private static final String STATISTICS_FILE = "statistics.yml";
     private static final String BUFF_CONFIG_FILE = "buff-config.yml";
 
     private static final ConfigUpdatePolicy CONFIG_POLICY = ConfigUpdatePolicy.builder()
@@ -111,7 +112,7 @@ public final class ConfigBootstrap {
             "nourishment.foods");
 
     /**
-     * The five auxiliary files plus config.yml, all treated the same way: install when missing or
+     * The auxiliary files plus config.yml, all treated the same way: install when missing or
      * unreadable, back up before replacing, never overwrite an existing file. Only the first install differs:
      * config.yml is written through Bukkit so the plugin's own defaults stay in sync with the file.
      */
@@ -121,6 +122,7 @@ public final class ConfigBootstrap {
             new ManagedFile(WORLD_DATA_FILE, false),
             new ManagedFile(DROPS_FILE, false),
             new ManagedFile(DISPLAY_OVERRIDES_FILE, false),
+            new ManagedFile(STATISTICS_FILE, false),
             new ManagedFile(BUFF_CONFIG_FILE, false));
 
     private record ManagedFile(String fileName, boolean mainConfig) {
@@ -175,6 +177,7 @@ public final class ConfigBootstrap {
         validateExternalTypes(DROPS_FILE, DROPS_REGISTRY_SECTIONS);
         validateExternalTypes(DISPLAY_OVERRIDES_FILE, DISPLAY_OVERRIDES_REGISTRY_SECTIONS);
         validateExternalTypes(BUFF_CONFIG_FILE, BUFF_CONFIG_REGISTRY_SECTIONS);
+        validateExternalTypes(STATISTICS_FILE, List.of());
         Path guiPath = plugin.getDataFolder().toPath().resolve("gui.yml");
         if (Files.exists(guiPath)) {
             try {
@@ -310,6 +313,10 @@ public final class ConfigBootstrap {
 
     public YamlConfiguration loadBuffConfig() {
         return loadExternalConfig(BUFF_CONFIG_FILE, BUFF_CONFIG_REGISTRY_SECTIONS);
+    }
+
+    public YamlConfiguration loadStatisticsConfig() {
+        return loadExternalConfig(STATISTICS_FILE, List.of());
     }
 
     public YamlConfiguration loadWorldDataConfig() {
@@ -739,7 +746,7 @@ public final class ConfigBootstrap {
     /** Parses the files a reload needs up front, so validation and the load pass share one read each. */
     public void prefetchReloadFiles() {
         for (String fileName : new String[]{"config.yml", "gui.yml", DROPS_FILE, WORLD_DATA_FILE,
-                DISPLAY_OVERRIDES_FILE, BUFF_CONFIG_FILE}) {
+                DISPLAY_OVERRIDES_FILE, BUFF_CONFIG_FILE, STATISTICS_FILE}) {
             Path path = plugin.getDataFolder().toPath().resolve(fileName);
             if (Files.notExists(path)) {
                 continue;

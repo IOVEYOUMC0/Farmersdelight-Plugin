@@ -3,13 +3,15 @@ package com.huidu.farmersdelight.command;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.event.FarmersDelightCleanupEvent;
 import com.huidu.farmersdelight.api.event.FarmersDelightCollectLiveDisplaysEvent;
-import com.huidu.farmersdelight.i18n.I18n;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import static com.huidu.farmersdelight.command.CommandSupport.message;
+import static com.huidu.farmersdelight.command.CommandSupport.send;
 
 final class CleanupSubCommand extends SubCommand {
 
@@ -22,6 +24,10 @@ final class CleanupSubCommand extends SubCommand {
 
     @Override
     void execute(CommandSender sender, String label, String[] args) {
+        if (args.length != 1) {
+            send(sender, message(sender, "command.cleanup_usage"));
+            return;
+        }
         int displays = 0;
         var displayManager = plugin.getItemDisplayManager();
         if (displayManager != null) {
@@ -40,7 +46,7 @@ final class CleanupSubCommand extends SubCommand {
         Bukkit.getPluginManager().callEvent(cleanupEvent);
         int addon = cleanupEvent.getRemoved();
 
-        sender.sendMessage(I18n.getComponent("command.cleanup_done_displays", Map.of(
+        send(sender, message(sender, "command.cleanup_done_displays", Map.of(
                 "displays", String.valueOf(displays),
                 "addon", String.valueOf(addon),
                 "count", String.valueOf(displays + addon))));

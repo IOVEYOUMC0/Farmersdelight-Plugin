@@ -6,6 +6,7 @@ import com.huidu.farmersdelight.api.buff.BuffDisplaySettings;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.config.InvalidConfigKeyException;
+import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -438,6 +439,21 @@ public final class BuffBossbarManager implements Listener {
 
     private boolean usesHud() {
         return renderingEnabled() && (backend == Backend.ICON_HUD || backend == Backend.EXTERNAL || backend == Backend.BETTERHUD);
+    }
+
+    public static String localizedName(CustomBuff buff, String locale) {
+        try {
+            String key = buff.nameKey();
+            if (key != null && !key.isBlank()) {
+                String translated = BuffHudTracker.plainName(I18n.get(key, locale));
+                if (!translated.isBlank() && !translated.equals(key)) return translated;
+                String packed = BuffHudTracker.plainName(BuffPackNames.lookup(buff, key, locale));
+                if (!packed.isBlank() && !packed.equals(key)) return packed;
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Registration can outlive an addon's translation provider.
+        }
+        return buff.id();
     }
 
     public BuffDisplaySettings displaySettings(CustomBuff buff) {

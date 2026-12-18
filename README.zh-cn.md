@@ -56,10 +56,15 @@ Expanded Delight 仍在移植，不属于已发布附属。
 
 构建使用官方 Maven 的 CraftEngine 26.9.1 API，加 `-PceVersion=<版本>` 可切换 Maven 版本；`-PceJar=<插件.jar>`（或 `FARMERSDELIGHT_CE_JAR`）与可选的 `-PceLibraries=<目录>` 用于本地 CE 构建。
 
-`build` 会在 `build/libs/` 下生成两个产物：可运行的插件本体（`farmersdelight-<版本>.jar`，即 shadow jar）和给附属用的 API-only jar（`farmersdelight-plugin-<版本>-api.jar`，其内容与模块的默认 `farmersdelight-plugin-<版本>.jar` 一致），后者只含 `com.huidu.farmersdelight.api.**`。该 API 以坐标 `com.huidu.farmersdelight:farmersdelight-plugin:<版本>` 发布，附属通过两条通道之一消费：
+`build` 会在 `build/libs/` 下生成两个产物：可运行的插件本体（`farmersdelight-<版本>.jar`，即 shadow jar）和给附属用的 API-only jar（`farmersdelight-plugin-<版本>-api.jar`，其内容与模块的默认 `farmersdelight-plugin-<版本>.jar` 一致），后者只含 `com.huidu.farmersdelight.api.**`。该 API 以坐标 `com.huidu.farmersdelight:farmersdelight-plugin:<版本>` 发布。
 
-* **本地检出（首选）**：把本仓库检出在附属旁边（`../FarmersDelight`）时，附属构建是 Gradle 复合构建，会构建本仓库的 `:apiJar` 并替换该坐标，无需拉取、可离线构建。
-* **无本地检出**：否则附属通过 Gradle source dependency 从本 git 仓库按固定版本拉取并就地构建——该通道需要网络。
+附属优先使用 `-PfarmersDelightSource=<目录>` 或同级 `../FarmersDelight` 做复合构建。五个附属缺少源码时依次尝试 Maven Local、FD 同名 Git 标签。模板锁定公开提交。离线构建须备好依赖缓存或本地源码。
+
+### 版本与诊断
+
+插件版本只在 [gradle/version.properties](gradle/version.properties) 修改。破坏兼容性升主版本，兼容新增功能升次版本，修复升修订版本。预发布仅用 `-alpha.N`、`-beta.N` 或 `-rc.N`，N 从 1 开始。FD 发布标签与完整版本一致，禁止移动旧标签。附属独立升版，以 API 修订及能力探测判断兼容性。
+
+Gradle 生成插件描述符和 Manifest 信息。`-PbuildNumber=142` 可覆盖 CI 构建号，本地默认 `local`，缺失 Git 信息时提交号显示 `unknown`。`/fd version` 查询版本，管理员可看环境诊断，`/fd stats` 查询运行状态。运行 `./gradlew clean build generatePomFileForFarmersdelightApiPublication` 后用 `python tools/check_build_metadata.py . --pom` 校验制品。
 
 ## 致谢
 

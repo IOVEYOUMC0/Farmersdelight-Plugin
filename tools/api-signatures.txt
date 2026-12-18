@@ -413,12 +413,14 @@ member|com.huidu.farmersdelight.api.enchant.FarmersDelightEnchantments|public st
 member|com.huidu.farmersdelight.api.enchant.FarmersDelightEnchantments|public static boolean register(EnchantmentDefinition definition)
 member|com.huidu.farmersdelight.api.enchant.FarmersDelightEnchantments|public static boolean unregister(String enchantmentId)
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public FarmersDelightBuffChangeEvent(Player player, String buffId, int previousLevel, int newLevel, int remainingSeconds)
+member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public FarmersDelightBuffChangeEvent(Player player, String buffId, int previousLevel, int newLevel, int remainingSeconds, boolean restored)
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public HandlerList getHandlers()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public String getBuffId()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public String getPlayerName()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public UUID getPlayerId()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public boolean isGained()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public boolean isLost()
+member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public boolean isRestored()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public int getNewLevel()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public int getPreviousLevel()
 member|com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent|public int getRemainingSeconds()
@@ -521,6 +523,13 @@ member|com.huidu.farmersdelight.api.event.ReloadTarget|public String eventReason
 member|com.huidu.farmersdelight.api.event.ReloadTarget|public String[] aliases()
 member|com.huidu.farmersdelight.api.event.ReloadTarget|public boolean isAll()
 member|com.huidu.farmersdelight.api.event.ReloadTarget|public static ReloadTarget fromCommand(String token)
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public HandlerList getHandlers()
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public StatisticChangeEvent(UUID playerId, String key, String detail, long increment)
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public String getDetail()
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public String getKey()
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public UUID getPlayerId()
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public long getIncrement()
+member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public static HandlerList getHandlerList()
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public GuiLayout layout()
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public ItemStack stored(int storeIndex)
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public Object storeLock()
@@ -764,6 +773,7 @@ member|com.huidu.farmersdelight.api.registry.ContentRegistration.Bridge|public b
 member|com.huidu.farmersdelight.api.registry.ContentRegistration.Bridge|public void register(Kind kind, Key id, Object factory)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration.Kind|public String label()
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static Set<Key>registeredIds()
+member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static Set<Plugin>registeredOwners()
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static boolean isRegistered(Key id)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static boolean unregister(Key id)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration|public static int apply(Kind kind)
@@ -837,6 +847,45 @@ member|com.huidu.farmersdelight.api.sound.ToolSoundTable|public Entry resolve(It
 member|com.huidu.farmersdelight.api.sound.ToolSoundTable|public boolean isEmpty()
 member|com.huidu.farmersdelight.api.sound.ToolSoundTable|public static ToolSoundTable empty()
 member|com.huidu.farmersdelight.api.sound.ToolSoundTable|public static ToolSoundTable from(ConfigurationSection section, float defaultVolume, float defaultPitch)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Async|public long inFlight()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Async|public long running()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Displays|public int total()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Displays|public long totalPackets()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Timing|public double averageNanos()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats|public static Optional<Displays>displays()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats|public static Optional<Overview>overview()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats|public static Optional<Profile>profile()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats|public static OptionalInt cookingPots(UUID worldId)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics.Registration|public String key()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics.Registration|public boolean record(UUID player, long amount)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics.Registration|public synchronized boolean record(UUID player, String detail, long amount)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics.Registration|public synchronized void close()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Long>getAsync(UUID player, String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Long>getAsync(UUID player, String key, String detail)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Long>getGlobalAsync(String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Long>getGlobalAsync(String key, String detail)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Map<String, Long>>getGlobalManyAsync(Collection<String>keys)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Map<String, Long>>getManyAsync(UUID player, Collection<String>keys)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Map<UUID, Long>>top(String key, String detail, int limit)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public CompletableFuture<Map<UUID, Long>>top(String key, int limit)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Map<String, StatisticInfo>catalog()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Map<UUID, Long>cachedTop(String key, String detail)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Optional<StatisticInfo>info(String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public OptionalLong get(UUID player, String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public OptionalLong get(UUID player, String key, String detail)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public OptionalLong getGlobal(String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public OptionalLong getGlobal(String key, String detail)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Registration register(Plugin owner, String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Registration registerMetric(Plugin owner, StatisticInfo info)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Set<Plugin>registeredOwners()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public Set<String>keys()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public boolean enabled()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public boolean ready()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public boolean supportsPlayers(String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public static FarmersDelightStatistics get()
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public static Map<String, BiConsumer<String, Long>>registerGlobals(Plugin owner, List<String>keys)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public static java.util.function.BiConsumer<String, Long>registerGlobal(Plugin owner, String key)
+member|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public synchronized void unregisterAll(Plugin owner)
 member|com.huidu.farmersdelight.api.storage.PackedData|public ItemStack item(String key)
 member|com.huidu.farmersdelight.api.storage.PackedData|public PackedData compound(String key)
 member|com.huidu.farmersdelight.api.storage.PackedData|public PackedData putBool(String key, boolean value)
@@ -862,6 +911,7 @@ member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final S
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_CABINETS_WOODEN
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_CAMPFIRE_SIGNAL_SMOKE
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_COMPOST_ACTIVATORS
+member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_DROPS_CAKE_SLICE
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_FEASTS
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_HEAT_CONDUCTORS
 member|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public static final String BLOCK_HEAT_SOURCES
@@ -996,10 +1046,10 @@ member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static Collect
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static DebugToolExtension find(String name)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static boolean registerIfAbsent(DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void register(DebugToolExtension extension)
-member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name, DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name)
-member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item)
+member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name, DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryDrop(World world, Location at, ItemStack item)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, Location dropAt, ItemStack item)
 member|com.huidu.farmersdelight.api.util.KeyLocks|public KeyLocks()
@@ -1126,6 +1176,7 @@ type|com.huidu.farmersdelight.api.event.FarmersDelightStationPlacedEvent|public 
 type|com.huidu.farmersdelight.api.event.FarmersDelightWarmupEvent|public class FarmersDelightWarmupEvent extends Event
 type|com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent|public class ProfessionCookingExperienceEvent extends Event
 type|com.huidu.farmersdelight.api.event.ReloadTarget|public enum ReloadTarget
+type|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public final class StatisticChangeEvent extends Event
 type|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public interface Controller
 type|com.huidu.farmersdelight.api.gui.ContainerGuiKernel|public final class ContainerGuiKernel
 type|com.huidu.farmersdelight.api.gui.GuiItems|public final class GuiItems
@@ -1183,6 +1234,20 @@ type|com.huidu.farmersdelight.api.scheduler.ApiTask|public interface ApiTask
 type|com.huidu.farmersdelight.api.sound.FarmersDelightSounds|public final class FarmersDelightSounds
 type|com.huidu.farmersdelight.api.sound.ToolSoundTable.Entry|public record Entry(String soundKey, float volume, float pitchMin, float pitchMax)
 type|com.huidu.farmersdelight.api.sound.ToolSoundTable|public final class ToolSoundTable
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Async|public record Async(long submitted, long completed, long rejected, int queued)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Displays|public record Displays(int items, int texts, long itemSpawns, long itemUpdates, long textSpawns, long textUpdates, long skippedTextUpdates, long destroys, long syncRuns, long spawnPackets, long destroyPackets, long updatePackets, long elapsedMillis)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Hotspot|public record Hotspot(UUID worldId, int x, int y, int z, long totalNanos)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Overview|public record Overview(int activeBlocks, int snapshotActiveBlocks, int pendingAdditions, int pendingRemovals, int tickBudget, int tickInterval, State state, Async async, long lastActiveBlocks)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Profile|public record Profile(State state, long elapsedNanos, Timing dispatch, long lastActiveBlocks, long lastProcessedBlocks, Map<String, Timing>features, List<Hotspot>hotspots, long omittedHotspotCalls)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.State|public enum State
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Timing|public record Timing(long calls, long totalNanos, long lastNanos, long maxNanos, int recentSamples, long p50Nanos, long p95Nanos, long p99Nanos, long recentMaxNanos)
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats|public final class FarmersDelightRuntimeStats
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics.Registration|public final class Registration implements AutoCloseable
+type|com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics|public final class FarmersDelightStatistics
+type|com.huidu.farmersdelight.api.statistics.StatisticInfo.Category|public enum Category
+type|com.huidu.farmersdelight.api.statistics.StatisticInfo.DetailKind|public enum DetailKind
+type|com.huidu.farmersdelight.api.statistics.StatisticInfo.Unit|public enum Unit
+type|com.huidu.farmersdelight.api.statistics.StatisticInfo|public record StatisticInfo(String key, String nameKey, Category category, Unit unit, DetailKind detailKind, boolean supportsPlayers)
 type|com.huidu.farmersdelight.api.storage.PackedData|public interface PackedData
 type|com.huidu.farmersdelight.api.storage.PackedStorageApi|public final class PackedStorageApi
 type|com.huidu.farmersdelight.api.tag.FarmersDelightTags|public final class FarmersDelightTags

@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.block.behavior;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.event.FarmersDelightHarvestEvent;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.BehaviorArgParser;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.compat.CraftEngineAdapter;
@@ -331,7 +332,10 @@ public class MushroomColonyBehavior extends AbstractCanSurviveBlockBehavior impl
                 player, block.getLocation(), CustomBlockUtils.getId(state), heldItem,
                 List.of(mushroomDrop)));
 
-        world.dropItemNaturally(loc, mushroomDrop);
+        var dropped = world.dropItemNaturally(loc, mushroomDrop);
+        if (GameplayCounters.delivered(dropped)) {
+            GameplayCounters.record(player.getUniqueId(), "farmersdelight:crops_harvested", 1);
+        }
         ItemUtils.swingHand(player, context.getHand());
         damageHeldTool(player, heldItem);
         return InteractionResult.SUCCESS_AND_CANCEL;

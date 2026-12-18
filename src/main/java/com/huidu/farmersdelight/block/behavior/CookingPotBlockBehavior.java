@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.manager.HandleManager;
 import com.huidu.farmersdelight.manager.TickManager;
 import com.huidu.farmersdelight.manager.TrayManager;
 import com.huidu.farmersdelight.recipe.PotIngredientFillPlan;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.BehaviorArgParser;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.Constants;
@@ -241,8 +242,11 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
     /** Tracked pot count without materialising the per-world map; used for the bounded cleanup sweep. */
     public static int getBlockEntityCount(World world) {
-        if (world == null) return 0;
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
+        return world == null ? 0 : getBlockEntityCountByWorld(world.getUID());
+    }
+
+    public static int getBlockEntityCountByWorld(UUID worldId) {
+        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(worldId);
         return worldEntities == null ? 0 : worldEntities.size();
     }
 
@@ -974,6 +978,9 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             }
         }
 
+        if (GameplayCounters.enabled()) {
+            GameplayCounters.recordItem(player.getUniqueId(), "farmersdelight:cooking_pot_taken", meal);
+        }
         saveBlockEntityData(world, posKey);
         world.playSound(posKey.toLocation(world), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
         player.updateInventory();

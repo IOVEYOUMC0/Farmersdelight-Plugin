@@ -67,6 +67,9 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
             return "";
         }
         String key = params.toLowerCase(Locale.ROOT);
+        if (key.startsWith("stats_") || key.startsWith("runtime_")) {
+            return StatisticsPlaceholders.resolve(offline, key);
+        }
         if ("buff_count".equals(key)) {
             return Integer.toString(activeBuffCount(offline));
         }

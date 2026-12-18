@@ -1,394 +1,280 @@
 package com.huidu.farmersdelight.command;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Overview;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.State;
 import com.huidu.farmersdelight.api.util.DebugToolExtension;
 import com.huidu.farmersdelight.api.util.DebugToolRegistry;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
-import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.manager.PerformanceMonitor;
 import com.huidu.farmersdelight.manager.TickManager;
-import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.scheduler.AsyncSnapshot;
-import com.huidu.farmersdelight.visual.ItemDisplayManager;
+import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import com.huidu.farmersdelight.visual.ProxyItemDisplayManager;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Level;
 import java.util.stream.Stream;
 
-/**
- * Runtime statistics: live counters from TickManager, item-display proxies and addon extensions.
- * Lives in the main plugin so it works without a debug build; the heavy debug tools (place/activate/
- * inspect/...) stay behind the -PdebugTools=true build flag.
- */
-final class StatsSubCommand extends SubCommand {
+import static com.huidu.farmersdelight.command.CommandSupport.*;
 
+final class StatsSubCommand extends SubCommand {
     private static final int DEFAULT_PROFILE_TICKS = 200;
     private static final int MAX_PROFILE_TICKS = 12_000;
     private static final List<String> PROFILE_DURATIONS = List.of("100", "200", "600", "1200");
     private static final List<String> PROFILE_FEATURES = Stream.concat(Stream.of("all"),
             Arrays.stream(PerformanceMonitor.Feature.values()).map(PerformanceMonitor.Feature::id)).toList();
-
+    private static final List<String> ACTIONS = List.of("profile", "addon", "details");
     private final FarmersDelightPlugin plugin;
 
     StatsSubCommand(FarmersDelightPlugin plugin) {
-        super("stats", List.of("perf"), "farmersdelight.admin", "command.help_stats");
+        super("stats", List.of("perf"), ADMIN_PERMISSION, "command.help_stats");
         this.plugin = plugin;
     }
 
     @Override
     void execute(CommandSender sender, String label, String[] args) {
-        // The overview is plain read-only text, so the console can run it too (the admin command exists for
-        // exactly that diagnosis). Sampling and the addon status lines stay player-bound: the first finishes on
-        // the player's region, the second is produced per player by the extension contract.
-        Player player = sender instanceof Player online ? online : null;
         String action = args.length >= 2 ? normalize(args[1]) : "";
-        switch (action) {
-            case "profile", "sample" -> {
-                if (player == null) {
-                    sender.sendMessage(I18n.getComponent("command.stats_player_only"));
-                    return;
-                }
-                profile(player, args);
-            }
-            case "addon", "addons" -> {
-                if (player == null) {
-                    sender.sendMessage(I18n.getComponent("command.stats_addon_player_only"));
-                    return;
-                }
-                addon(player, args);
-            }
-            default -> overview(sender, player);
+        if (action.equals("addon") || action.equals("addons")) {
+            addon(sender, args);
+            return;
         }
-    }
-
-    private static void send(CommandSender sender, Player player, String key) {
-        sender.sendMessage(player == null ? I18n.getComponent(key) : I18n.getComponent(key, player));
-    }
-
-    private static void send(CommandSender sender, Player player, String key, Map<String, String> placeholders) {
-        sender.sendMessage(player == null
-                ? I18n.getComponent(key, placeholders)
-                : I18n.getComponent(key, player, placeholders));
+        TickManager manager = plugin.getTickManager();
+        if (manager == null) {
+            send(sender, message(sender, "command.stats_tickmanager_unavailable"));
+            return;
+        }
+        switch (action) {
+            case "profile", "sample" -> profile(sender, args, manager);
+            case "details", "detail" -> details(sender, manager.getPerformanceSnapshot(), page(sender, args, 2));
+            case "", "status" -> overview(sender, manager.runtimeOverview(plugin.scheduler().asyncSnapshot()));
+            default -> send(sender, message(sender, "command.stats_usage_status"));
+        }
     }
 
     @Override
     List<String> tabComplete(CommandSender sender, String[] args) {
-        if (args.length == 2) {
-            return prefixFilter(args[1], List.of("profile", "addon"));
+        if (args.length == 2) return prefixFilter(normalize(args[1]), ACTIONS);
+        if (args.length < 3) return List.of();
+        String action = normalize(args[1]);
+        if (action.equals("profile") || action.equals("sample")) {
+            if (args.length == 3) return prefixFilter(normalize(args[2]), PROFILE_DURATIONS);
+            if (args.length == 4) return prefixFilter(normalize(args[3]), PROFILE_FEATURES);
         }
-        if (args.length == 3) {
-            String action = normalize(args[1]);
-            if (isProfile(action)) {
-                return prefixFilter(args[2], PROFILE_DURATIONS);
-            }
-            if (isAddonAction(action)) {
-                return prefixFilter(args[2], new ArrayList<>(DebugToolRegistry.registeredNames()));
-            }
-        }
-        if (args.length == 4 && isProfile(normalize(args[1]))) {
-            return prefixFilter(args[3], PROFILE_FEATURES);
+        if (args.length == 3 && (action.equals("addon") || action.equals("addons"))) {
+            return prefixFilter(normalize(args[2]), registered());
         }
         return List.of();
     }
 
-    private boolean isProfile(String action) {
-        return "profile".equals(action) || "sample".equals(action);
+    private static List<String> registered() {
+        return DebugToolRegistry.registeredNames().stream().sorted().toList();
     }
 
-    private boolean isAddonAction(String action) {
-        return "addon".equals(action) || "addons".equals(action);
+    private static String state(State state) {
+        return switch (state) {
+            case IDLE -> "command.stats_idle";
+            case RECORDING -> "command.stats_recording";
+            case COMPLETE -> "command.stats_finished";
+        };
     }
 
-    private void overview(CommandSender sender, Player player) {
-        TickManager tickManager = plugin.getTickManager();
-        if (tickManager == null) {
-            send(sender, player, "command.stats_tickmanager_unavailable");
-            return;
+    static void overview(CommandSender sender, Overview snapshot) {
+        send(sender, message(sender, "command.stats_title"));
+        Object pots = currentWorldPots(sender);
+        var pool = snapshot.async();
+        send(sender, message(sender, "command.stats_active", Map.of("current", snapshot.activeBlocks(),
+                "pots", pots, "snapshot", snapshot.snapshotActiveBlocks(), "last", snapshot.lastActiveBlocks(),
+                "add", snapshot.pendingAdditions(), "rem", snapshot.pendingRemovals())));
+        send(sender, message(sender, "command.stats_pending", Map.of("add", snapshot.pendingAdditions(), "rem", snapshot.pendingRemovals())));
+        send(sender, message(sender, "command.stats_async_pool", Map.of(
+                "submitted", pool.submitted(), "completed", pool.completed(), "inFlight", pool.inFlight(),
+                "running", pool.running(), "queued", pool.queued(), "rejected", pool.rejected())));
+        send(sender, message(sender, "command.stats_sampling", Map.of("state", message(sender, state(snapshot.state())))));
+        Component buttons = Component.empty();
+        if (snapshot.state() != State.RECORDING) {
+            buttons = button(sender, "command.stats_start", "/fd stats profile", true).appendSpace();
         }
-        send(sender, player, "command.stats_title");
-        TickManager.PerformanceSnapshot snapshot = tickManager.getPerformanceSnapshot();
-        // Live counters (active/snapshot/pending) are always valid, but the per-tick samples are only
-        // collected while a profile is running; without one the avg/max lines read 0 and mislead.
-        if (!snapshot.statsEnabled() && snapshot.samples() == 0
-                && snapshot.features().values().stream().allMatch(timing -> timing.calls() == 0)) {
-            send(sender, player, "command.stats_feature_sampling_off");
-        }
-        sendPerformanceSnapshot(sender, player, snapshot);
-        appendProxyDisplayStats(sender, player);
-        appendAsyncPoolStats(sender, player);
-        sendEnabledAddons(sender, player);
-        // List each registered addon as a clickable name that drills into /fd stats addon <name>;
-        // each addon's own status lines are shown only on demand to keep the overview readable.
-        List<DebugToolExtension> extensions = new ArrayList<>(DebugToolRegistry.all());
-        send(sender, player, "command.stats_addons_title");
-        if (extensions.isEmpty()) {
-            send(sender, player, "command.stats_addon_empty");
-        } else {
-            for (DebugToolExtension extension : extensions) {
-                send(sender, player, "command.stats_addon_link", Map.of("name", extension.name()));
+        send(sender, buttons.append(button(sender, "command.stats_details", "/fd stats details", false))
+                .appendSpace().append(button(sender, "command.stats_addons", "/fd stats addon", false))
+                .appendSpace().append(button(sender, "command.refresh", "/fd stats", false)));
+    }
+
+    private static Object currentWorldPots(CommandSender sender) {
+        return sender instanceof Player player ? CookingPotBlockBehavior.getBlockEntityCount(player.getWorld())
+                : message(sender, "command.stats_na");
+    }
+
+    private void addon(CommandSender sender, String[] args) {
+        String name = args.length >= 3 ? normalize(args[2]) : "";
+        DebugToolExtension extension = DebugToolRegistry.find(name);
+        if (args.length == 2 || (extension == null && name.startsWith("--page="))) {
+            List<Component> rows = new ArrayList<>();
+            for (String id : registered()) {
+                Component row = message(sender, "command.stats_addon_link", Map.of("name", id));
+                if (sender instanceof Player && safeId(id)) {
+                    String path = "/fd stats addon " + id;
+                    row = row.clickEvent(ClickEvent.runCommand(path)).hoverEvent(Component.text(path));
+                }
+                rows.add(row);
             }
-        }
-    }
-
-    private void sendEnabledAddons(CommandSender sender, Player player) {
-        List<String> addons = Arrays.stream(plugin.getServer().getPluginManager().getPlugins())
-                .filter(Plugin::isEnabled)
-                .filter(other -> other != plugin)
-                .filter(this::dependsOnFarmersDelight)
-                .map(Plugin::getName)
-                .sorted(String.CASE_INSENSITIVE_ORDER)
-                .toList();
-        send(sender, player, "command.stats_enabled_addons_title");
-        if (addons.isEmpty()) {
-            send(sender, player, "command.stats_enabled_addons_empty");
+            send(sender, message(sender, "command.stats_addons_title", Map.of("count", rows.size())));
+            if (rows.isEmpty()) send(sender, message(sender, "command.stats_addon_empty"));
+            if (args.length >= 3) {
+                args = args.clone();
+                args[2] = name.substring("--page=".length());
+            }
+            sendPage(sender, rows, page(sender, args, 2), "/fd stats addon --page=");
+            if (!(sender instanceof Player) && !rows.isEmpty()) send(sender, message(sender, "command.stats_addon_player_only"));
             return;
         }
-        send(sender, player, "command.stats_enabled_addons_line", Map.of("addons", String.join(", ", addons)));
-    }
-
-    private boolean dependsOnFarmersDelight(Plugin other) {
-        var meta = other.getPluginMeta();
-        return Stream.concat(meta.getPluginDependencies().stream(), meta.getPluginSoftDependencies().stream())
-                .anyMatch(name -> name.equalsIgnoreCase(plugin.getName()));
-    }
-
-    private void addon(Player player, String[] args) {
-        if (args.length < 3) {
-            sendUsage(player);
-            return;
-        }
-        DebugToolExtension extension = DebugToolRegistry.find(args[2]);
         if (extension == null) {
-            player.sendMessage(I18n.getComponent("command.stats_addon_unknown", player,
-                    Map.of("name", args[2])));
+            send(sender, message(sender, "command.stats_addon_unknown", Map.of("name", name))
+                    .appendSpace().append(button(sender, "command.stats_addons", "/fd stats addon", false)));
             return;
         }
-        player.sendMessage(I18n.getComponent("command.stats_addon_title", player,
-                Map.of("name", extension.name())));
-        List<String> lines = extension.status(player);
-        if (lines == null || lines.isEmpty()) {
-            player.sendMessage(I18n.getComponent("command.stats_addon_empty_state", player,
-                    Map.of("name", extension.name())));
+        if (!(sender instanceof Player player)) {
+            send(sender, message(sender, "command.stats_addon_player_only"));
             return;
         }
-        for (String line : lines) {
-            player.sendMessage(I18n.getComponent("command.stats_addon_line", player,
-                    Map.of("name", extension.name(), "line", line)));
+        send(player, message(player, "command.stats_addon_title", Map.of("name", name)));
+        try {
+            List<String> lines = extension.status(player);
+            if (lines == null || lines.isEmpty()) {
+                send(player, message(player, "command.stats_addon_empty_state", Map.of("name", name)));
+                return;
+            }
+            sendPage(sender, lines, page(sender, args, 3), safeId(name) ? "/fd stats addon " + name + " " : null,
+                    line -> message(player, "command.stats_addon_line", Map.of("name", name, "line", String.valueOf(line))));
+        } catch (RuntimeException | LinkageError failure) {
+            plugin.getLogger().log(Level.WARNING, "Failed to read extension status: " + name, failure);
+            send(sender, message(sender, "command.stats_addon_failed"));
         }
     }
 
-    private void appendProxyDisplayStats(CommandSender sender, Player player) {
-        ItemDisplayManager manager = plugin.getItemDisplayManager();
-        if (!(manager instanceof ProxyItemDisplayManager proxy)) {
-            return;
-        }
-        for (String line : proxy.debugStats()) {
-            send(sender, player, "command.stats_proxy_line", Map.of("line", line));
-        }
+    private static boolean safeId(String id) {
+        return id.matches("[a-z0-9_.:-]+");
     }
 
-    private void appendAsyncPoolStats(CommandSender sender, Player player) {
-        AsyncSnapshot pool = plugin.scheduler().asyncSnapshot();
-        send(sender, player, "command.stats_async_pool", Map.of(
-                "submitted", String.valueOf(pool.submitted()),
-                "completed", String.valueOf(pool.completed()),
-                "rejected", String.valueOf(pool.rejected()),
-                "inFlight", String.valueOf(pool.inFlight()),
-                "queued", String.valueOf(pool.queueDepth())));
-    }
-
-    private void profile(Player player, String[] args) {
-        TickManager tickManager = plugin.getTickManager();
-        if (tickManager == null) {
-            player.sendMessage(I18n.getComponent("command.stats_tickmanager_unavailable", player));
+    private void profile(CommandSender sender, String[] args, TickManager manager) {
+        int ticks;
+        try {
+            ticks = args.length < 3 ? DEFAULT_PROFILE_TICKS : Math.clamp(Integer.parseInt(args[2]), 20, MAX_PROFILE_TICKS);
+        } catch (NumberFormatException invalid) {
+            send(sender, message(sender, "command.stats_profile_invalid_ticks"));
             return;
         }
-        Integer requestedTicks = parseOptionalInt(args, 2, DEFAULT_PROFILE_TICKS);
-        if (requestedTicks == null) {
-            player.sendMessage(I18n.getComponent("command.stats_profile_invalid_ticks", player));
-            return;
-        }
-        int durationTicks = clamp(requestedTicks, 20, MAX_PROFILE_TICKS);
-        String featureId = args.length >= 4 ? normalize(args[3]) : "all";
-        if (args.length > 4 || !PROFILE_FEATURES.contains(featureId)) {
-            player.sendMessage(I18n.getComponent("command.stats_profile_invalid_feature", player,
-                    Map.of("features", String.join(", ", PROFILE_FEATURES))));
+        String id = args.length >= 4 ? normalize(args[3]) : "all";
+        if (args.length > 4 || !PROFILE_FEATURES.contains(id)) {
+            send(sender, message(sender, "command.stats_profile_invalid_feature", Map.of("features", String.join(", ", PROFILE_FEATURES))));
             return;
         }
         PerformanceMonitor.Feature feature = Arrays.stream(PerformanceMonitor.Feature.values())
-                .filter(value -> value.id().equals(featureId)).findFirst().orElse(null);
-        long profileId = tickManager.startPerformanceProfile(feature);
-        if (profileId == 0L) {
-            player.sendMessage(I18n.getComponent("command.stats_profile_busy", player));
+                .filter(value -> value.id().equals(id)).findFirst().orElse(null);
+        long session = manager.startPerformanceProfile(feature);
+        if (session == 0L) {
+            send(sender, message(sender, "command.stats_profile_busy"));
             return;
         }
+        PluginTask task;
         try {
-            // Finish independently of player movement/logout; send only on the player's current owner.
-            plugin.scheduler().runLater(() -> {
-                TickManager.PerformanceSnapshot snapshot = tickManager.finishPerformanceProfile(profileId);
+            task = plugin.scheduler().runLater(() -> {
+                TickManager.PerformanceSnapshot snapshot = manager.finishPerformanceProfile(session);
                 if (snapshot == null) return;
-                plugin.scheduler().runForEntity(player, () -> {
-                    if (!player.isOnline()) return;
-                    player.sendMessage(I18n.getComponent("command.stats_title", player));
-                    sendPerformanceSnapshot(player, player, snapshot);
-                });
-            }, durationTicks);
-            player.sendMessage(I18n.getComponent("command.stats_feature_profile_started", player,
-                    Map.of("ticks", String.valueOf(durationTicks),
-                            "feature", featureId,
-                            "pots", String.valueOf(countCookingPots(player.getWorld())))));
-        } catch (RuntimeException e) {
-            tickManager.finishPerformanceProfile(profileId);
-            throw e;
+                Runnable report = () -> {
+                    if (sender instanceof Player player && !player.isOnline()) return;
+                    if (sender.hasPermission(BASE_PERMISSION) && sender.hasPermission(ADMIN_PERMISSION)) {
+                        details(sender, snapshot, sender instanceof Player ? 1 : 0);
+                    }
+                };
+                if (sender instanceof Entity entity) plugin.scheduler().runForEntity(entity, report);
+                else report.run();
+            }, ticks);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING, "Cannot schedule performance profile", failure);
+            task = PluginTask.NOOP;
         }
-    }
-
-    private void sendPerformanceSnapshot(CommandSender sender, Player player, TickManager.PerformanceSnapshot snapshot) {
-        // From the console there is no "current world"; the pot counter is then reported as 0 rather than
-        // silently assuming one world.
-        int worldPots = countCookingPots(player == null ? null : player.getWorld());
-        send(sender, player, "command.stats_profile_overview", Map.of(
-                "samples", String.valueOf(snapshot.samples()),
-                "elapsed", formatMillis(snapshot.elapsedNanos()),
-                "interval", String.valueOf(snapshot.tickInterval()),
-                "budget", String.valueOf(snapshot.tickBudget()),
-                "sampling", snapshot.statsEnabled() ? "on" : "off"));
-        send(sender, player, "command.stats_active", Map.of(
-                "current", String.valueOf(snapshot.currentActiveBlocks()),
-                "snapshot", String.valueOf(snapshot.snapshotActiveBlocks()),
-                "last", String.valueOf(snapshot.lastActiveBlocks()),
-                "add", String.valueOf(snapshot.pendingAdditions()),
-                "rem", String.valueOf(snapshot.pendingRemovals()),
-                "pots", String.valueOf(worldPots)));
-        send(sender, player, "command.stats_dispatch", Map.of(
-                "avg", formatMillis(snapshot.averageNanos()),
-                "max", formatMillis(snapshot.maxNanos()),
-                "last", formatMillis(snapshot.lastNanos()),
-                "processed", String.valueOf(snapshot.lastProcessedBlocks())));
-        appendTimingDistribution(sender, player, snapshot);
-        appendFeatureStats(sender, player, snapshot);
-    }
-
-    // Percentiles describe recent dispatch passes; block costs are measured inside the region task.
-    private void appendTimingDistribution(CommandSender sender, Player player, TickManager.PerformanceSnapshot snapshot) {
-        long[] history = snapshot.historyNanos();
-        if (history != null && history.length > 0) {
-            long[] sorted = history.clone();
-            Arrays.sort(sorted);
-            send(sender, player, "command.stats_dispatch_percentile", Map.of(
-                    "p50", formatMillis(percentile(sorted, 50)),
-                    "p95", formatMillis(percentile(sorted, 95)),
-                    "p99", formatMillis(percentile(sorted, 99)),
-                    "max", formatMillis(sorted[sorted.length - 1])));
-        }
-        Map<PerformanceMonitor.Hotspot, Long> blockNanos = snapshot.blockNanos();
-        if (blockNanos == null || blockNanos.isEmpty()) {
+        if (task == PluginTask.NOOP) {
+            manager.finishPerformanceProfile(session);
+            send(sender, message(sender, "command.stats_profile_refused"));
             return;
         }
-        List<Map.Entry<PerformanceMonitor.Hotspot, Long>> tops = new ArrayList<>(blockNanos.entrySet());
-        tops.sort(Map.Entry.<PerformanceMonitor.Hotspot, Long>comparingByValue().reversed());
-        int shown = Math.min(5, tops.size());
-        send(sender, player, "command.stats_hotspot_title", Map.of("count", String.valueOf(shown)));
-        for (int i = 0; i < shown; i++) {
-            Map.Entry<PerformanceMonitor.Hotspot, Long> entry = tops.get(i);
-            BlockPosKey key = entry.getKey().position();
-            World world = Bukkit.getWorld(entry.getKey().worldId());
-            send(sender, player, "command.stats_hotspot_world_line", Map.of(
-                    "rank", String.valueOf(i + 1),
-                    "world", world == null ? entry.getKey().worldId().toString() : world.getName(),
-                    "x", String.valueOf(key.x()),
-                    "y", String.valueOf(key.y()),
-                    "z", String.valueOf(key.z()),
-                    "time", formatMillis(entry.getValue())));
+        send(sender, message(sender, "command.stats_feature_profile_started", Map.of(
+                "ticks", ticks, "pots", currentWorldPots(sender), "feature", message(sender, "command.stats_feature_" + id))));
+    }
+
+    private void details(CommandSender sender, TickManager.PerformanceSnapshot snapshot, int page) {
+        List<Component> rows = detailRows(sender, snapshot, plugin.scheduler().asyncSnapshot());
+        if (plugin.getItemDisplayManager() instanceof ProxyItemDisplayManager proxy) {
+            rows.addAll(proxy.displayStatistics(sender instanceof Player player ? player : null));
         }
-        if (snapshot.omittedHotspotCalls() > 0) {
-            send(sender, player, "command.stats_hotspot_capped",
-                    Map.of("count", String.valueOf(snapshot.omittedHotspotCalls())));
+        send(sender, message(sender, "command.stats_details_title", Map.of("state", message(sender, state(snapshot.state())))));
+        sendPage(sender, rows, page, "/fd stats details ");
+        if (sender instanceof Player) send(sender, button(sender, "command.open_stats", "/fd stats", false));
+    }
+
+    static List<Component> detailRows(CommandSender sender, TickManager.PerformanceSnapshot snapshot, AsyncSnapshot pool) {
+        List<Component> rows = new ArrayList<>();
+        rows.add(message(sender, "command.stats_capacity", Map.of("snapshot", snapshot.snapshotActiveBlocks(),
+                "interval", snapshot.tickInterval(), "budget", snapshot.tickBudget())));
+        rows.add(message(sender, "command.stats_async_totals", Map.of("submitted", pool.submitted(),
+                "completed", pool.completed(), "inFlight", pool.inFlight())));
+        var profile = snapshot.profile();
+        if (snapshot.samples() > 0 || snapshot.elapsedNanos() > 0) {
+            rows.add(message(sender, "command.stats_profile_overview", Map.of("samples", snapshot.samples(),
+                    "elapsed", millis(snapshot.elapsedNanos()), "interval", snapshot.tickInterval(),
+                    "budget", snapshot.tickBudget(), "sampling", message(sender, state(profile.state())))));
         }
-    }
-
-    private void appendFeatureStats(CommandSender sender, Player player, TickManager.PerformanceSnapshot snapshot) {
-        if (snapshot.features().isEmpty()) return;
-        send(sender, player, "command.stats_features_title", Map.of("elapsed", formatMillis(snapshot.elapsedNanos())));
-        List<Map.Entry<PerformanceMonitor.Feature, PerformanceMonitor.TimingSnapshot>> features =
-                new ArrayList<>(snapshot.features().entrySet());
-        features.sort(Comparator
-                .<Map.Entry<PerformanceMonitor.Feature, PerformanceMonitor.TimingSnapshot>>comparingLong(
-                        entry -> entry.getValue().totalNanos()).reversed()
-                .thenComparing(entry -> entry.getKey().id()));
-        for (var entry : features) {
-            var timing = entry.getValue();
-            String featureKey = "command.stats_feature_" + entry.getKey().id();
-            send(sender, player, "command.stats_feature_line", Map.of(
-                    "feature", player == null ? I18n.get(featureKey) : I18n.get(featureKey, player),
-                    "calls", String.valueOf(timing.calls()),
-                    "rate", String.format(Locale.ROOT, "%.1f", snapshot.elapsedNanos() <= 0 ? 0
-                            : timing.calls() * 1_000_000_000.0 / snapshot.elapsedNanos()),
-                    "total", formatMillis(timing.totalNanos()),
-                    "avg", formatMillis(timing.averageNanos()),
-                    "p95", formatMillis(timing.percentile(95)),
-                    "max", formatMillis(timing.maxNanos())));
-        }
-        send(sender, player, "command.stats_features_note");
-    }
-
-    private static double percentile(long[] sorted, int p) {
-        int index = Math.max(0, Math.min(sorted.length - 1, (int) Math.ceil(sorted.length * p / 100.0) - 1));
-        return sorted[index];
-    }
-
-    private int countCookingPots(World world) {
-        return world == null ? 0 : CookingPotBlockBehavior.getAllBlockEntities(world).size();
-    }
-
-    private Integer parseOptionalInt(String[] args, int index, int fallback) {
-        if (args.length <= index) {
-            return fallback;
-        }
-        try {
-            return Integer.parseInt(args[index]);
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
-
-    private int clamp(int value, int min, int max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private String formatMillis(double nanos) {
-        return String.format(Locale.ROOT, "%.3f", nanos / 1_000_000.0D);
-    }
-
-    private String normalize(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT);
-    }
-
-    private List<String> prefixFilter(String partial, List<String> options) {
-        String normalized = normalize(partial);
-        List<String> completions = new ArrayList<>();
-        for (String option : options) {
-            if (option.startsWith(normalized)) {
-                completions.add(option);
+        if (snapshot.samples() > 0) {
+            rows.add(message(sender, "command.stats_dispatch", Map.of("avg", millis(snapshot.averageNanos()),
+                    "max", millis(snapshot.maxNanos()), "last", millis(snapshot.lastNanos()),
+                    "active", snapshot.lastActiveBlocks(), "processed", snapshot.lastProcessedBlocks())));
+            var dispatch = profile.dispatch();
+            if (dispatch.recentSamples() > 0) {
+                rows.add(message(sender, "command.stats_dispatch_percentile", Map.of("p50", millis(dispatch.p50Nanos()),
+                        "p95", millis(dispatch.p95Nanos()), "p99", millis(dispatch.p99Nanos()), "max", millis(dispatch.recentMaxNanos()))));
             }
         }
-        return completions;
+        var features = profile.features().entrySet();
+        if (snapshot.samples() > 0 || !features.isEmpty()) rows.add(message(sender, "command.stats_features_note"));
+        if (!features.isEmpty()) rows.add(message(sender, "command.stats_features_title",
+                Map.of("elapsed", millis(snapshot.elapsedNanos()))));
+        for (var entry : features) {
+            var timing = entry.getValue();
+            rows.add(message(sender, "command.stats_feature_line", Map.of(
+                    "feature", message(sender, "command.stats_feature_" + entry.getKey()),
+                    "calls", timing.calls(), "rate", String.format(Locale.ROOT, "%.1f", snapshot.elapsedNanos() <= 0 ? 0
+                            : timing.calls() * 1_000_000_000.0 / snapshot.elapsedNanos()),
+                    "total", millis(timing.totalNanos()), "avg", millis(timing.averageNanos()),
+                    "p95", millis(timing.p95Nanos()), "max", millis(timing.maxNanos()))));
+        }
+        var tops = profile.hotspots();
+        if (!tops.isEmpty()) rows.add(message(sender, "command.stats_hotspot_title", Map.of("count", tops.size())));
+        int rank = 0;
+        for (var pos : tops) {
+            World world = Bukkit.getWorld(pos.worldId());
+            rows.add(message(sender, "command.stats_hotspot_world_line", Map.of("rank", ++rank,
+                    "world", world == null ? message(sender, "command.stats_na") : world.getName(),
+                    "x", pos.x(), "y", pos.y(), "z", pos.z(), "time", millis(pos.totalNanos()))));
+        }
+        if (snapshot.omittedHotspotCalls() > 0) {
+            rows.add(message(sender, "command.stats_hotspot_capped", Map.of("count", snapshot.omittedHotspotCalls())));
+        }
+        return rows;
     }
 
-    private void sendUsage(Player player) {
-        player.sendMessage(I18n.getComponent("command.stats_usage_status", player));
-        player.sendMessage(I18n.getComponent("command.stats_usage_addon", player));
-        player.sendMessage(I18n.getComponent("command.stats_usage_feature_profile", player,
-                Map.of("ticks", String.valueOf(DEFAULT_PROFILE_TICKS))));
+    private static String millis(double nanos) {
+        return String.format(Locale.ROOT, "%.3f", nanos / 1_000_000.0);
     }
 }

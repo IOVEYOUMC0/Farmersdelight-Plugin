@@ -103,6 +103,8 @@ class ChunkIndexCoordinateTest {
             potEntities(worldId).put(key, new CookingPotBlockEntity(key));
             POT_INDEX_ADD.invoke(null, worldId, key);
 
+            assertEquals(1, CookingPotBlockBehavior.getBlockEntityCountByWorld(worldId));
+            assertEquals(0, CookingPotBlockBehavior.getBlockEntityCountByWorld(UUID.randomUUID()));
             assertEquals(Set.of(key), CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 3, -2).keySet(),
                     "A pot at x=50,z=-27 must be found under chunk (3,-2); indexAdd must not key it by block coords");
             assertTrue(CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 50, -27).isEmpty(),

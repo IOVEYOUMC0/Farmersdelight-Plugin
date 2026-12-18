@@ -1,7 +1,6 @@
 package com.huidu.farmersdelight.i18n;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.api.config.ConfigFileUpdater;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.Text;
 import net.kyori.adventure.text.Component;
@@ -132,25 +131,7 @@ public class I18n {
                 bundled.load(reader);
             }
 
-            YamlConfiguration existing = loadYamlUtf8(langFile.toFile());
-            if (existing == null) {
-                return;
-            }
-
-            boolean changed = false;
-            for (String key : bundled.getKeys(true)) {
-                if (bundled.isConfigurationSection(key)) {
-                    continue;
-                }
-                if (!existing.contains(key)) {
-                    existing.set(key, bundled.get(key));
-                    changed = true;
-                }
-            }
-
-            if (changed) {
-                ConfigFileUpdater.tidy(existing);
-                Files.writeString(langFile, existing.saveToString(), StandardCharsets.UTF_8);
+            if (LanguageUpgrade.merge(langFile, bundled, LanguageUpgrade.previousDefaults(lang))) {
                 logInfo("i18n.merged_missing", "locale", lang);
             }
         } catch (Exception e) {

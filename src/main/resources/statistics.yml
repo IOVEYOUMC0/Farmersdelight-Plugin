@@ -1,0 +1,8 @@
+# Local gameplay counters only. /fd stats profiling and bStats have separate settings.
+# When enabled, statistics.db stores player UUIDs, metric IDs, optional item IDs and totals.
+# Counts start when enabled. Disabling pauses collection and keeps the saved data.
+enabled: false
+
+# Seconds between asynchronous SQLite writes (1-3600). Normal shutdown flushes pending changes.
+# A forced process stop can lose changes since the last commit.
+flush-interval-seconds: 30

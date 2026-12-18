@@ -63,6 +63,16 @@ public final class ContentRegistration {
     private record Entry(Kind kind, Key id, Object factory, Plugin owner) {
     }
 
+    /** Owners of live entries only. Namespace-only registrations have no attributable owner. */
+    @ApiStatus.Internal
+    public static Set<Plugin> registeredOwners() {
+        Set<Plugin> owners = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Entry entry : ENTRIES.values()) {
+            if (entry.owner() != null) owners.add(entry.owner());
+        }
+        return Collections.unmodifiableSet(owners);
+    }
+
     /**
      * The CraftEngine registry calls behind this facade. Internal on purpose: it exists so the
      * registry bookkeeping and its validation can be tested without a running CraftEngine, which is

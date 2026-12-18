@@ -344,6 +344,9 @@ public class EffectListener implements Listener {
         // the now-empty state, wiping the PDC copy — so no explicit death-wipe is needed here.
         untrackPlayer(event.getEntity().getUniqueId());
         EffectManager.clearPlayer(event.getEntity());
+        // Unlike disconnect, death leaves this session alive. Clear only the two built-in baselines.
+        CustomBuffRegistry.syncState(event.getEntity(), "farmersdelight:comfort");
+        CustomBuffRegistry.syncState(event.getEntity(), "farmersdelight:nourishment");
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)

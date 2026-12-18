@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.manager;
 
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.State;
 import com.huidu.farmersdelight.api.util.PerformanceProbe;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
@@ -88,6 +90,16 @@ public final class PerformanceMonitor {
         return current == null ? Snapshot.EMPTY : current.snapshot();
     }
 
+    record Activity(State state, int lastActiveBlocks) {}
+
+    Activity activity() {
+        Session current = session;
+        if (current == null) return new Activity(State.IDLE, 0);
+        synchronized (current) {
+            return new Activity(current.active ? State.RECORDING : State.COMPLETE, current.lastActiveBlocks);
+        }
+    }
+
     Session recording() {
         Session current = session;
         return current != null && current.active ? current : null;
@@ -107,11 +119,22 @@ public final class PerformanceMonitor {
         public double averageNanos() { return calls == 0 ? 0 : (double) totalNanos / calls; }
 
         public long percentile(int percent) {
-            if (historyNanos.length == 0) return 0;
             long[] sorted = historyNanos.clone();
             Arrays.sort(sorted);
+            return percentile(sorted, percent);
+        }
+
+        private static long percentile(long[] sorted, int percent) {
+            if (sorted.length == 0) return 0;
             int index = (int) Math.ceil(sorted.length * Math.max(1, Math.min(100, percent)) / 100.0) - 1;
             return sorted[index];
+        }
+
+        FarmersDelightRuntimeStats.Timing summary() {
+            long[] sorted = historyNanos.clone();
+            Arrays.sort(sorted);
+            return new FarmersDelightRuntimeStats.Timing(calls, totalNanos, lastNanos, maxNanos, sorted.length,
+                    percentile(sorted, 50), percentile(sorted, 95), percentile(sorted, 99), percentile(sorted, 100));
         }
     }
 

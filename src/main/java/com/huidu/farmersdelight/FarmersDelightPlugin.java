@@ -92,6 +92,7 @@ import com.huidu.farmersdelight.gui.editor.RecipeEditorView;
 import com.huidu.farmersdelight.pack.PackSections;
 import com.huidu.farmersdelight.tool.ToolRegistry;
 import com.huidu.farmersdelight.compat.PlaceholderApiHook;
+import com.huidu.farmersdelight.statistics.StatisticsLifecycle;
 import com.huidu.farmersdelight.config.ConfigBootstrap;
 import com.huidu.farmersdelight.config.CuttingBoardSounds;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
@@ -150,13 +151,13 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     // another plugin or CraftEngine was not ready during onLoad. Read by the recipe and advancement loaders.
     private volatile PackSections packSections;
 
-    private SchedulerAdapter scheduler;
-    private TickManager tickManager;
+    private volatile SchedulerAdapter scheduler;
+    private volatile TickManager tickManager;
     private TrayManager trayManager;
     private HandleManager handleManager;
     private StoveManager stoveManager;
     private SkilletManager skilletManager;
-    private ItemDisplayManager itemDisplayManager;
+    private volatile ItemDisplayManager itemDisplayManager;
     private KnifeDropHandler knifeDropHandler;
     private CookingPotRecipeManager cookingPotRecipeManager;
     private CuttingBoardRecipeManager cuttingBoardRecipeManager;
@@ -310,6 +311,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     private Metrics metrics;
     // Held so a runtime disable can unregister the PlaceholderAPI expansion.
     private PlaceholderApiHook placeholderApiHook;
+    private final StatisticsLifecycle gameplayStatistics = new StatisticsLifecycle();
 
     // Required host platform; excluded from enchantment-conflict detection (it hooks the enchant event to manage
     // its own custom items and is always present, so it is not a competing enchantment system).
@@ -381,6 +383,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // every CE-reload recipe restore and every join/quit/pickup discovery pass run twice.
         recipeDiscoveryManager = new RecipeDiscoveryManager(this);
         recipeDiscoveryManager.load();
+        gameplayStatistics.reload(configBootstrap.loadStatisticsConfig(), this);
 
         specialRecipeRegistry = new SpecialRecipeRegistry();
         SpecialRecipeLoader.load(this, specialRecipeRegistry);
@@ -495,6 +498,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // Order inside ListenerRegistry#stop: event delivery is detached before any listener state is torn
         // down, then the listeners' own tasks stop, then the world/chunk handlers detach.
         runDisableStep("plugin.disable_step_unregister_listeners", listeners::stop);
+        runDisableStep("plugin.disable_step_shutdown_statistics", gameplayStatistics::close);
         runDisableStep("plugin.disable_step_clear_viewer_tracker", InventoryViewerTracker::clear);
         runDisableStep("plugin.disable_step_clear_burning_tracker", BurningDeathTracker::clear);
 
@@ -892,6 +896,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         long managersNanos = System.nanoTime() - phase;
         phase = System.nanoTime();
         listeners.reload(buffSystem.isEnabled());
+        gameplayStatistics.reload(configBootstrap.loadStatisticsConfig(), this);
         if (recipeDiscoveryManager != null) {
             recipeDiscoveryManager.reloadConfig();
         }
@@ -1371,6 +1376,10 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         return listeners.cropSeasons();
     }
 
+    public SchedulerAdapter schedulerOrNull() {
+        return scheduler;
+    }
+
     public SchedulerAdapter scheduler() {
         if (scheduler == null) {
             throw new IllegalStateException("Scheduler is not available");
@@ -1605,7 +1614,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
      * CraftEngine that has not enabled yet throws instead of answering, and a version line must never be the
      * reason a plugin fails to enable.
      */
-    String resolveCraftEngineVersion() {
+    public String resolveCraftEngineVersion() {
         try {
             BukkitCraftEngine craftEngine = BukkitCraftEngine.instance();
             String fromApi = craftEngine == null ? null : craftEngine.pluginVersion();

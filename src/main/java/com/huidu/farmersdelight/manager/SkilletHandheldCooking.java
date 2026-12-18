@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.manager;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent;
 import com.huidu.farmersdelight.api.util.ItemDelivery;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.CampfireRecipeCache;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.ItemUtils;
@@ -396,6 +397,7 @@ final class SkilletHandheldCooking {
         } finally {
             sendHandheldSlot(player, session.slot, player.getInventory().getItem(session.slot));
         }
+        GameplayCounters.recordItem(playerId, "farmersdelight:skillet", result);
         Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
                 player.getUniqueId(), player.getName(), "skillet", result, session.recipe.getExperience(), player.getLocation()));
         // Award the advancement after a serving completes and its result has been delivered.

@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.block.behavior;
 
 import com.huidu.farmersdelight.gui.CookingPotOutputTaker;
+import com.huidu.farmersdelight.statistics.GameplayCounterFixture;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import org.bukkit.entity.Player;
 import org.bukkit.Material;
@@ -14,10 +15,13 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import java.util.Map;
@@ -111,7 +115,7 @@ class CookingPotExperienceSettlementTest {
     }
 
     @Test
-    void shiftClickCreditsTheLedgerOnlyAfterTheInventoryAcceptsTheMeal() throws Exception {
+    void shiftClickCreditsTheLedgerOnlyAfterTheInventoryAcceptsTheMeal(@TempDir Path directory) throws Exception {
         RewardPot pot = new RewardPot();
         ledger(pot).put("rice", 4);
         pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
@@ -139,23 +143,34 @@ class CookingPotExperienceSettlementTest {
                     }
                     default -> throw new AssertionError(method.getName());
                 });
+        UUID playerId = UUID.randomUUID();
         var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
                 (self, method, args) -> switch (method.getName()) {
+                    case "getUniqueId" -> playerId;
                     case "getLocation" -> null;
                     case "getInventory" -> inventory;
                     default -> throw new AssertionError(method.getName());
                 });
 
-        assertNull(taker.takeAndDeliver(click, player, 12, 2));
-        assertNull(slots[0]);
-        assertEquals(2, pot.getInventorySlot(8).getAmount());
-        assertEquals(4, ledger(pot).get("rice"));
-        assertEquals(0, pot.rewardCalls);
-        var delivered = taker.takeAndDeliver(click, player, 12, 2);
-        assertNotNull(delivered);
-        assertEquals(2, delivered.getAmount());
-        assertEquals(2, attempts.get());
-        assertNull(taker.takeAndDeliver(click, player, 12, 2));
+        String taken = "farmersdelight:cooking_pot_taken";
+        try (var counts = new GameplayCounterFixture(directory)) {
+            assertNull(taker.takeAndDeliver(click, player, 12, 2));
+            assertNull(slots[0]);
+            assertEquals(2, pot.getInventorySlot(8).getAmount());
+            assertEquals(4, ledger(pot).get("rice"));
+            assertEquals(0, pot.rewardCalls);
+            assertEquals(0, counts.count(playerId, taken));
+            assertEquals(0, counts.count(null, taken));
+
+            var delivered = taker.takeAndDeliver(click, player, 12, 2);
+            assertNotNull(delivered);
+            assertEquals(2, delivered.getAmount());
+            assertEquals(2, attempts.get());
+            assertNull(taker.takeAndDeliver(click, player, 12, 2));
+            assertEquals(2, counts.count(playerId, taken));
+            assertEquals(2, counts.count(null, taken));
+            assertEquals(0, counts.count(null, "farmersdelight:cooking_pot"));
+        }
         assertEquals(2, slots[0].getAmount());
         assertNull(pot.getInventorySlot(8));
         assertTrue(ledger(pot).isEmpty());

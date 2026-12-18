@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.api.lang;
 
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.i18n.LanguageUpgrade;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -211,19 +212,7 @@ public final class AddonLanguage {
             try (InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 bundled.load(reader);
             }
-            YamlConfiguration existing = loadYamlUtf8(langFile.toFile());
-            if (existing == null) {
-                return;
-            }
-            boolean changed = false;
-            for (String key : bundled.getKeys(true)) {
-                if (!bundled.isConfigurationSection(key) && !existing.contains(key)) {
-                    existing.set(key, bundled.get(key));
-                    changed = true;
-                }
-            }
-            if (changed) {
-                Files.writeString(langFile, existing.saveToString(), StandardCharsets.UTF_8);
+            if (LanguageUpgrade.merge(langFile, bundled, new java.util.Properties())) {
                 info("i18n.merged_missing", "locale", lang);
             }
         } catch (Exception e) {

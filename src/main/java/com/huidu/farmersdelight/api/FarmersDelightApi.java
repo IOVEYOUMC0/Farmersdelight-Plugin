@@ -94,6 +94,12 @@ public final class FarmersDelightApi {
             "compat-util",
             // Debug tool extension hooks for /fd debugtools.
             "debug-tools",
+            "runtime-stats",
+            "gameplay-stats",
+            "stats-batch",
+            "stats-catalog",
+            "stats-change-event",
+            "stats-cached-top",
             // Programmatic special recipe registration (registerSpecialRecipe / unregisterSpecialRecipe /
             // specialRecipes) with per-recipe display types (recipe / item_description).
             "special-recipes",

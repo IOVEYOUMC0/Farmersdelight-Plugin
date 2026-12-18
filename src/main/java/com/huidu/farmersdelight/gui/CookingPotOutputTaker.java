@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.gui;
 import com.huidu.farmersdelight.api.gui.GuiTakeAmounts;
 import com.huidu.farmersdelight.api.util.ItemDelivery;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
@@ -63,7 +64,12 @@ public class CookingPotOutputTaker {
         if (entitySlot == null) return null;
         ItemStack delivered = blockEntity.deliverOutput(entitySlot, requestedAmount,
                 meal -> deliverOutputToPlayer(event, player, meal));
-        if (delivered != null) blockEntity.awardUsedRecipes(player, delivered);
+        if (delivered != null) {
+            if (GameplayCounters.enabled()) {
+                GameplayCounters.recordItem(player.getUniqueId(), "farmersdelight:cooking_pot_taken", delivered);
+            }
+            blockEntity.awardUsedRecipes(player, delivered);
+        }
         return delivered;
     }
 

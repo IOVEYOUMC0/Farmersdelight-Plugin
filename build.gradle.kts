@@ -12,7 +12,7 @@ plugins {
 }
 
 group = "com.huidu.farmersdelight"
-version = "1.0.4"
+apply(from = "gradle/plugin-version.gradle.kts")
 
 repositories {
     mavenCentral()
@@ -188,6 +188,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.file("tools/api-signatures.txt")
+    systemProperty("fd.requireWiki", providers.environmentVariable("CI").orNull.equals("true", ignoreCase = true))
     // ApiDocsDriftTest reads the api pages from the wiki repository (checked out beside this repository's
     // parent locally, under wiki/ in CI). Declaring them as inputs keeps the task from staying "up to date"
     // when only a page changed, which is exactly the drift the test exists to catch. Only a checkout that
@@ -200,7 +202,8 @@ tasks.test {
         file("api-docs"),
         file("wiki/api-docs"),
         file("../../FarmersDelightPluginWiKi/api-docs"),
-    ).filter { it.isDirectory }.forEach { docs ->
+        file("../../FarmersdelightPluginWiKi/api-docs"),
+    ).filter { it.isDirectory }.distinctBy { it.canonicalFile }.forEach { docs ->
         inputs.dir(docs).withPropertyName("apiDocs:${docs.relativeTo(projectDir).invariantSeparatorsPath}")
     }
     doLast {
@@ -212,13 +215,6 @@ tasks.test {
         check(reportsWithSkips.isEmpty()) {
             "Tests were skipped or not fully reported: ${reportsWithSkips.joinToString { it.name }}"
         }
-    }
-}
-
-tasks.processResources {
-    filteringCharset = "UTF-8"
-    filesMatching("paper-plugin.yml") {
-        expand("version" to version)
     }
 }
 
@@ -278,12 +274,13 @@ val buildFlagsSource = """
 fun registerBuildFlagsTask(taskName: String, generatedRoot: Provider<Directory>): TaskProvider<Task> =
     tasks.register(taskName) {
         val outputDir = generatedRoot.map { it.dir("com/huidu/farmersdelight") }
-        inputs.property("debugTools", debugToolsBuild)
+        val source = buildFlagsSource
+        inputs.property("source", source)
         outputs.dir(outputDir)
         doLast {
             val file = outputDir.get().file("BuildFlags.java").asFile
             file.parentFile.mkdirs()
-            file.writeText(buildFlagsSource, Charsets.UTF_8)
+            file.writeText(source, Charsets.UTF_8)
         }
     }
 
@@ -298,11 +295,17 @@ val writeApiBuildFlags = registerBuildFlagsTask(
     layout.buildDirectory.dir("generated/sources/apiBuildFlags")
 )
 
+interface ClassFileCleanup {
+    @get:Inject val operations: FileSystemOperations
+}
+
 tasks.compileJava {
     dependsOn(writeBuildFlags)
-    doFirst {
-        if (!debugToolsBuild.get()) {
-            delete(layout.buildDirectory.dir("classes/java/main/com/huidu/farmersdelight/debug"))
+    if (!debugToolsBuild.get()) {
+        val debugClasses = layout.buildDirectory.dir("classes/java/main/com/huidu/farmersdelight/debug")
+        val operations = objects.newInstance<ClassFileCleanup>().operations
+        doFirst {
+            operations.delete { delete(debugClasses) }
         }
     }
 }
@@ -313,12 +316,6 @@ tasks.shadowJar {
     archiveClassifier.set(if (debugToolsBuild.get()) "debug" else "")
     if (!debugToolsBuild.get()) {
         exclude("com/huidu/farmersdelight/debug/**")
-    }
-    manifest {
-        attributes(
-            "Implementation-Title" to "FarmersDelight",
-            "Implementation-Version" to project.version
-        )
     }
     relocate("org.bstats", "com.huidu.farmersdelight.libs.bstats")
 }
@@ -407,12 +404,11 @@ the<PublishingExtension>().publications {
 }
 
 tasks.build {
-    dependsOn(tasks.shadowJar)
     // `build` has to leave the addon-facing artifacts behind: the git source-dependency channel resolves
     // this module from a plain checkout and runs `assemble` in it before taking the artifact.
     dependsOn("apiJar", "pluginJar")
 }
 
 tasks.assemble {
-    dependsOn("apiJar", "pluginJar")
+    dependsOn(tasks.shadowJar, "apiJar", "pluginJar")
 }

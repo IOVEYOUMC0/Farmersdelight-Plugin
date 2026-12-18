@@ -19,9 +19,16 @@ public class FarmersDelightBuffChangeEvent extends Event {
     private final int previousLevel;
     private final int newLevel;
     private final int remainingSeconds;
+    private final boolean restored;
 
     public FarmersDelightBuffChangeEvent(Player player, String buffId,
                                          int previousLevel, int newLevel, int remainingSeconds) {
+        this(player, buffId, previousLevel, newLevel, remainingSeconds, false);
+    }
+
+    public FarmersDelightBuffChangeEvent(Player player, String buffId, int previousLevel, int newLevel,
+                                         int remainingSeconds, boolean restored) {
+        this.restored = restored;
         this.playerId = player == null ? null : player.getUniqueId();
         this.playerName = player == null ? null : player.getName();
         this.buffId = buffId;
@@ -52,6 +59,11 @@ public class FarmersDelightBuffChangeEvent extends Event {
 
     public int getRemainingSeconds() {
         return remainingSeconds;
+    }
+
+    /** True when the registry observed this transition while restoring saved effects. */
+    public boolean isRestored() {
+        return restored;
     }
 
     public boolean isGained() {

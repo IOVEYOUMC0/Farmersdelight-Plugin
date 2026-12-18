@@ -14,6 +14,7 @@ import com.huidu.farmersdelight.block.behavior.SkilletBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.SkilletBlockEntityController;
 import com.huidu.farmersdelight.api.block.SkilletSnapshot;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
@@ -28,6 +29,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.CookingRecipe;
 import org.bukkit.inventory.EquipmentSlot;
@@ -47,6 +49,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import com.huidu.farmersdelight.config.DebugCategory;
@@ -121,6 +124,7 @@ public class SkilletManager {
     private final SkilletVisualManager visualManager;
     private final SkilletEffectManager effectManager;
     private final Map<Location, SkilletData> skillets = new ConcurrentHashMap<>();
+    private final Set<SkilletData> finishing = ConcurrentHashMap.newKeySet();
     private final WorldChunkLocationIndex locationIndex = new WorldChunkLocationIndex();
     // Ten seconds in nanoseconds. The dispatch loop runs as a Folia global task, where Bukkit.getCurrentTick()
     // throws "No currently ticking region"; the guard only needs a monotonic clock, so it uses nanoTime.
@@ -322,6 +326,7 @@ public class SkilletManager {
         // racing break (which also locks on the same SkilletData) all serialize so storedItem can only
         // leave the skillet once.
         synchronized (skillet) {
+        if (finishing.contains(skillet)) return false;
         if (heldItem == null || heldItem.getType().isAir()) {
             if (!skillet.hasItem()) {
                 return false;
@@ -530,6 +535,7 @@ public class SkilletManager {
         // The skillet's data object is the per-block monitor (interactions and breaks lock on it too), so the
         // emptiness/stack checks read a state no concurrent path can change underneath them.
         synchronized (skillet) {
+            if (finishing.contains(skillet)) return false;
             if (!skillet.hasItem()) {
                 return true;
             }
@@ -562,6 +568,7 @@ public class SkilletManager {
         // that owns the hopper, which is not necessarily the one owning the block entity, so without the lock
         // a concurrent take could hand the same stored stack out twice (or drop an insert).
         synchronized (skillet) {
+            if (finishing.contains(skillet)) return item.clone();
             CookingRecipe<?> incomingRecipe = findCampfireRecipe(item);
             ItemStack pending = item.clone();
             if (incomingRecipe == null) {
@@ -1274,11 +1281,6 @@ public class SkilletManager {
     }
 
     private void finishCooking(Location location, SkilletData skillet) {
-        boolean hasWork;
-        synchronized (skillet) {
-            hasWork = skillet.currentRecipe != null && skillet.storedItem != null;
-        }
-        if (!hasWork) return;
         if (isSkilletBlock(location)) {
             debug(() -> "finish cooking: skipped because block is no longer a skillet at " + formatLocation(location));
             cleanupVisual(skillet);
@@ -1288,63 +1290,90 @@ public class SkilletManager {
             return;
         }
 
-        CookingSettlement settlement = settleFinishedCooking(skillet, true);
-        if (settlement == null) return;
+        CookingSettlement settlement;
+        synchronized (skillet) {
+            if (skillets.get(location) != skillet || skillet.cookingProgress < skillet.cookingDuration
+                    || finishing.contains(skillet)) return;
+            settlement = settleFinishedCooking(skillet, true);
+            if (settlement == null) return;
+            finishing.add(skillet);
+        }
 
-        ItemStack result = settlement.recipe().getResult();
-        debug(() -> "finish cooking: result=" + formatItem(result) + ", storedBefore="
-                + formatItem(settlement.previous().item()) + ", location=" + formatLocation(location));
-
-        // The world part stays outside the monitor: the experience event, the display, the save and the drop.
-        // Everything that can fail runs BEFORE the drop, and a failure puts the settled state back, so an item is
-        // never consumed without its result. The drop goes last on purpose: rolling the ingredients back after the
-        // result already reached the ground would hand out both halves of one cooking.
-        boolean dropped = false;
+        // A spawn listener can re-enter a take or insert. Reserve the slot until it has either
+        // produced a live item or been restored, without running Bukkit callbacks under its lock.
         try {
-            if (result != null) {
-                if (settlement.ownerId() != null) {
-                    Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
-                            settlement.ownerId(),
-                            settlement.ownerName(),
-                            "skillet",
-                            result,
-                            settlement.recipe().getExperience(),
-                            location
-                    ));
-                }
-            }
+            deliverPlacedOutput(skillet, settlement, settlement.recipe()::getResult,
+                    () -> getClockWise(CustomBlockUtils.getFacing(location.getBlock())),
+                    () -> saveRestoredSkillet(location, skillet, settlement),
+                    result -> completePlacedCooking(location, skillet, settlement, result));
+        } finally {
+            finishing.remove(skillet);
+        }
+    }
 
-            if (settlement.keepStored()) {
-                createVisual(location, skillet);
-            } else {
-                cleanupVisual(skillet);
-            }
-            saveSkillet(location, skillet);
-            location.getWorld().playSound(location, Sound.BLOCK_FIRE_EXTINGUISH, 0.5f, 1.0f);
-
-            if (result != null) {
-                Block block = location.getBlock();
-                BlockFace facing = CustomBlockUtils.getFacing(block);
-                BlockFace clockwise = getClockWise(facing);
-
-                Location dropLoc = location.clone().add(0.5, 0.3, 0.5);
-                var droppedItem = location.getWorld().dropItem(dropLoc, result.clone());
-                droppedItem.setVelocity(new Vector(
-                        clockwise.getModX() * 0.08,
-                        0.25,
-                        clockwise.getModZ() * 0.08
-                ));
-                dropped = true;
-            }
-        } catch (RuntimeException | LinkageError failure) {
-            if (!dropped) {
+    static void deliverPlacedOutput(SkilletData skillet, CookingSettlement settlement,
+                                    Supplier<ItemStack> output, Supplier<BlockFace> direction,
+                                    Runnable onRollback, Consumer<ItemStack> onDelivered) {
+        ItemStack result;
+        BlockFace clockwise;
+        Item dropped = null;
+        try {
+            result = output.get();
+            if (result == null || result.isEmpty()) return;
+            clockwise = direction.get();
+            dropped = dropPlacedResult(skillet.location.clone().add(0.5, 0.3, 0.5), result);
+            if (dropped == null) return;
+        } finally {
+            if (dropped == null) {
                 synchronized (skillet) {
                     restoreCookingState(skillet, settlement.previous());
                 }
-                repairVisualAfterRollback(location, skillet);
+                onRollback.run();
             }
-            throw failure;
         }
+
+        // A confirmed spawn commits the ingredient, even if a listener or an effect fails later.
+        onDelivered.accept(result);
+        dropped.setVelocity(new Vector(clockwise.getModX() * 0.08, 0.25, clockwise.getModZ() * 0.08));
+    }
+
+    private void saveRestoredSkillet(Location location, SkilletData skillet, CookingSettlement settlement) {
+        if (skillets.get(location) == skillet) {
+            saveSkillet(location, skillet);
+        } else {
+            // A break during ItemSpawnEvent already handled all unreserved items.
+            ItemStack reserved = settlement.previous().item().clone();
+            reserved.setAmount(1);
+            com.huidu.farmersdelight.storage.StationDropRecovery.deliver(plugin, location, List.of(reserved));
+        }
+    }
+
+    private void completePlacedCooking(Location location, SkilletData skillet, CookingSettlement settlement,
+                                       ItemStack result) {
+        if (skillets.get(location) == skillet) saveSkillet(location, skillet);
+        GameplayCounters.recordItem(settlement.ownerId(), "farmersdelight:skillet", result);
+        if (settlement.ownerId() != null) {
+            Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
+                    settlement.ownerId(), settlement.ownerName(), "skillet", result,
+                    settlement.recipe().getExperience(), location));
+        }
+        if (skillets.get(location) == skillet) {
+            if (skillet.hasItem()) createVisual(location, skillet);
+            else cleanupVisual(skillet);
+        }
+        location.getWorld().playSound(location, Sound.BLOCK_FIRE_EXTINGUISH, 0.5f, 1.0f);
+    }
+
+    private static Item dropPlacedResult(Location at, ItemStack result) {
+        Item[] created = new Item[1];
+        try {
+            Item item = at.getWorld().dropItem(at, result.clone(), entity -> created[0] = entity);
+            if (item != null && item.isValid()) return item;
+        } catch (RuntimeException | LinkageError failure) {
+            if (created[0] == null || !created[0].isValid()) throw failure;
+            return created[0];
+        }
+        return created[0] != null && created[0].isValid() ? created[0] : null;
     }
 
     private void ensurePlacedSkilletState(SkilletData skillet) {
@@ -1461,22 +1490,6 @@ public class SkilletManager {
             }
             skillet.cookingProgress = 0;
             return new CookingSettlement(previous, recipe, ownerId, ownerName, keepStored);
-        }
-    }
-
-    /**
-     * Puts the display back in line with the state a failed world part was rolled back to. A second failure
-     * here only leaves the display stale, so it never replaces the failure that caused the rollback.
-     */
-    private void repairVisualAfterRollback(Location location, SkilletData skillet) {
-        try {
-            if (skillet.storedItem == null || skillet.storedItem.getType().isAir()) {
-                cleanupVisual(skillet);
-            } else {
-                createVisual(location, skillet);
-            }
-        } catch (RuntimeException | LinkageError repeated) {
-            debug(() -> "rollback display repair failed at " + formatLocation(location) + ": " + repeated);
         }
     }
 

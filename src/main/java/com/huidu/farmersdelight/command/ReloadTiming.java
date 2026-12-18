@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.command;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.UnaryOperator;
 
 /**
  * The elapsed time of the last targeted reload, plus the two formatting rules the report needs.
@@ -44,6 +45,10 @@ public final class ReloadTiming {
      * Renders the phase list for one pass, or an empty string when there are no trustworthy phases.
      */
     public static String composeSegments(long totalMillis, long[] phaseNanos) {
+        return composeSegments(totalMillis, phaseNanos, UnaryOperator.identity());
+    }
+
+    static String composeSegments(long totalMillis, long[] phaseNanos, UnaryOperator<String> label) {
         if (phaseNanos == null || phaseNanos.length == 0) {
             return "";
         }
@@ -58,7 +63,7 @@ public final class ReloadTiming {
             if (text.length() > 0) {
                 text.append(" / ");
             }
-            text.append(PHASE_NAMES[index]).append(' ').append(Math.max(1L, nanos / 1_000_000L)).append("ms");
+            text.append(label.apply(PHASE_NAMES[index])).append(' ').append(millis(nanos)).append("ms");
         }
         if (text.length() == 0) {
             return "";

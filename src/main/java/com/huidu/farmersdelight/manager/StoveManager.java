@@ -5,6 +5,7 @@ import com.huidu.farmersdelight.block.behavior.StoveCookingBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.StoveBlockEntityController;
 import com.huidu.farmersdelight.api.block.StoveSnapshot;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.SoundUtils;
 import com.huidu.farmersdelight.util.BlockPosKey;
@@ -972,6 +973,7 @@ public class StoveManager {
 
     private void finishCooking(Location location, StoveData stove, int slot) {
         ItemStack result;
+        boolean cooked;
         UUID ownerId;
         String ownerName;
         float experience;
@@ -986,7 +988,8 @@ public class StoveManager {
             debug(() -> "finish cooking: slot=" + slot + ", input=" + formatItem(input)
                     + ", recipe=" + (recipe != null ? recipe.getKey() : "null")
                     + ", location=" + formatLocation(location));
-            result = recipe != null ? recipe.getResult() : input;
+            cooked = recipe != null;
+            result = cooked ? recipe.getResult() : input;
             experience = recipe != null ? recipe.getExperience() : 0.0F;
             ownerId = stove.ownerIds[slot];
             ownerName = stove.ownerNames[slot];
@@ -1022,6 +1025,10 @@ public class StoveManager {
                 }
             }
         }, () -> repairSlotDisplay(location, stove, slot, previous));
+        // A recipe removed during reload returns its original ingredient, not a cooked item.
+        if (cooked && result != null && !result.getType().isAir()) {
+            GameplayCounters.recordItem(ownerId, "farmersdelight:stove", result);
+        }
     }
 
     private boolean ejectAllItems(Location location, StoveData stove) {

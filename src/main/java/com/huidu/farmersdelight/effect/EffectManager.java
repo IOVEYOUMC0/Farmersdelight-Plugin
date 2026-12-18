@@ -5,7 +5,6 @@ import com.huidu.farmersdelight.api.buff.BuffBossbar;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
-import com.huidu.farmersdelight.manager.BuffParticleManager;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.attribute.Attribute;
@@ -172,9 +171,12 @@ public final class EffectManager {
         }
         putBuff(playerId, kind, new BuffState(result[0], newInitial, result[1]));
         EffectListener.trackPlayer(player);
-        BuffParticleManager.sync(player, CustomBuffRegistry.byId(kind.bossbarKey.toString()), result[1]);
+        // CE food functions and the public food API can bypass CustomBuffRegistry.apply.
+        // syncState owns particles and the level diff, including calls through the registry itself.
+        CustomBuffRegistry.syncState(player, kind.bossbarKey.toString());
         if (kind == BuffKind.NOURISHMENT) {
-            var advMgr = FarmersDelightPlugin.getInstance().getAdvancementManager();
+            var plugin = FarmersDelightPlugin.getInstance();
+            var advMgr = plugin == null ? null : plugin.getAdvancementManager();
             if (advMgr != null) advMgr.award(player, "eat_nourishing_food");
         }
     }
@@ -219,6 +221,7 @@ public final class EffectManager {
             BuffBossbar.hide(FarmersDelightPlugin.getInstance(), player, kind.bossbarKey);
         }
         checkAndUntrack(player);
+        CustomBuffRegistry.syncState(player, kind.bossbarKey.toString());
     }
 
     private static void checkAndUntrack(Player player) {
@@ -253,7 +256,10 @@ public final class EffectManager {
                 buffs.put(kind, newDuration > 0
                     ? new BuffState(newDuration, state.initial(), state.level())
                     : BuffState.EMPTY);
-                if (kind == BuffKind.COMFORT && newDuration <= 0) comfortHealTicks.remove(playerId);
+                if (newDuration <= 0) {
+                    if (kind == BuffKind.COMFORT) comfortHealTicks.remove(playerId);
+                    CustomBuffRegistry.syncState(player, kind.bossbarKey.toString());
+                }
             }
             if (buffs.values().stream().noneMatch(BuffState::isActive)) {
                 EffectListener.untrackPlayer(playerId);
