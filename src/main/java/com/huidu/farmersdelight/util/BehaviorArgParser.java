@@ -7,9 +7,11 @@ import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class BehaviorArgParser {
     private static final String PARSE_LIST_FAILED = "resource.argument.parser.list";
@@ -156,6 +158,18 @@ public final class BehaviorArgParser {
             throw new KnownResourceException(ConfigConstants.PARSE_DOUBLE_FAILED, key, valueText(value));
         }
         return defaultValue;
+    }
+
+    /** Harvest tool IDs are case-sensitive. Older packs can use a literal dotted path. */
+    public static Set<String> getItemIdSet(Map<String, Object> arguments, String key) {
+        if (!(getRaw(arguments, key, key) instanceof Iterable<?> values)) return Set.of();
+        Set<String> ids = new HashSet<>();
+        for (Object value : values) {
+            if (value == null) continue;
+            String id = String.valueOf(value).trim();
+            if (!id.isEmpty()) ids.add(id);
+        }
+        return ids;
     }
 
     public static List<String> getStringList(Map<String, Object> arguments, String key) {

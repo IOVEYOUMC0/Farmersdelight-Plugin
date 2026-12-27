@@ -12,6 +12,8 @@ public record CookingPotLayout(
         int[] outputSlots,
         int[] containerSlots
 ) {
+    static final int MAX_SLOTS = 54;
+
     public static final CookingPotLayout DEFAULT = new CookingPotLayout(
             range(0, 6),
             new int[]{6},
@@ -24,6 +26,14 @@ public record CookingPotLayout(
         pendingOutputSlots = pendingOutputSlots == null ? new int[0] : pendingOutputSlots.clone();
         outputSlots = outputSlots == null ? new int[0] : outputSlots.clone();
         containerSlots = containerSlots == null ? new int[0] : containerSlots.clone();
+        checkSize(inputSlots.length, pendingOutputSlots.length, outputSlots.length, containerSlots.length);
+    }
+
+    private static void checkSize(int input, int pending, int output, int container) {
+        long total = (long) input + pending + output + container;
+        if (total > MAX_SLOTS) {
+            throw new IllegalArgumentException("Cooking pot has " + total + " slots, maximum " + MAX_SLOTS);
+        }
     }
 
     public static CookingPotLayout custom(int inputSlots, int pendingOutputSlots, int outputSlots, int containerSlots) {
@@ -31,6 +41,7 @@ public record CookingPotLayout(
         int pendingCount = Math.max(1, pendingOutputSlots);
         int outputCount = Math.max(1, outputSlots);
         int containerCount = Math.max(0, containerSlots);
+        checkSize(inputCount, pendingCount, outputCount, containerCount);
 
         int index = 0;
         int[] inputs = range(index, inputCount);

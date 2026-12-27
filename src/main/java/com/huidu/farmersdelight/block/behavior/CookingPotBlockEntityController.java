@@ -17,12 +17,12 @@ import net.momirealms.craftengine.core.entity.player.Player;
 import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
-import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
+import net.momirealms.craftengine.libraries.nbt.ByteTag;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.libraries.nbt.ListTag;
 import net.momirealms.craftengine.libraries.nbt.Tag;
@@ -36,7 +36,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -95,7 +95,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     // Called under the entity lock. An unflushed hopper edit must never be overwritten by a refill.
     boolean acceptsRecipeFill(CookingPotBlockEntity entity, ItemStack[] next) {
-        if (pendingData.get() != null || applyingPendingLoad.get() || hasDirtySlots()
+        if (entity.isInventoryLocked() || pendingData.get() != null || applyingPendingLoad.get() || hasDirtySlots()
                 || !acceptsLayout(entity.getLayout()) || next.length != items.length
                 || (shadowOwner != null && shadowOwner != entity)) return false;
         ItemStack[] current = entity.getInventoryInternal();
@@ -134,7 +134,24 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     }
 
     public static CompoundTag saveData(CookingPotBlockEntity entity) {
-        return encode(snapshot(entity, false));
+        return saveData(entity, false);
+    }
+
+    private static CompoundTag saveData(CookingPotBlockEntity entity, boolean skipEmpty) {
+        Snapshot snapshot;
+        PerformanceProbe.Sample wait = PerformanceProbe.begin(PerformanceProbe.Operation.SERIALIZATION_LOCK);
+        synchronized (entity.getLock()) {
+            if (wait != null) wait.close();
+            if (entity.isInventoryLocked()) return entity.preservedInventory();
+            if (skipEmpty && !entity.hasStoredContents()) return null;
+            snapshot = snapshotLocked(entity, false);
+        }
+        return encode(snapshot);
+    }
+
+    /** Forced removal also archives an unreadable batch whose live slots are empty. */
+    static CompoundTag saveDataForRemoval(CookingPotBlockEntity entity) {
+        return saveData(entity, true);
     }
 
     /** Pending portions still owe containers. Ingredients and their progress stay out of this item. */
@@ -149,20 +166,24 @@ public final class CookingPotBlockEntityController extends BlockEntityController
         PerformanceProbe.Sample wait = PerformanceProbe.begin(PerformanceProbe.Operation.SERIALIZATION_LOCK);
         synchronized (entity.getLock()) {
             if (wait != null) wait.close();
-            CookingPotLayout layout = entity.getLayout();
-            ItemStack[] items;
-            if (pendingOnly) {
-                items = new ItemStack[layout.size()];
-                for (int slot : layout.pendingOutputSlotsInternal()) {
-                    items[slot] = entity.getInventorySlot(slot);
-                }
-            } else {
-                items = entity.getInventory();
-            }
-            return new Snapshot(layout, items, pendingOnly ? null : entity.saveUsedRecipes(),
-                    pendingOnly ? new CookingPotBlockEntity.Progress(null, null, 0, entity.getCookingDuration())
-                            : entity.progressSnapshot(), entity.getMealContainer());
+            return snapshotLocked(entity, pendingOnly);
         }
+    }
+
+    private static Snapshot snapshotLocked(CookingPotBlockEntity entity, boolean pendingOnly) {
+        CookingPotLayout layout = entity.getLayout();
+        ItemStack[] items;
+        if (pendingOnly) {
+            items = new ItemStack[layout.size()];
+            for (int slot : layout.pendingOutputSlotsInternal()) {
+                items[slot] = entity.getInventorySlot(slot);
+            }
+        } else {
+            items = entity.getInventory();
+        }
+        return new Snapshot(layout, items, pendingOnly ? null : entity.saveUsedRecipes(),
+                pendingOnly ? new CookingPotBlockEntity.Progress(null, null, 0, entity.getCookingDuration())
+                        : entity.progressSnapshot(), entity.getMealContainer());
     }
 
     private static CompoundTag encode(Snapshot snapshot) {
@@ -235,23 +256,39 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     }
 
     public static void loadDataIntoEntity(CookingPotBlockEntity entity, CompoundTag data) {
-        if (entity == null || data == null) {
+        if (entity != null && data != null) loadDataIntoEntity(entity, data, ItemUtils::parseStoredItem);
+    }
+
+    // A partially decoded batch cannot be published: the missing slot could be the required serving container.
+    static void loadDataIntoEntity(CookingPotBlockEntity entity, CompoundTag data,
+                                   BiFunction<Tag, Integer, ItemStack> decoder) {
+        CookingPotLayout layout = readLayout(data, entity.getLayout());
+        int version = data.getInt(DATA_VERSION, -1);
+        ItemStack[] items = layout == null ? null : new ItemStack[layout.size()];
+        ItemStack container = null;
+        try {
+            if (layout == null) throw new IllegalArgumentException("slot_layout");
+            Tag raw = data.get(ITEMS);
+            if (raw != null) {
+                if (!(raw instanceof ListTag list) || list.size() > items.length) {
+                    throw new IllegalArgumentException(ITEMS);
+                }
+                for (int i = 0; i < list.size(); i++) {
+                    CompoundTag entry = list.getCompound(i);
+                    int slot = entry == null ? -1 : entry.getInt("slot", -1);
+                    if (slot < 0 || slot >= items.length || items[slot] != null) {
+                        throw new IllegalArgumentException("slot " + slot);
+                    }
+                    items[slot] = StoredStationItem.requireStoredItem(entry, version, decoder);
+                }
+            }
+            Tag required = data.get(MEAL_CONTAINER);
+            if (required != null) container = StoredStationItem.requireStoredItem(required, version, decoder);
+        } catch (RuntimeException failure) {
+            entity.preserveInventory(data);
+            StoredStationItem.warnLockedInventory("cooking_pot", entity.getWorld(), entity.getPosKey(), version, failure);
             return;
         }
-
-        int dataVersion = data.getInt(DATA_VERSION, Config.itemDataFixerUpperFallbackVersion());
-        ListTag itemList = Optional.ofNullable(data.getList(ITEMS)).orElseGet(ListTag::new);
-        CookingPotLayout layout = readLayout(data, entity.getLayout());
-        ItemStack[] items = new ItemStack[layout.size()];
-        for (int i = 0; i < itemList.size(); i++) {
-            CompoundTag slotTag = itemList.getCompound(i);
-            int slot = slotTag.getInt("slot");
-            if (slot >= 0 && slot < items.length) {
-                items[slot] = ItemUtils.parseStoredItem(slotTag, dataVersion);
-            }
-        }
-        Tag mealContainerTag = data.get(MEAL_CONTAINER);
-        ItemStack container = mealContainerTag == null ? null : ItemUtils.parseStoredItem(mealContainerTag, dataVersion);
         entity.restoreInventory(layout, items, data.getCompound(RECIPES_USED), readProgress(data), container);
     }
 
@@ -265,17 +302,26 @@ public final class CookingPotBlockEntityController extends BlockEntityController
         data.put(LAYOUT, tag);
     }
 
-    static CookingPotLayout readLayout(CompoundTag data, CookingPotLayout current) {
-        CompoundTag tag = data.getCompound(LAYOUT);
-        if (tag == null) return current;
-        if (tag.getBoolean("default")) return CookingPotLayout.DEFAULT;
+    /** Only legacy records without a layout inherit the current configuration. Null means unsafe to interpret. */
+    public static CookingPotLayout readLayout(CompoundTag data, CookingPotLayout current) {
+        Tag raw = data.get(LAYOUT);
+        if (raw == null) return current;
+        // Default and custom layouts with the same counts can give a slot different meanings.
+        if (!(raw instanceof CompoundTag tag) || !(tag.get("default") instanceof ByteTag flag)
+                || (flag.getAsByte() != 0 && flag.getAsByte() != 1)) return null;
         int input = tag.getInt("input");
         int pending = tag.getInt("pending");
         int output = tag.getInt("output");
-        int container = tag.getInt("container");
+        int container = tag.getInt("container", -1);
         if (input < 1 || pending < 1 || output < 1 || container < 0
-                || (long) input + pending + output + container > 54) {
-            return current;
+                || (long) input + pending + output + container > CookingPotLayout.MAX_SLOTS) {
+            return null;
+        }
+        if (tag.getBoolean("default")) {
+            CookingPotLayout defaults = CookingPotLayout.DEFAULT;
+            return input == defaults.inputSlotsInternal().length && pending == defaults.pendingOutputSlotsInternal().length
+                    && output == defaults.outputSlotsInternal().length && container == defaults.containerSlotsInternal().length
+                    ? defaults : null;
         }
         return CookingPotLayout.custom(input, pending, output, container);
     }
@@ -317,7 +363,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
             clearDirtySlots();
             shadowOwner = entity;
         }
-        if (!this.layout.equals(entity.getLayout())) {
+        if (entity.isInventoryLocked() || !this.layout.equals(entity.getLayout())) {
             Arrays.fill(this.items, Item.empty());
             Arrays.fill(this.entityBaseline, null);
             Arrays.fill(this.nonCeOriginal, null);
@@ -379,7 +425,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
         synchronized (entity.getLock()) {
             if (entity != shadowOwner || CookingPotBlockBehavior.getBlockEntity(world, posKey) != entity) return;
-            if (!this.layout.equals(entity.getLayout())) {
+            if (entity.isInventoryLocked() || !this.layout.equals(entity.getLayout())) {
                 refreshFromEntity(entity);
                 return;
             }
@@ -700,6 +746,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     @Override
     public void clearContent() {
+        if (unavailable()) return;
         Arrays.fill(this.items, Item.empty());
         Arrays.fill(this.nonCeOriginal, null);
         this.mealContainer = null;
@@ -759,7 +806,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     }
 
     public boolean canTakeItem(Object into, int slot, Item item) {
-        return layout.isOutputSlot(slot) && !reserved(slot);
+        return !unavailable() && layout.isOutputSlot(slot) && !reserved(slot);
     }
 
     private boolean reserved(int slot) {
@@ -782,7 +829,7 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     @Override
     public boolean canPlaceItemThroughFace(int slot, Item stack, Direction direction) {
-        if (isNestingHazard(stack)) {
+        if (unavailable() || isNestingHazard(stack)) {
             return false;
         }
         return direction == Direction.UP ? layout.isInputSlot(slot) : layout.isContainerSlot(slot);
@@ -790,11 +837,16 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     @Override
     public boolean canTakeItemThroughFace(int slot, Item stack, Direction direction) {
-        return direction == Direction.UP ? layout.isInputSlot(slot) : layout.isOutputSlot(slot) && !reserved(slot);
+        return !unavailable() && (direction == Direction.UP ? layout.isInputSlot(slot) : layout.isOutputSlot(slot) && !reserved(slot));
+    }
+
+    private boolean unavailable() {
+        CookingPotBlockEntity owner = shadowOwner;
+        return pendingData.get() != null || applyingPendingLoad.get() || (owner != null && owner.isInventoryLocked());
     }
 
     private boolean isValidSlot(int slot) {
-        return slot >= 0 && slot < this.items.length;
+        return slot >= 0 && slot < this.items.length && !unavailable();
     }
 
     private World getBukkitWorld() {

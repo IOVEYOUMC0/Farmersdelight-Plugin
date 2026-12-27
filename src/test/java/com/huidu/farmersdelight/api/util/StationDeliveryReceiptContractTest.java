@@ -22,10 +22,16 @@ class StationDeliveryReceiptContractTest {
     @Test
     void heldContainerServingRestoresMealAndDoesNotConsumeContainerOnRefusal() throws IOException {
         String source = read("src/main/java/com/huidu/farmersdelight/block/behavior/CookingPotBlockBehavior.java");
-        int receipt = source.indexOf("ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), meal)");
-        int refusal = source.indexOf("restoreHeldContainerMealAfterFailedDelivery(taken)", receipt);
+        int reserve = source.indexOf("blockEntity.deliverHeldServing(heldItem,");
+        int receipt = source.indexOf("ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), portion)", reserve);
+        int refusal = source.indexOf("if (meal == null) return true;", receipt);
         int consumeContainer = source.indexOf("heldItem.setAmount(heldItem.getAmount() - 1);", receipt);
-        assertTrue(receipt >= 0 && refusal > receipt && consumeContainer > refusal);
+        assertTrue(reserve >= 0 && receipt > reserve && refusal > receipt && consumeContainer > refusal);
+        String entity = read("src/main/java/com/huidu/farmersdelight/block/behavior/CookingPotBlockEntity.java");
+        int deliver = entity.indexOf("delivered = delivery.test(portion.clone())");
+        int confirmed = entity.indexOf("if (delivered)", deliver);
+        int debit = entity.indexOf("removePortion(slot, portion.getAmount())", deliver);
+        assertTrue(deliver >= 0 && confirmed > deliver && debit > confirmed);
     }
 
     @Test

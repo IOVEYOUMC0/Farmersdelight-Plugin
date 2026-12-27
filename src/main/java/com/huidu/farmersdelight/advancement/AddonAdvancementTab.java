@@ -60,7 +60,7 @@ public final class AddonAdvancementTab {
     }
 
     public boolean isLoaded() {
-        return tab != null && tab.isInitialised();
+        return tab != null && tab.isActive();
     }
 
     public int getLoadedCount() {
@@ -68,11 +68,16 @@ public final class AddonAdvancementTab {
     }
 
     public boolean load() {
+        if (AdvancementManager.TAB.equals(tabName)) return false;
         try {
             UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-            if (api.isAdvancementTabRegistered(tabName)) {
-                // The client may have discarded the virtual tree, so do not send remove packets for it.
-                api.unregisterAdvancementTab(tabName, false);
+            AdvancementTab existing = api.getAdvancementTab(tabName);
+            if (existing != null) {
+                if (existing.getOwningPlugin() != plugin || !AutomaticAdvancementLayout.isSupported()) {
+                    throw new IllegalStateException("Advancement namespace already in use: " + tabName);
+                }
+                // A replacement can change the parent chain or omit previously visible nodes.
+                api.unregisterAdvancementTab(tabName, true);
             }
             tab = api.createAdvancementTab(tabName);
             buildTree();
@@ -183,7 +188,7 @@ public final class AddonAdvancementTab {
         RootAdvancement root = new RootAdvancement(tab, rootDef.id(), display(rootDef), background) {
             @Override
             public void giveReward(@NotNull Player player) {
-                awardExperience(player, rootExperience);
+                AdvancementManager.awardExperience(plugin, player, rootExperience);
             }
         };
         byId.put(rootDef.id(), root);
@@ -211,31 +216,19 @@ public final class AddonAdvancementTab {
 
                         @Override
                         public void giveReward(@NotNull Player player) {
-                            awardExperience(player, def.experience());
+                            AdvancementManager.awardExperience(plugin, player, def.experience());
                         }
                     };
             byId.put(def.id(), built);
             all.add(built);
         }
 
-        // Use UAA's vanilla tidy-tree layout so CE-pack advancement positions follow their parent graph.
-        tab.registerAdvancements(root, all, true);
+        AutomaticAdvancementLayout.register(tab, root, all);
         tab.automaticallyShowToPlayers();
         // Recorded only once the tab is actually registered, so a build that threw part-way does not become the
         // baseline the next build compares against.
         GATED_OFF_BY_TAB.put(tabName, AdvancementGate.logChanges(tabName, GATED_OFF_BY_TAB.get(tabName),
                 currentGatedOff));
-    }
-
-    /**
-     * Gives the completion experience through the upstream giveReward hook, on the player's own thread: the
-     * recipient can differ from the thread that completed the advancement (unredeemed replays pick an online member).
-     */
-    private void awardExperience(Player player, int experience) {
-        if (experience <= 0 || player == null) {
-            return;
-        }
-        plugin.scheduler().runForEntity(player, () -> player.giveExp(experience));
     }
 
     private static String unresolvedIds(Map<String, AdvancementDef> defsById) {
@@ -260,7 +253,7 @@ public final class AddonAdvancementTab {
 
             @Override
             public void giveReward(@NotNull Player player) {
-                awardExperience(player, def.experience());
+                AdvancementManager.awardExperience(plugin, player, def.experience());
             }
         };
         Map<String, TaskAdvancement> taskMap = new HashMap<>();
@@ -276,8 +269,7 @@ public final class AddonAdvancementTab {
     }
 
     private AdvancementDisplay display(AdvancementDef def) {
-        // The tab is registered with the automatic layout, so these coordinates only have to satisfy the display
-        // validator: a negative or non-finite value in a content pack used to throw and take the page with it.
+        // Stock builds render these coordinates directly. Both variants reject invalid coordinates.
         float x = sanitizeCoordinate(def.x());
         float y = sanitizeCoordinate(def.y());
         ItemStack icon = def.icon() != null && !def.icon().getType().isAir()
@@ -287,10 +279,7 @@ public final class AddonAdvancementTab {
                 frameOf(def.frame()), def.showToast(), def.announceChat(), x, y);
     }
 
-    /**
-     * Coordinates the display validator accepts. The addon tab is registered with the automatic layout, so an
-     * unusable value only has to stop mattering instead of failing the whole page.
-     */
+    /** One unusable coordinate must not prevent the rest of the page from loading. */
     private static float sanitizeCoordinate(float value) {
         return Float.isFinite(value) && value >= 0.0f ? value : 0.0f;
     }
@@ -478,16 +467,12 @@ public final class AddonAdvancementTab {
 
     private void disposeQuietly() {
         try {
-            UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-            if (api.isAdvancementTabRegistered(tabName)) {
-                // deleteClient=false: the client may still be showing this tab and UAA prefers keeping it,
-                // since the client discards the virtual tree on its own after a datapack reload.
-                api.unregisterAdvancementTab(tabName, false);
-            }
-        } catch (Exception ignored) {
+            AdvancementManager.dispose(UltimateAdvancementAPI.getInstance(plugin), tab);
+        } catch (Exception | LinkageError ignored) {
             // UAA already unloaded / not enabled
         }
         tab = null;
+        rootAwarded.clear();
         byId.clear();
         multiTasks.clear();
     }

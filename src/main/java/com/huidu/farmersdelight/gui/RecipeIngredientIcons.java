@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import com.huidu.farmersdelight.util.CommonTagResolver;
+import com.huidu.farmersdelight.util.GenerationCache;
 import com.huidu.farmersdelight.util.ItemUtils;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.util.UniqueKey;
@@ -19,40 +20,42 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+import java.util.function.Predicate;
 import com.huidu.farmersdelight.config.DebugCategory;
 
 public final class RecipeIngredientIcons {
 
-    // Item build cache. Values are cloned in and out so callers can freely mutate the returned meta.
-    private static final Map<Key, ItemStack> itemCache = new ConcurrentHashMap<>();
-    // Resolved tag ingredient option list (build cost O(items x excludedTags x items) plus CE item creation)
+    // Only return clones of built templates. A full cache still serves uncached values.
+    private static final GenerationCache<Key, ItemStack> itemCache = new GenerationCache<>(4096);
+    // Resolved tag ingredient option list (build cost tag membership plus CE item creation)
     // is fixed per tag ingredient; cache the result and clear on reload. Callers get clones.
-    private static final Map<RecipeIngredient.Tag, List<ItemStack>> tagOptionsCache = new ConcurrentHashMap<>();
+    private static final GenerationCache<RecipeIngredient.Tag, List<ItemStack>> tagOptionsCache = new GenerationCache<>(1024);
     // Choice ingredient display options are likewise fixed. Choice is a record (value equality), safe as a key.
-    private static final Map<RecipeIngredient.Choice, List<ItemStack>> choiceOptionsCache = new ConcurrentHashMap<>();
+    private static final GenerationCache<RecipeIngredient.Choice, List<ItemStack>> choiceOptionsCache = new GenerationCache<>(2048);
     private static final Collator DISPLAY_NAME_COLLATOR = Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
 
     private RecipeIngredientIcons() {
     }
 
     public static void clearCaches() {
-        itemCache.clear();
-        tagOptionsCache.clear();
-        choiceOptionsCache.clear();
+        itemCache.invalidate();
+        tagOptionsCache.invalidate();
+        choiceOptionsCache.invalidate();
     }
 
     public static void clearItemCache() {
-        itemCache.clear();
+        itemCache.invalidate();
     }
 
     public static ItemStack createItemFromKey(Key key) {
-        ItemStack cached = itemCache.get(key);
-        if (cached != null) return cached.clone();
+        return itemCache.get(0, key, RecipeIngredientIcons::buildTemplate).clone();
+    }
+
+    private static ItemStack buildTemplate(Key key) {
         try {
             ItemStack customItem = ItemUtils.createItem(key);
             if (customItem != null) {
-                itemCache.put(key, customItem.clone());
                 return customItem;
             }
 
@@ -60,9 +63,7 @@ public final class RecipeIngredientIcons {
             if (materialKey != null) {
                 Material material = Registry.MATERIAL.get(materialKey);
                 if (material != null) {
-                    ItemStack item = new ItemStack(material);
-                    itemCache.put(key, item.clone());
-                    return item;
+                    return new ItemStack(material);
                 }
             }
         } catch (Exception e) {
@@ -73,9 +74,7 @@ public final class RecipeIngredientIcons {
         }
         // On resolution failure (no hit in either CE or the vanilla registry), cache the BARRIER sentinel too, to avoid
         // re-running the CraftEngine + registry lookup every time. All callers treat BARRIER as "unresolved/skip", and it is invalidated when the cache is cleared.
-        ItemStack barrier = new ItemStack(Material.BARRIER);
-        itemCache.put(key, barrier.clone());
-        return barrier;
+        return new ItemStack(Material.BARRIER);
     }
 
     public static String buildIngredientDisplayKey(ItemStack item) {
@@ -84,10 +83,12 @@ public final class RecipeIngredientIcons {
 
     public static List<ItemStack> sortIngredientDisplayItems(Collection<ItemStack> items) {
         List<ItemStack> sorted = new ArrayList<>(items);
+        if (sorted.size() < 2) return sorted;
+        Collator collator = (Collator) DISPLAY_NAME_COLLATOR.clone();
+        var names = new java.util.IdentityHashMap<ItemStack, String>();
+        for (ItemStack item : sorted) names.put(item, ItemUtils.getDisplayName(item, (String) null));
         sorted.sort((left, right) -> {
-            String leftName = ItemUtils.getDisplayName(left, (String) null);
-            String rightName = ItemUtils.getDisplayName(right, (String) null);
-            int displayCompare = DISPLAY_NAME_COLLATOR.compare(leftName, rightName);
+            int displayCompare = collator.compare(names.get(left), names.get(right));
             if (displayCompare != 0) {
                 return displayCompare;
             }
@@ -104,17 +105,29 @@ public final class RecipeIngredientIcons {
         return sorted;
     }
 
+    private static List<ItemStack> tagOptions(RecipeIngredient.Tag tag) {
+        return tagOptionsCache.get(CommonTagResolver.version(), tag, RecipeIngredientIcons::computeTagIngredientOptions);
+    }
+
     public static List<ItemStack> resolveTagIngredientOptions(RecipeIngredient.Tag tagIngredient) {
-        List<ItemStack> cached = tagOptionsCache.computeIfAbsent(tagIngredient, RecipeIngredientIcons::computeTagIngredientOptions);
-        List<ItemStack> copy = new ArrayList<>(cached.size());
-        for (ItemStack item : cached) {
-            copy.add(item.clone());
+        return resolveTagIngredientOptionsPreview(tagIngredient, Integer.MAX_VALUE);
+    }
+
+    /** Search only reads templates. GUI slots always get their own copies via the public methods. */
+    static boolean matchesTagPreview(RecipeIngredient.Tag tag, int limit, Predicate<ItemStack> readOnlyMatch) {
+        return matchesTagPreview(tagOptions(tag), limit, readOnlyMatch);
+    }
+
+    static boolean matchesTagPreview(List<ItemStack> options, int limit, Predicate<ItemStack> readOnlyMatch) {
+        int count = Math.min(limit, options.size());
+        for (int i = 0; i < count; i++) {
+            if (readOnlyMatch.test(options.get(i))) return true;
         }
-        return copy;
+        return false;
     }
 
     public static List<ItemStack> resolveTagIngredientOptionsPreview(RecipeIngredient.Tag tagIngredient, int limit) {
-        List<ItemStack> cached = tagOptionsCache.computeIfAbsent(tagIngredient, RecipeIngredientIcons::computeTagIngredientOptions);
+        List<ItemStack> cached = tagOptions(tagIngredient);
         int count = Math.min(limit, cached.size());
         List<ItemStack> copy = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
@@ -124,7 +137,7 @@ public final class RecipeIngredientIcons {
     }
 
     public static int resolveTagIngredientOptionsSize(RecipeIngredient.Tag tagIngredient) {
-        return tagOptionsCache.computeIfAbsent(tagIngredient, RecipeIngredientIcons::computeTagIngredientOptions).size();
+        return tagOptions(tagIngredient).size();
     }
 
     public static List<ItemStack> resolveIngredientOptions(RecipeIngredient ingredient) {
@@ -143,7 +156,7 @@ public final class RecipeIngredientIcons {
         if (ingredient instanceof RecipeIngredient.Choice choiceIngredient) {
             // Hit the cache (the computed result is not cloned), clone each and return, with semantics identical to resolveTagIngredientOptions,
             // avoiding shared ItemStacks polluting the cache when placed in the GUI and given meta.
-            List<ItemStack> cached = choiceOptionsCache.computeIfAbsent(choiceIngredient, RecipeIngredientIcons::computeChoiceOptions);
+            List<ItemStack> cached = choiceOptionsCache.get(CommonTagResolver.version(), choiceIngredient, RecipeIngredientIcons::computeChoiceOptions);
             List<ItemStack> copy = new ArrayList<>(cached.size());
             for (ItemStack item : cached) {
                 copy.add(item.clone());
@@ -158,35 +171,20 @@ public final class RecipeIngredientIcons {
         FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
         Map<String, ItemStack> uniqueDisplays = new LinkedHashMap<>();
         for (UniqueKey uniqueKey : plugin.getCraftEngine().itemManager().itemIdsByTag(tagIngredient.key())) {
-            if (tagIngredient.excludedItems().contains(uniqueKey.key())) {
-                continue;
-            }
-            boolean blockedByTag = false;
-            for (Key excludedTag : tagIngredient.excludedTags()) {
-                if (plugin.getCraftEngine().itemManager().itemIdsByTag(excludedTag).stream()
-                        .anyMatch(candidate -> candidate.key().equals(uniqueKey.key()))) {
-                    blockedByTag = true;
-                    break;
-                }
-            }
-            if (blockedByTag) {
-                continue;
-            }
+            if (tagIngredient.excludedItems().contains(uniqueKey.key())) continue;
             ItemStack item = createItemFromKey(uniqueKey.key());
             if (item == null || item.getType().isAir() || item.getType() == Material.BARRIER) {
                 continue;
             }
             uniqueDisplays.putIfAbsent(uniqueKey.toString(), item);
         }
-        for (ItemStack item : ItemUtils.createVanillaTagDisplayItems(
-                tagIngredient.key(),
-                tagIngredient.excludedItems(),
-                tagIngredient.excludedTags())) {
+        for (ItemStack item : ItemUtils.createVanillaTagDisplayItems(tagIngredient.key(), Set.of(), Set.of())) {
             uniqueDisplays.putIfAbsent(buildIngredientDisplayKey(item), item);
         }
         // Expand registered tag (c:... and addon) members from the central registry; CE has no native c: tags.
         if (CommonTagResolver.isCommonTag(tagIngredient.key().toString())) {
             for (String memberId : CommonTagResolver.getMembers(tagIngredient.key())) {
+                if (uniqueDisplays.containsKey(memberId)) continue;
                 // ItemUtils.createItem routes mmoitems:/custom/vanilla ids, unlike createItemFromKey.
                 ItemStack item = ItemUtils.createItem(memberId);
                 if (item == null || item.getType().isAir() || item.getType() == Material.BARRIER) {
@@ -195,7 +193,20 @@ public final class RecipeIngredientIcons {
                 uniqueDisplays.putIfAbsent(buildIngredientDisplayKey(item), item);
             }
         }
+        // A CE member can be excluded by an FD tag and vice versa. Check the merged candidates
+        // with the same rule as both stations, without expanding whole exclusion tags per preview.
+        filterTagExclusions(uniqueDisplays.values(), tagIngredient, ItemUtils::matchesItemTag);
         return sortIngredientDisplayItems(uniqueDisplays.values());
+    }
+
+    @FunctionalInterface
+    interface TagMatcher {
+        boolean matches(ItemStack item, Key key, Set<Key> excludedItems, Set<Key> excludedTags);
+    }
+
+    static void filterTagExclusions(Collection<ItemStack> candidates, RecipeIngredient.Tag tag, TagMatcher matcher) {
+        if (tag.excludedItems().isEmpty() && tag.excludedTags().isEmpty()) return;
+        candidates.removeIf(item -> !matcher.matches(item, tag.key(), tag.excludedItems(), tag.excludedTags()));
     }
 
     private static List<ItemStack> computeChoiceOptions(RecipeIngredient.Choice choiceIngredient) {

@@ -58,7 +58,7 @@ public class TickManager {
     }
     private final Map<ActiveBlock, Long> lastProcessedTicks = new ConcurrentHashMap<>();
     private final Map<ActiveBlock, Long> progressDisplayLastUpdateTicks = new ConcurrentHashMap<>();
-    // Heat source checks (two CE state fetches: isHeatSource + isConductor) are cached per block and
+    // Heat source checks are cached per block and
     // only refreshed every HEAT_SOURCE_CHECK_INTERVAL_TICKS; a block-below heat source rarely changes.
     private final Map<ActiveBlock, Long> heatSourceLastCheckTicks = new ConcurrentHashMap<>();
     private static final int HEAT_SOURCE_CHECK_INTERVAL_TICKS = 10;
@@ -699,7 +699,7 @@ public class TickManager {
         }
         
         CookingPotBlockEntity entity = CookingPotBlockBehavior.getBlockEntity(world, posKey);
-        if (entity == null) {
+        if (entity == null || entity.isInventoryLocked()) {
             unregisterCookingPotBlock(activeBlock, world, posKey);
             CookingPotBlockBehavior.removeProgressDisplay(world, posKey);
             return;
@@ -726,16 +726,8 @@ public class TickManager {
         } else {
             // Resolved only on a cache miss: world.getBlockAt builds a Location per call, and at the default
             // 10-tick interval against a 4-tick pass the cached branch answers two passes out of three.
-            Block blockBelow = world.getBlockAt(posKey.x(), posKey.y() - 1, posKey.z());
-            // Pre-fetch the CE state of blockBelow once, then share it across isHeatSource
-            // and isConductor to avoid two independent CraftEngineBlocks.getCustomBlockState()
-            // calls on the same block.
-            ImmutableBlockState belowState = CraftEngineBlocks.getCustomBlockState(blockBelow);
-            hasHeat = plugin.getHeatSourceConfig().isHeatSource(blockBelow, belowState);
-            if (!hasHeat && plugin.getHeatSourceConfig().isConductor(blockBelow, belowState)) {
-                Block blockTwoBelow = world.getBlockAt(posKey.x(), posKey.y() - 2, posKey.z());
-                hasHeat = plugin.getHeatSourceConfig().isHeatSource(blockTwoBelow);
-            }
+            hasHeat = posKey.y() > world.getMinHeight() && plugin.getHeatSourceConfig()
+                    .heatsStation(world.getBlockAt(posKey.x(), posKey.y() - 1, posKey.z()), true);
             heatSourceLastCheckTicks.put(activeBlock, currentTickForHeat);
         }
 

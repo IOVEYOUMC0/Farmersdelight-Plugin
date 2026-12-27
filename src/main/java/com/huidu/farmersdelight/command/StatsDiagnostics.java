@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.command;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager.StorageStatus;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
 import com.huidu.farmersdelight.util.scheduler.AsyncSnapshot;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
@@ -58,7 +59,7 @@ final class StatsDiagnostics {
             for (Path file : entries) {
                 if (++scanned > 256) return count + "+";
                 String name = file.getFileName().toString();
-                if ((name.endsWith(".items") || name.endsWith(".pot.nbt")) && Files.isRegularFile(file)) count++;
+                if (StationDropRecovery.isPendingArchive(name) && Files.isRegularFile(file)) count++;
             }
             return Integer.toString(count);
         } catch (NoSuchFileException absent) {
@@ -71,7 +72,7 @@ final class StatsDiagnostics {
     static void show(CommandSender sender, int pot, int board, StorageStatus storage, AsyncSnapshot pool,
                      boolean restart, List<AddonReport> addons) {
         send(sender, message(sender, "command.doctor_recipes", Map.of("pot", pot, "board", board)));
-        String state = storage.failed() ? "failed" : storage.ready() ? "ready" : "idle";
+        String state = storage.failed() ? "failed" : !storage.enabled() ? "disabled" : storage.ready() ? "ready" : "idle";
         send(sender, message(sender, "command.doctor_storage", Map.of(
                 "enabled", message(sender, storage.enabled() ? "command.doctor_on" : "command.doctor_off"),
                 "state", message(sender, "command.doctor_" + state),
@@ -79,9 +80,8 @@ final class StatsDiagnostics {
         send(sender, message(sender, "command.doctor_pool", Map.of("queued", pool.queueDepth(),
                 "inflight", pool.inFlight(), "rejected", pool.rejected())));
         if (pool.rejected() > 0) send(sender, message(sender, "command.doctor_rejections"));
-        long declared = addons.stream().filter(a -> a.state() == AddonReport.State.REGISTERED
-                && a.compatibility() == AddonReport.Compatibility.COMPATIBLE).count();
-        send(sender, message(sender, "command.doctor_addons", Map.of("count", declared, "total", addons.size())));
+        AddonReport.Summary summary = AddonReport.Summary.of(addons);
+        send(sender, message(sender, "command.doctor_addons", summary.placeholders(summary.compatible())));
         if (restart) send(sender, message(sender, "command.doctor_restart"));
     }
 }

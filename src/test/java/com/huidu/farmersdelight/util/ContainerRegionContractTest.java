@@ -34,12 +34,23 @@ class ContainerRegionContractTest {
             assertTrue(end > hook, behavior + ": the hook still returns the controller's container");
 
             String body = source.substring(hook, end);
-            int guard = body.indexOf("CustomBlockUtils.ownsBlockRegion(plugin, world, pos)");
-            int lookup = body.indexOf("getBlockEntityAtIfLoaded(pos)");
+            int guard = body.indexOf("BlockEntity blockEntity = CustomBlockUtils.hopperBlockEntity(plugin, world, pos);");
             assertTrue(guard > 0, behavior + ": the hopper container hook has no region check");
-            assertTrue(lookup > guard, behavior + ": the region check must run before the block entity is read");
-            assertTrue(body.contains("return null;"), behavior + ": a foreign region must get no container");
+            assertTrue(!body.contains("getBlockEntityAtIfLoaded(") && !body.contains("getCEWorld(")
+                    && !body.contains("getBlockEntity("), behavior + ": the hook must not bypass the shared guard");
+            assertTrue(body.substring(guard).replaceAll("\\s+", " ").contains("if (blockEntity == null) { return null; }"),
+                    behavior + ": a foreign region must get no container");
         }
+        String utils = read("src/main/java/com/huidu/farmersdelight/util/CustomBlockUtils.java");
+        int helper = utils.indexOf("public static BlockEntity hopperBlockEntity(");
+        assertTrue(helper >= 0);
+        String body = utils.substring(helper, utils.indexOf("\n    }", helper));
+        int guard = body.indexOf("if (!ownsBlockRegion(plugin, world, pos)) return null;");
+        int world = body.indexOf("getCEWorld(world)");
+        int lookup = body.indexOf("getBlockEntityAtIfLoaded(pos)");
+        assertTrue(guard > 0 && world > guard && lookup > world,
+                "the region check must precede both the CE world and the loaded block entity reads");
+        assertTrue(body.contains("ceWorld == null ? null :"), "unloaded worlds must fail closed");
     }
 
     @Test

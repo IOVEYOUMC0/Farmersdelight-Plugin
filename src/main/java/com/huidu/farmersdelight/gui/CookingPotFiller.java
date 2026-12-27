@@ -1,7 +1,6 @@
 package com.huidu.farmersdelight.gui;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
 import com.huidu.farmersdelight.config.DebugCategory;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
@@ -9,6 +8,7 @@ import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.manager.TickManager;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
+import com.huidu.farmersdelight.recipe.CookingPotRecipeManager;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import com.huidu.farmersdelight.util.ItemUtils;
 import net.kyori.adventure.text.Component;
@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -69,6 +70,8 @@ final class CookingPotFiller {
     }
 
     private FillResult fill(Player player, PotFillPlan.Mode mode, CookingPotRecipe recipe, BooleanSupplier active) {
+        CookingPotRecipeManager recipes = plugin.getCookingPotRecipes();
+        long generation = recipes.recipeGeneration();
         if (!valid(player, recipe)) return unavailable(player);
         var behavior = CookingPotBlockBehavior.getBlockBehavior(cookingPotLocation);
         if (behavior == null || !behavior.canPlayerOpen(player, cookingPotLocation.getBlock())) return unavailable(player);
@@ -82,12 +85,15 @@ final class CookingPotFiller {
         for (int i = 0; i < before.length; i++) {
             if (before[i] != null) before[i] = before[i].clone();
         }
-        var matches = IngredientMatchMemo.<ItemStack, RecipeIngredient>of(
-                plugin.getCookingPotRecipes()::matchesIngredient, RecipeIngredient::stableKey);
         ItemStack container = recipe.getContainer();
-        var plan = PotFillPlan.create(mode, recipe.getIngredients(), matches,
-                recipe.needsContainer() ? item -> sameRecipeItem(container, item) : null,
-                layout, pot, before, inventory.getMaxStackSize());
+        if (recipe.needsContainer() && (container == null || container.isEmpty())) return unavailable(player);
+        Predicate<ItemStack> acceptsContainer = recipe.needsContainer()
+                ? item -> CookingPotBlockEntity.isSameContainer(container, item) : null;
+        var checked = PotFillValidation.planFill(recipes, generation, recipeGroupId, recipe, mode, layout, pot, before,
+                inventory.getMaxStackSize(), acceptsContainer);
+        if (checked.conflict() != null) return conflict(player, checked.conflict());
+        var plan = checked.plan();
+        if (plan == null) return notice(player, I18n.getComponent("gui.recipe.fill_check", player));
         switch (plan.status()) {
             case MISSING -> { return missing(player, plan); }
             case INVENTORY_FULL -> {
@@ -100,6 +106,7 @@ final class CookingPotFiller {
         }
 
         if (!valid(player, recipe) || !active.getAsBoolean()
+                || plugin.getCookingPotRecipes() != recipes || recipes.recipeGeneration() != generation
                 || !behavior.commitRecipeFill(origin, version, plan.pot(), inventory, before, plan.storage())) {
             player.updateInventory();
             return notice(player, I18n.getComponent("gui.recipe.fill_check", player));
@@ -114,14 +121,27 @@ final class CookingPotFiller {
                 + ", returned=" + plan.returned() + ", after=" + summarizePot(origin));
         if (!plan.missing().isEmpty()) return missing(player, plan);
         if (plan.returned() > 0) player.sendActionBar(returned(player, plan.returned()));
-        if (recipe.needsContainer() && Arrays.stream(layout.containerSlots())
-                .noneMatch(slot -> sameRecipeItem(container, origin.getInventorySlot(slot)))) {
+        if (acceptsContainer != null && Arrays.stream(layout.containerSlots())
+                .mapToObj(origin::getInventorySlot).noneMatch(acceptsContainer)) {
             player.sendMessage(I18n.getComponent("gui.recipe.need_container", player)
                     .replaceText(builder -> builder.matchLiteral("{item}")
                             .replacement(ItemUtils.getTranslatableDisplayComponent(container))));
         }
         player.updateInventory();
         return new FillResult(true, FillButtonState.FILLED, null);
+    }
+
+    private FillResult conflict(Player player, CookingPotRecipe winner) {
+        boolean visible = plugin.getCookingPotRecipes().getRecipe(recipeGroupId, winner.getId()) == winner
+                && plugin.getRecipeDiscoveryManager().isUnlocked(player.getUniqueId(),
+                RecipeDiscoveryManager.TYPE_COOKING_POT, winner.getId());
+        Component name = visible
+                ? ItemUtils.getDisplayComponent(winner.getResult(), player)
+                : Component.text(I18n.get("gui.recipe.unknown", player));
+        Component message = I18n.getComponent("gui.recipe.recipe_conflict", player)
+                .replaceText(builder -> builder.matchLiteral("{recipe}").replacement(name));
+        player.sendActionBar(message);
+        return new FillResult(false, FillButtonState.CHECK, message);
     }
 
     private Component returned(Player player, int count) {
@@ -229,18 +249,6 @@ final class CookingPotFiller {
     private FillResult notice(Player player, Component message) {
         player.sendActionBar(message);
         return new FillResult(false, FillButtonState.CHECK, message);
-    }
-
-    private boolean sameRecipeItem(ItemStack expected, ItemStack actual) {
-        if (expected == null || actual == null || expected.getType().isAir() || actual.getType().isAir()) {
-            return false;
-        }
-        String expectedId = ItemUtils.getCustomItemId(expected);
-        String actualId = ItemUtils.getCustomItemId(actual);
-        if (expectedId != null || actualId != null) {
-            return expectedId != null && expectedId.equals(actualId);
-        }
-        return expected.getType() == actual.getType();
     }
 
     enum FillButtonState {

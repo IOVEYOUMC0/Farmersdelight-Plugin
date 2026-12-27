@@ -50,6 +50,13 @@ public final class CustomBlockUtils {
         return plugin.scheduler().isOwnedByCurrentRegion(new Location(world, pos.x(), pos.y(), pos.z()));
     }
 
+    /** A native hopper may tick in a neighboring region. Refuse it before any CE world lookup. */
+    public static BlockEntity hopperBlockEntity(FarmersDelightPlugin plugin, World world, BlockPos pos) {
+        if (!ownsBlockRegion(plugin, world, pos)) return null;
+        CEWorld ceWorld = getCEWorld(world);
+        return ceWorld == null ? null : ceWorld.getBlockEntityAtIfLoaded(pos);
+    }
+
     private CustomBlockUtils() {
     }
 
@@ -156,7 +163,8 @@ public final class CustomBlockUtils {
     private static final AtomicBoolean CE_WORLD_LOAD_FAILURE_LOGGED = new AtomicBoolean();
 
     public static CEWorld getCEWorld(World world) {
-        if (world == null) {
+        // Loading BukkitWorldManager itself requires a bootstrapped server.
+        if (world == null || Bukkit.getServer() == null) {
             return null;
         }
         BukkitWorldManager worldManager = BukkitWorldManager.instance();

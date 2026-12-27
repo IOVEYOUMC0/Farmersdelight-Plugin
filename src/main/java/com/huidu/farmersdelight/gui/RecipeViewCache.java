@@ -1,8 +1,9 @@
 package com.huidu.farmersdelight.gui;
 
+import com.huidu.farmersdelight.util.CommonTagResolver;
+import com.huidu.farmersdelight.util.GenerationCache;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -15,7 +16,7 @@ import java.util.function.Supplier;
 final class RecipeViewCache {
 
     private static volatile RecipeViewGuiConfig config;
-    private static final Map<String, ItemStack> recipeListDisplayCache = new ConcurrentHashMap<>();
+    private static final GenerationCache<String, ItemStack> recipeListDisplayCache = new GenerationCache<>(4096);
     private static final Set<String> warnedMissingCustomCookingPotDetailConfigs = ConcurrentHashMap.newKeySet();
     private static final Set<String> warnedCookingPotDetailCapacityConfigs = ConcurrentHashMap.newKeySet();
 
@@ -37,8 +38,8 @@ final class RecipeViewCache {
     }
 
     /** Built list display items, keyed by recipe type, group, preview count, recipe id, locale and bookmark hint. */
-    static Map<String, ItemStack> displayCache() {
-        return recipeListDisplayCache;
+    static ItemStack displayItem(String key, Supplier<ItemStack> build) {
+        return recipeListDisplayCache.get(CommonTagResolver.version(), key, ignored -> build.get());
     }
 
     /** True the first time this custom id is reported missing its own detail config. */
@@ -60,6 +61,6 @@ final class RecipeViewCache {
 
     /** Drops the built display items, which embed resolved names and lore from the language files. */
     static void clearDisplay() {
-        recipeListDisplayCache.clear();
+        recipeListDisplayCache.invalidate();
     }
 }

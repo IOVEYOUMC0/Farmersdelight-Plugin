@@ -1,9 +1,12 @@
 package com.huidu.farmersdelight.recipe;
 
 import net.momirealms.craftengine.core.util.Key;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,9 +16,86 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CookingPotRecipeManagerTest {
+
+    @Test
+    void candidateLookupKeepsMixedCaseChoicesWithoutRelaxingTheFinalProviderCheck() {
+        var input = new ItemStack() {};
+        for (String provider : List.of("minecraft", "mmoitems", "strict")) {
+            String wanted = provider + ":WHEAT";
+            var choice = new RecipeIngredient.Choice(List.of(new RecipeIngredient.Item(Key.of(wanted)),
+                    new RecipeIngredient.Item(Key.of("minecraft:carrot"))));
+            var first = recipe("a", choice);
+            var second = recipe("b", new RecipeIngredient.Item(Key.of(provider + ":wheat")));
+            var manager = new CookingPotRecipeManager(null) {
+                @Override
+                boolean matchIngredient(ItemStack stack, RecipeIngredient ingredient) {
+                    if (ingredient instanceof RecipeIngredient.Choice) return super.matchIngredient(stack, ingredient);
+                    String id = ((RecipeIngredient.Item) ingredient).key().toString();
+                    String actual = provider + ":wheat";
+                    return provider.equals("strict") ? actual.equals(id) : actual.equalsIgnoreCase(id);
+                }
+            };
+            var index = new HashMap<String, Set<String>>();
+            manager.indexRecipe(index, first.id(), first);
+            manager.indexRecipe(index, second.id(), second);
+            var candidates = index.get(CookingPotRecipeManager.itemCandidateKey(provider + ":Wheat"));
+            assertEquals(Set.of("a", "b"), candidates);
+            assertSame(provider.equals("strict") ? second : first,
+                    manager.matchFirstRecipe(List.of(first, second), candidates, null, List.of(input)));
+        }
+    }
+
+    @Test
+    void aHigherPriorityVanillaTagSurvivesAnIndexedExactIdAndStillChecksExclusions() {
+        Key planks = Key.of("minecraft:planks");
+        Key oak = Key.of("minecraft:oak_planks");
+        Key birch = Key.of("minecraft:birch_planks");
+        var tagRecipe = new CookingPotRecipe("any_plank", List.of(new RecipeIngredient.Tag(planks)),
+                null, false, null, 0.0F, 100, null, 5);
+        var excluded = new CookingPotRecipe("except_oak",
+                List.of(new RecipeIngredient.Tag(planks, Set.of(oak), Set.of())),
+                null, false, null, 0.0F, 100, null, 10);
+        var specific = recipe("oak_only", new RecipeIngredient.Item(oak));
+        var ordered = List.of(excluded, tagRecipe, specific);
+        var defaults = new HashMap<String, Set<String>>();
+        defaults.put("#" + planks, Set.of(excluded.id(), tagRecipe.id()));
+        defaults.put(oak.toString(), new HashSet<>(Set.of(specific.id())));
+        var custom = new HashMap<String, Set<String>>();
+        custom.put("#" + planks, Set.of("custom_plank"));
+        int[] resolutions = {0};
+        CookingPotRecipeManager.indexVanillaTagMembers(defaults, Map.of("custom", custom), tag -> {
+            assertEquals(planks, tag);
+            resolutions[0]++;
+            return Set.of(oak.toString(), birch.toString());
+        });
+        assertEquals(1, resolutions[0]);
+        assertEquals(Set.of("except_oak", "any_plank", "oak_only"), defaults.get(oak.toString()));
+        assertEquals(Set.of("except_oak", "any_plank"), defaults.get(birch.toString()));
+        assertEquals(Set.of("except_oak", "any_plank"), defaults.get("#" + planks));
+        assertEquals(Set.of("custom_plank"), custom.get(oak.toString()));
+
+        ItemStack oakStack = new ItemStack() {};
+        ItemStack customStack = new ItemStack() {};
+        var manager = new CookingPotRecipeManager(null) {
+            @Override
+            boolean matchIngredient(ItemStack stack, RecipeIngredient ingredient) {
+                if (stack != oakStack) return false;
+                if (ingredient instanceof RecipeIngredient.Tag tag) {
+                    return tag.key().equals(planks) && !tag.excludedItems().contains(oak);
+                }
+                return ingredient instanceof RecipeIngredient.Item item && item.key().equals(oak);
+            }
+        };
+        Set<String> candidates = defaults.get(oak.toString());
+        assertSame(tagRecipe, manager.matchFirstRecipe(ordered, candidates, null, List.of(oakStack)));
+        assertSame(specific, manager.matchFirstRecipe(List.of(excluded, specific), candidates, null, List.of(oakStack)));
+        assertNull(manager.matchFirstRecipe(ordered, candidates, null, List.of(customStack)),
+                "a custom item sharing the vanilla material must still satisfy the full predicate");
+    }
 
     // "container: none" (also "air" or an empty string) is how a recipe declares that it needs no container even
     // though its result declares a remainder, so the loader must not infer one for those entries. A real item id,
@@ -137,6 +217,52 @@ class CookingPotRecipeManagerTest {
     }
 
     @Test
+    void publishedMatcherPathReturnsTheRecipeWithoutAStubManager() {
+        CookingPotRecipe recipe = recipe("published");
+        CookingPotRecipeManager manager = new CookingPotRecipeManager(null);
+        manager.restorePublished(new CookingPotRecipeManager.PublishedState(
+                Map.of(recipe.getId(), recipe), Map.of(), Map.of(), Map.of(), List.of(recipe),
+                Map.of(), Map.of(), Map.of(), Set.of(), 0, false));
+
+        // matchWithCaches is the production matching core used by matchRecipe after its input/cache-key
+        // preparation. An empty synthetic recipe keeps this unit test independent of Paper's live registry,
+        // while still exercising the published snapshot, ordering and cache path instead of a stub override.
+        assertEquals(recipe, manager.matchWithCaches("published-test", List.of(), null, null));
+    }
+
+    @Test
+    void aLateResultCannotRepopulateEitherTableAfterPublicationOrExplicitClear() throws Exception {
+        var manager = new CookingPotRecipeManager(null);
+        var empty = manager.capturePublished();
+        var recipe = recipe("old");
+        for (boolean republish : List.of(true, false)) {
+            var inFlight = new java.util.AbstractList<CookingPotRecipe>() {
+                @Override
+                public CookingPotRecipe get(int index) {
+                    if (republish) manager.restorePublished(empty);
+                    else manager.clearCache();
+                    return recipe;
+                }
+
+                @Override
+                public int size() { return 1; }
+            };
+            manager.restorePublished(new CookingPotRecipeManager.PublishedState(
+                    Map.of("old", recipe), Map.of(), Map.of(), Map.of(), inFlight,
+                    Map.of(), Map.of(), Map.of(), Set.of(), 0, false));
+            long number = manager.recipeGeneration();
+            assertEquals(recipe, manager.matchWithCaches("same", List.of(), null, null));
+            assertEquals(number + (republish ? 1 : 0), manager.recipeGeneration());
+            assertTrue(cacheOf(manager).isEmpty());
+            assertTrue(missesOf(manager).isEmpty());
+            if (republish) {
+                assertNull(manager.matchWithCaches("same", List.of(), null, null));
+                assertEquals(Set.of(manager.recipeGeneration() + ":same"), missesOf(manager));
+            }
+        }
+    }
+
+    @Test
     void concurrentReadersCaptureOnePublishedGeneration() throws Exception {
         CookingPotRecipeManager manager = new CookingPotRecipeManager(null);
         var first = manager.capturePublished();
@@ -161,18 +287,16 @@ class CookingPotRecipeManagerTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, CookingPotRecipe> cacheOf(CookingPotRecipeManager manager) throws Exception {
-        return (Map<String, CookingPotRecipe>) privateField(manager, "recipeCache");
+    private static Map<?, ?> cacheOf(CookingPotRecipeManager manager) throws Exception {
+        return (Map<?, ?>) privateField(privateField(manager, "recipeMatchCache"), "hits");
     }
 
-    @SuppressWarnings("unchecked")
-    private static Set<String> missesOf(CookingPotRecipeManager manager) throws Exception {
-        return (Set<String>) privateField(manager, "recipeMisses");
+    private static Set<?> missesOf(CookingPotRecipeManager manager) throws Exception {
+        return ((Map<?, ?>) privateField(privateField(manager, "recipeMatchCache"), "misses")).keySet();
     }
 
-    private static Object privateField(CookingPotRecipeManager manager, String name) throws Exception {
-        Field field = CookingPotRecipeManager.class.getDeclaredField(name);
+    private static Object privateField(Object manager, String name) throws Exception {
+        Field field = manager.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return field.get(manager);
     }

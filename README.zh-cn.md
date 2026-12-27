@@ -38,13 +38,25 @@ Expanded Delight 仍在移植，不属于已发布附属。
 
 - Paper 或 Folia 1.21.5 及以上
 - Minecraft 1.21.5–1.21.11 使用 Java 21；Minecraft 26.1+ 使用 Java 25（插件主线字节码目标为 21）
-- CraftEngine 26.8.2 及以上（用 26.9.1 编译；26.8.2 / 26.9 / 26.9.1 已做符号核对，其中 26.9.1 有 Paper 1.21.5 启动记录；其余组合仍待实机验证）
+- CraftEngine 最低 26.8.2，默认编译目标为 26.9.1。26.12 的验证范围见下文。
+- 启用进度页需要单独安装 UltimateAdvancementAPI。26.4 与 26.4.1 需要明确支持对应服务端的构建，本地 fork 2.8.3 支持这两个版本。核对[兼容性与构建哈希](libs/README.md)后停服更换。
+
+正式 JAR 不再内置 SQLite JDBC。Paper、Folia 及受支持的分支服务端提供配方发现和玩法统计所需的驱动。
+验证首次建库、完整停服和重启时请保留服务端运行环境。
 
 先安装 CraftEngine，再将 FarmersDelight 放入 `plugins/`。修改插件配置后使用 `/fd reload`，修改 CraftEngine 资源后使用 `/ce reload`。
 
 附属作者应在启用阶段用 `FarmersDelightAddons.register` 声明最低 FD API 修订与所需能力，先探测 `addon-descriptions`。注册按插件实例归属的交易或刀具掉落前检查 `owned-addon-registrations`，提供 `DebugToolExtension.metrics()` 前检查 `addon-stats-snapshot`，使用小数偏移或行列图标前检查 `font-components`。
 
 使用 CraftEngine 客户端模组并让 Jade 显示方块名时，需在 CraftEngine 的 `config.yml` 开启 `resource-pack.generate-mod-assets`；各内容包已在 `configuration/langs.yml` 提供方块名。未启用客户端模组时 Jade 显示的是借用的原版方块名。
+
+### CraftEngine 26.12 兼容性核对
+
+在 CE 26.12 下，Paper 1.21.5 #114、Paper 26.4.1 #81 和 Folia 26.2 #7 均通过配方发现首次建库、写入、完整停服和重启读回检查。Paper 26.4.1 上有 CE 注册 Brigadier 指令的上游警告，FD 指令和上述存储流程仍可用。
+
+本地已在 Paper 26.4 build 71、Paper 26.4.1 build 81 和 Purpur 26.3 build 2660 上使用 CE 26.12 做隔离服启动、工作站复制、异步快照保存和重启读回检查。资源离线解析、CraftEngine Bukkit/Bedrock/Geyser 扩展构建均通过。
+
+Java 26.2 简体中文客户端在隔离 Folia 服加载生成的资源包后，用“胡萝卜”搜到了牛肉炖，已验证收藏、打开详情、返回列表和清空前的确认提示。另一次 Geyser 测试仅确认服务端加载了转换包。基岩版玩家进服与渲染、其余 HUD 和动画效果、Folia 跨区域交互和高负载表现仍待实测。
 
 ## 文档
 
@@ -72,11 +84,16 @@ Gradle 生成插件描述符和 Manifest 信息。`-PbuildNumber=142` 可覆盖 
 
 ## 查找配方与排查问题
 
-手持食材输入 `/fd recipe hand pot` 查厨锅用途，输入 `/fd recipe search board carrot` 查砧板配方。右键配方图标收藏，用 `/fd recipe favorites` 或 `/fd recipe recent` 找回配方。两条指令末尾加 `board` 可切换到砧板记录。
+输入 `/fd recipe` 浏览配方。搜索和收藏是两个独立模块，**默认都关闭**。在 `plugins/FarmersDelight/config.yml` 中把需要的开关设为 `true`，执行 `/fd reload config` 即可。两个模块都关闭时，仍可浏览配方、按备料情况筛选和填充厨锅。
 
-从厨锅打开配方，点击向下箭头填一份，Shift + 左键填多份。缺料时只有 Shift + 右键会放入已有食材。填充前先把不符合配方的原料退回背包，放不下则整次取消。
+- **搜索**（`recipe-search.enabled`）开启后，手持食材输入 `/fd recipe hand pot` 查厨锅用途，输入 `/fd recipe search board carrot` 查砧板配方。搜索支持配方 ID、成品名、原料名和标签 ID。标签内只查前四个预览名称，其他替代材料可用手持查询。
+- **收藏**（`recipe-favorites.enabled`）开启后，右键配方图标即可收藏，查看详情时会记录最近查看。用 `/fd recipe favorites` 或 `/fd recipe recent` 打开厨锅记录，末尾加 `board` 可切换到砧板记录。关闭模块会停止记录，已有的两份列表都会保留。
 
-管理员或控制台用 `/fd stats doctor` 查看配方加载、解锁存储、待重启数据包与恢复文件。执行 `/fd stats profile 600 recipe_fill` 后操作厨锅填充，再看 `/fd stats details`。配方界面绘制可单独采样 `gui_refresh`。
+隐藏的配方仍占收藏额度。要清空自己某个工作站的收藏，请在收藏模块开启时输入 `/fd recipe favorites clear pot` 或 `/fd recipe favorites clear board`，在 30 秒内确认。最近查看记录会保留。
+
+从厨锅打开配方，点击向下箭头填一份，Shift + 左键填多份。缺料时只有 Shift + 右键会放入已有食材。填充前先把不符合配方的原料退回背包，放不下则整次取消。筛选会检查备料、首份占槽和退料空间。点击填充时还会检查实际配方，若连续制作会变成另一道菜，批量填充会减少份数或取消。
+
+`/fd version` 与 `/fd stats doctor` 分开统计已启用且注册的附属、停用附属和仅依赖 FD 的插件。未声明 API 要求的附属单列。管理员或控制台用 `/fd stats doctor` 查看配方加载、解锁存储、待重启数据包与恢复文件。执行 `/fd stats profile 600 recipe_fill` 后操作厨锅填充，再看 `/fd stats details`。配方界面绘制可单独采样 `gui_refresh`。
 
 ## 致谢
 

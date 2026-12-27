@@ -4,7 +4,9 @@ import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,6 +14,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BehaviorArgParserTest {
+
+    @Test
+    void harvestIdsPreserveCaseAndPreferNestedOverFlatOverLiteralPaths() {
+        var args = new java.util.HashMap<String, Object>();
+        String key = "harvest-tool.items";
+        args.put(key, java.util.Arrays.asList(" mod:Knife ", null, " ", "mod:Knife"));
+        assertEquals(Set.of("mod:Knife"), BehaviorArgParser.getItemIdSet(args, key));
+        args.put("harvest_tool_items", List.of("mod:flat"));
+        assertEquals(Set.of("mod:flat"), BehaviorArgParser.getItemIdSet(args, key));
+        args.put("harvest-tool", Map.of("items", List.of("mod:nested")));
+        assertEquals(Set.of("mod:nested"), BehaviorArgParser.getItemIdSet(args, key));
+        args.put("harvest-tool", Map.of("items", List.of()));
+        assertTrue(BehaviorArgParser.getItemIdSet(args, key).isEmpty());
+        assertTrue(BehaviorArgParser.getItemIdSet(Map.of(key, 1), key).isEmpty());
+        assertTrue(BehaviorArgParser.getItemIdSet(null, key).isEmpty());
+    }
 
     @Test
     void parsesPrimitiveValuesFromStringsAndNumbers() {

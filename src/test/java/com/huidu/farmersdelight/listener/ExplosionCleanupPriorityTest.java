@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -14,6 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * HIGHEST drops the contents before a later cancellation can roll the block back.
  */
 class ExplosionCleanupPriorityTest {
+
+    @Test
+    void lockedStationsAreFilteredBeforeCraftEngineProcessesLootAtHigh() throws IOException {
+        String source = read("src/main/java/com/huidu/farmersdelight/listener/BlockBreakListener.java");
+        String early = "@EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)";
+        assertHandlerUses(source, "public void protectBlockExplosion(BlockExplodeEvent event)", early);
+        assertHandlerUses(source, "public void protectEntityExplosion(EntityExplodeEvent event)", early);
+    }
 
     @Test
     void explosionCleanupRunsAtMonitor() throws IOException {

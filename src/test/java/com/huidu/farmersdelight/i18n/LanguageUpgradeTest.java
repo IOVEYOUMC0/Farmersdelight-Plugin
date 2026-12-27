@@ -71,6 +71,48 @@ class LanguageUpgradeTest {
     }
 
     @Test
+    void upgradesOldAddonSummariesAndFavoriteHelpOnlyWhenUnmodified() throws Exception {
+        for (String lang : new String[]{"en_us", "zh_cn"}) {
+            boolean zh = lang.equals("zh_cn");
+            var defaults = new YamlConfiguration();
+            defaults.loadFromString(Files.readString(Path.of("src/main/resources/lang/" + lang + ".yml")));
+            var hashes = LanguageUpgrade.previousDefaults(lang);
+            Path file = folder.resolve(lang + ".yml");
+            Files.writeString(file, """
+                    command:
+                      version_addons: '%s'
+                      doctor_addons: '%s'
+                      help_recipe_usage: '<#FFF1CD>/fd recipe search|hand|favorites|recent <#A0A0A0>· /fd recipe book'
+                    gui:
+                      recipe:
+                        favorite_full: '%s'
+                        favorite_add: 'custom'
+                    """.formatted(
+                    zh ? "<#F2C66D>已启用附属（<white>{count}</white>）" : "<#F2C66D>Enabled addons (<white>{count}</white>)",
+                    zh ? "<gray>已启用且声明满足 API 的附属 {count}/{total} · 详情 /fd version，未测试运行效果"
+                            : "<gray>Enabled addons with matching API declarations {count}/{total} · /fd version for details, functionality untested",
+                    zh ? "<yellow>已收藏 64 条配方，请先取消一条。" : "<yellow>64 favorites saved. Remove one first."));
+            assertTrue(LanguageUpgrade.merge(file, defaults, hashes));
+            var installed = YamlConfiguration.loadConfiguration(file.toFile());
+            for (String key : new String[]{"command.version_addons", "command.doctor_addons", "command.help_recipe_usage",
+                    "gui.recipe.favorite_full", "gui.recipe.favorite_add_board", "gui.recipe.favorite_full_board"}) {
+                assertNotNull(defaults.getString(key));
+                assertEquals(defaults.getString(key), installed.getString(key));
+            }
+            assertEquals("custom", installed.getString("gui.recipe.favorite_add"));
+            assertTrue(installed.getString("command.help_recipe_usage").contains("/fd recipe favorites clear"));
+            assertTrue(installed.getString("gui.recipe.favorite_add_board").contains("/fd recipe favorites board"));
+            assertTrue(installed.getString("gui.recipe.favorite_full_board").contains("/fd recipe favorites clear board"));
+            assertFalse(LanguageUpgrade.merge(file, defaults, hashes));
+            Files.writeString(file, "command:\n  version_addons: 'v {count}'\n  doctor_addons: 'd {count}/{total}'\n");
+            assertTrue(LanguageUpgrade.merge(file, defaults, hashes));
+            installed = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals("v {count}", installed.getString("command.version_addons"));
+            assertEquals("d {count}/{total}", installed.getString("command.doctor_addons"));
+        }
+    }
+
+    @Test
     void migratesBothPreviousDefaultsButKeepsCustomAddonFormatting() throws Exception {
         var defaults = new YamlConfiguration();
         defaults.loadFromString(Files.readString(Path.of("src/main/resources/lang/zh_cn.yml")));
@@ -89,6 +131,33 @@ class LanguageUpgradeTest {
                 assertEquals(defaults.getString(key), installed.getString(key));
             }
             assertEquals("{name} / {state}", installed.getString("command.version_registered"));
+            assertFalse(LanguageUpgrade.merge(target, defaults, hashes));
+        }
+    }
+
+    @Test
+    void searchUpgradesVanillaIngredientNamesAlongsideTheOldHintWithoutReplacingCustomNames() throws Exception {
+        for (String lang : new String[]{"zh_cn", "en_us"}) {
+            boolean zh = lang.equals("zh_cn");
+            var defaults = new YamlConfiguration();
+            defaults.loadFromString(Files.readString(Path.of("src/main/resources/lang/" + lang + ".yml")));
+            Path target = folder.resolve(lang + ".yml");
+            Files.writeString(target, """
+                    gui:
+                      recipe:
+                        search_hint: '%s'
+                    item:
+                      minecraft:
+                        potato: 'custom'
+                    """.formatted(zh ? "<gray>左键：按配方 id 或成品名搜索。"
+                    : "<gray>Left click: search by recipe id or result name."));
+            var hashes = LanguageUpgrade.previousDefaults(lang);
+            assertTrue(LanguageUpgrade.merge(target, defaults, hashes));
+            var installed = YamlConfiguration.loadConfiguration(target.toFile());
+            assertEquals(zh ? "胡萝卜" : "Carrot", installed.getString("item.minecraft.carrot"));
+            assertEquals("custom", installed.getString("item.minecraft.potato"));
+            assertEquals(zh ? "棕色蘑菇" : "Brown Mushroom", installed.getString("block.minecraft.brown_mushroom"));
+            assertTrue(installed.getString("gui.recipe.search_hint").contains(zh ? "原料" : "ingredient"));
             assertFalse(LanguageUpgrade.merge(target, defaults, hashes));
         }
     }

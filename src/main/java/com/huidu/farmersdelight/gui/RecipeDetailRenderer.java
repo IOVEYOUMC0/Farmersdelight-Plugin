@@ -32,15 +32,16 @@ final class RecipeDetailRenderer {
 
     void drawCookingPotDetail(CookingPotRecipe recipe, RecipeViewGuiConfig.RecipeDetailConfig detailConfig, Player player) {
         if (detailConfig.getResultSlot() >= 0) {
-            gui.inventory.setItem(detailConfig.getResultSlot(), recipe.getResult().clone());
+            gui.inventory.setItem(detailConfig.getResultSlot(), recipe.getResult());
         }
 
         fillIngredientSlots(detailConfig, detailConfig.getIngredientSlots(), recipe.getIngredients(), player);
 
-        if (recipe.needsContainer() && recipe.getContainer() != null && detailConfig.getContainerSlot() >= 0) {
-            ItemStack containerItem = recipe.getContainer().clone();
+        ItemStack containerItem = recipe.needsContainer() && detailConfig.getContainerSlot() >= 0
+                ? recipe.getContainer() : null;
+        if (containerItem != null) {
             ItemMeta containerMeta = containerItem.getItemMeta();
-            containerMeta.displayName(gui.itemNameComponent(recipe.getContainer(), player).colorIfAbsent(NamedTextColor.AQUA));
+            containerMeta.displayName(gui.itemNameComponent(containerItem, player).colorIfAbsent(NamedTextColor.AQUA));
             containerMeta.lore(List.of(gui.tr("gui.recipe.container", NamedTextColor.GRAY)));
             containerItem.setItemMeta(containerMeta);
             gui.inventory.setItem(detailConfig.getContainerSlot(), containerItem);
@@ -198,7 +199,7 @@ final class RecipeDetailRenderer {
         for (int i = 0; i < slots.size(); i++) {
             if (i < results.size()) {
                 CuttingBoardRecipe.ResultEntry resultEntry = results.get(i);
-                ItemStack resultDisplay = resultEntry.item().clone();
+                ItemStack resultDisplay = resultEntry.item();
                 ItemMeta resultMeta = resultDisplay.getItemMeta();
                 List<Component> originalLore = resultMeta.lore();
                 List<Component> lore = originalLore == null ? new ArrayList<>() : new ArrayList<>(originalLore);

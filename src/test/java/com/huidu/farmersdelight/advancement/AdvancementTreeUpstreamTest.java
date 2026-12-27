@@ -17,6 +17,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdvancementTreeUpstreamTest {
 
     @Test
+    void onlyLoadedPlayersReceiveTheInitialTreeAndInventoryScan() throws IOException {
+        String achievements = read("src/main/java/com/huidu/farmersdelight/listener/AchievementListener.java");
+        assertFalse(achievements.contains("PlayerJoinEvent"), "joining can precede the vanilla client reset");
+        String tree = read("src/main/java/com/huidu/farmersdelight/advancement/AdvancementManager.java");
+        int loaded = tree.indexOf("void onPlayerLoadingCompleted(");
+        int scheduled = tree.indexOf("scheduleOnPlayer(player,", loaded);
+        int scan = tree.indexOf("AchievementListener.checkInventoryAdvancements(player,", scheduled);
+        assertTrue(loaded >= 0 && scheduled > loaded && scan > scheduled);
+        String callback = tree.substring(scheduled, scan);
+        assertTrue(callback.contains("!player.isOnline()") && callback.contains("!current.isActive()"));
+        assertTrue(callback.contains("award(player, ROOT_ID)") && callback.contains("showToNow(player)"));
+    }
+
+    @Test
     void extraMiddleNodesAreGoneAndTheRemainingBranchMatchesUpstream() throws IOException {
         String tree = read("src/main/java/com/huidu/farmersdelight/advancement/AdvancementManager.java");
         assertFalse(tree.contains("node(\"get_organic_compost\""), "upstream has no get_organic_compost node");

@@ -22,7 +22,15 @@ import java.util.logging.Level;
 import java.util.zip.GZIPOutputStream;
 
 public final class StationDropRecovery {
+    private static final String ITEMS = ".items";
+    private static final String POT = ".pot.nbt";
+    private static final String BOARD = ".board.nbt";
+
     private StationDropRecovery() {
+    }
+
+    public static boolean isPendingArchive(String name) {
+        return name.endsWith(ITEMS) || name.endsWith(POT) || name.endsWith(BOARD);
     }
 
     public static void deliver(FarmersDelightPlugin plugin, Location location, List<ItemStack> items) {
@@ -30,7 +38,7 @@ public final class StationDropRecovery {
         List<ItemStack> snapshot = items.stream().map(ItemStack::clone).toList();
         Path record;
         try {
-            record = write(plugin, location, ".items", ItemStack.serializeItemsAsBytes(snapshot));
+            record = write(plugin, location, ITEMS, ItemStack.serializeItemsAsBytes(snapshot));
         } catch (IOException | RuntimeException | LinkageError failure) {
             plugin.getLogger().log(Level.SEVERE, "Could not archive station drops at " + location, failure);
             for (ItemStack item : snapshot) ItemDelivery.tryDrop(location.getWorld(), location, item);
@@ -54,6 +62,15 @@ public final class StationDropRecovery {
     }
 
     public static void archivePot(FarmersDelightPlugin plugin, Location location, CompoundTag data) {
+        archiveNbt(plugin, location, data, POT, "cooking pot");
+    }
+
+    public static void archiveBoard(FarmersDelightPlugin plugin, Location location, CompoundTag data) {
+        archiveNbt(plugin, location, data, BOARD, "cutting board");
+    }
+
+    private static void archiveNbt(FarmersDelightPlugin plugin, Location location, CompoundTag data,
+                                   String extension, String station) {
         try {
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (var output = new DataOutputStream(new GZIPOutputStream(bytes))) {
@@ -61,10 +78,10 @@ public final class StationDropRecovery {
                 output.writeUTF("");
                 data.write(output);
             }
-            Path record = write(plugin, location, ".pot.nbt", bytes.toByteArray());
-            plugin.getLogger().warning("Removed cooking pot contents were archived at " + record);
+            Path record = write(plugin, location, extension, bytes.toByteArray());
+            plugin.getLogger().warning("Removed " + station + " contents were archived at " + record);
         } catch (IOException | RuntimeException | LinkageError failure) {
-            plugin.getLogger().log(Level.SEVERE, "Could not archive removed cooking pot at " + location, failure);
+            plugin.getLogger().log(Level.SEVERE, "Could not archive removed " + station + " at " + location, failure);
         }
     }
 

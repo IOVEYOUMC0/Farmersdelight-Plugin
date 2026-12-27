@@ -554,6 +554,7 @@ heat-sources:
       fire: 'true'
   - custom-block-tag: farmersdelight:heat_sources
   - vanilla-block: minecraft:hopper
+    heat-source: false
     conductor: true
   
   # Legacy lists, kept for configurations written before the entries table above existed: they are only
@@ -715,9 +716,17 @@ stove:
 # ---------------------------------------------------------------------------
 # Feature switches.
 #
-# Everything below is part of the single open-source build; these keys only let an operator turn a feature
-# off per server.
+# Enable or disable these features independently per server.
 # ---------------------------------------------------------------------------
+recipe-search:
+  # Text and held-item searches in the recipe commands, viewer, editor and addon recipe book.
+  enabled: false
+
+recipe-favorites:
+  # Right-click favorites and recent views for the cooking pot and cutting board.
+  # Disabling this stops tracking and keeps existing player data for later use.
+  enabled: false
+
 recipe-editor:
   # Enable the in-game recipe editor ('/fd recipe edit' and the edit button in the recipe viewer).
   # When false, the command answers that the editor is disabled; the recipe files stay hand-editable.

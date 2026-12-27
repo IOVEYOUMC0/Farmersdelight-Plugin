@@ -35,6 +35,17 @@ class AdvancementUnregisterContractTest {
     private static final Pattern CALL = Pattern.compile("unregisterAdvancementTab\\s*\\(([^;]*)\\)");
 
     @Test
+    void replacementsClearThePreviousClientTreeAndTeardownChecksTheInstance() throws IOException {
+        String manager = Files.readString(ADVANCEMENT_SOURCES.resolve("AdvancementManager.java"));
+        String addon = Files.readString(ADVANCEMENT_SOURCES.resolve("AddonAdvancementTab.java"));
+        assertTrue(manager.contains("api.unregisterAdvancementTab(TAB, true)"));
+        assertTrue(addon.contains("api.unregisterAdvancementTab(tabName, true)"));
+        assertTrue(manager.contains("api.getAdvancementTab(tab.getNamespace()) != tab"));
+        assertTrue(manager.contains("live.getOwningPlugin() != plugin"));
+        assertTrue(addon.contains("AdvancementManager.dispose(UltimateAdvancementAPI.getInstance(plugin), tab)"));
+    }
+
+    @Test
     void everyUnregisterCallIsExplicitAboutTheClientSideState() throws IOException {
         List<String> violations = new ArrayList<>();
         Map<String, Integer> allowlistHits = new LinkedHashMap<>();
@@ -73,7 +84,7 @@ class AdvancementUnregisterContractTest {
     /** Nearest preceding method declaration, good enough for these two small files. */
     private static String enclosingMethod(List<String> lines, int callLine) {
         Pattern declaration = Pattern.compile(
-                "\\b(?:public|private|protected)\\s+(?:static\\s+|final\\s+|synchronized\\s+)*"
+                "\\b(?:public|private|protected|static)\\s+(?:static\\s+|final\\s+|synchronized\\s+)*"
                         + "[\\w<>.\\[\\], ?]+\\s+(\\w+)\\s*\\(");
         for (int i = callLine; i >= 0; i--) {
             Matcher matcher = declaration.matcher(lines.get(i));

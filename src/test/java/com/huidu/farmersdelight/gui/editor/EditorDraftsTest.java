@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.gui.editor;
 
+import com.huidu.farmersdelight.config.RecipeModules;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.junit.jupiter.api.AfterEach;
@@ -9,6 +11,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EditorDraftsTest {
     @AfterEach void cleanup() { EditorDrafts.clear(); }
+
+    @Test void disablingSearchInvalidatesOldChatInputButKeepsManualTagEntry() {
+        var config = new YamlConfiguration();
+        config.set("recipe-search.enabled", true);
+        RecipeModules.reload(config);
+        try {
+            var tag = new RecipeEditorListener.ChatPrompt(null, text -> {});
+            var search = new RecipeEditorListener.ChatPrompt(RecipeModules.current(), text -> {});
+            assertTrue(search.active());
+            RecipeModules.reset();
+            assertFalse(search.active());
+            assertTrue(tag.active());
+            assertFalse(new RecipeEditorListener.ChatPrompt(RecipeModules.current(), text -> {}).active());
+            RecipeModules.reload(config);
+            assertFalse(search.active());
+            assertTrue(tag.active());
+        } finally {
+            RecipeModules.reset();
+        }
+    }
 
     @Test void anOldSaveCompletionCannotDiscardANewerDraft() {
         UUID player = UUID.randomUUID();

@@ -94,6 +94,10 @@ public class BlockBreakListener implements Listener {
         if (event.isCancelled()) {
             return;
         }
+        if (inventoryUnavailable(block, state)) {
+            event.setCancelled(true);
+            return;
+        }
         // Block.getLocation() already returns a fresh Location object — the extra clone() before
         // mutating add() was double-allocating per break event.
         plugin.getStoveManager()
@@ -140,6 +144,10 @@ public class BlockBreakListener implements Listener {
             return;
         }
         if (!isManagedInteractiveBlock(state)) {
+            return;
+        }
+        if (inventoryUnavailable(event.bukkitBlock(), state)) {
+            event.setCancelled(true);
             return;
         }
         FarmersDelightStation station = StationTypes.of(state);
@@ -263,6 +271,35 @@ public class BlockBreakListener implements Listener {
             return ProtectionChecks.Feature.CUTTING_BOARD;
         }
         return null;
+    }
+
+    private boolean inventoryUnavailable(Block block, ImmutableBlockState state) {
+        if (state == null || state.isEmpty()) return false;
+        World world = block.getWorld();
+        if (isCookingPotBlock(state)) {
+            BlockPosKey key = new BlockPosKey(block.getX(), block.getY(), block.getZ());
+            CookingPotBlockBehavior.flushPendingControllerData(world, key);
+            CookingPotBlockEntity pot = CookingPotBlockBehavior.getBlockEntity(world, key);
+            return pot != null && (pot.isInventoryLocked() || pot.hasOutputReservation());
+        }
+        if (CustomBlockUtils.hasBehavior(state, CuttingBoardBlockBehavior.class)) {
+            BlockPosKey key = new BlockPosKey(block.getX(), block.getY(), block.getZ());
+            CuttingBoardBlockBehavior.flushPendingControllerData(world, key);
+            CuttingBoardBlockEntity board = CuttingBoardBlockBehavior.getBlockEntity(world, key);
+            return board != null && board.isInventoryLocked();
+        }
+        return false;
+    }
+
+    // CraftEngine handles loot at HIGH and can consume entries from the list. Exclude locked stations first.
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void protectBlockExplosion(BlockExplodeEvent event) {
+        event.blockList().removeIf(block -> inventoryUnavailable(block, CustomBlockUtils.getState(block)));
+    }
+
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void protectEntityExplosion(EntityExplodeEvent event) {
+        event.blockList().removeIf(block -> inventoryUnavailable(block, CustomBlockUtils.getState(block)));
     }
 
     // MONITOR: another plugin may still cancel the explosion; doing the cleanup at HIGHEST would drop the

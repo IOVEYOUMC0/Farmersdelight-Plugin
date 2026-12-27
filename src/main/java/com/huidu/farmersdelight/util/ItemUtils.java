@@ -40,6 +40,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.block.Container;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BundleMeta;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -69,7 +70,7 @@ public final class ItemUtils {
     }
 
     private static final Map<Key, Set<String>> ceVanillaTags = new ConcurrentHashMap<>();
-    private static final Map<Key, List<ItemStack>> vanillaTagCache = new ConcurrentHashMap<>();
+    private static final GenerationCache<Key, List<ItemStack>> vanillaTagCache = new GenerationCache<>(1024);
     // Resolved Bukkit item tags stay constant for the server's lifetime; cache them so tag
     // checks during matching skip rerunning NamespacedKey.fromString + Bukkit.getTag per call.
     private static final Map<Key, Optional<Tag<Material>>> vanillaItemTagResolveCache = new ConcurrentHashMap<>();
@@ -318,7 +319,7 @@ public final class ItemUtils {
             return List.of();
         }
         List<ItemStack> items = new ArrayList<>();
-        for (String id : set.memberIds()) {
+        for (String id : set.itemIds()) {
             ItemStack item = createItem(id);
             if (item != null && !item.getType().isAir()) {
                 items.add(item);
@@ -350,7 +351,7 @@ public final class ItemUtils {
         EXTERNAL_ITEMS.clear();
         itemBuildCache.clear();
         itemTagIdCache.invalidate();
-        vanillaTagCache.clear();
+        vanillaTagCache.invalidate();
         ceVanillaTags.clear();
         vanillaItemTagResolveCache.clear();
         MATERIAL_TAG_INDEX = Map.of();
@@ -391,7 +392,6 @@ public final class ItemUtils {
         return parseStoredItem(tag, -1);
     }
 
-    // A failed read drops the slot; report it once instead of silently losing the item on every load.
     private static final AtomicBoolean STORED_ITEM_FAILURE_REPORTED = new AtomicBoolean();
 
     /** Same as parseStoredItem(Tag), but retries with the version recorded in the saved data. */
@@ -1023,33 +1023,54 @@ public final class ItemUtils {
         });
     }
 
+    /** Candidate IDs for a vanilla stack that can match this tag without declaring it. */
+    @ApiStatus.Internal
+    public static Set<String> vanillaTagCandidateIds(Key key) {
+        Set<String> ceMembers = getCeVanillaItemIdsByTag(key);
+        Tag<Material> tag = vanillaItemTag(key);
+        if (tag == null) return ceMembers;
+        Set<String> members = new HashSet<>(ceMembers);
+        for (Material material : tag.getValues()) {
+            String id = VANILLA_ITEM_IDS.get(material);
+            if (id != null) members.add(id);
+        }
+        return members;
+    }
+
     public static List<ItemStack> createVanillaTagDisplayItems(Key tagKey, Set<Key> excludedItems, Set<Key> excludedTags) {
         if (excludedItems.isEmpty() && excludedTags.isEmpty()) {
-            List<ItemStack> cached = vanillaTagCache.get(tagKey);
-            if (cached != null) return cached;
+            return vanillaTagCache.get(CommonTagResolver.version(), tagKey,
+                    key -> List.copyOf(buildVanillaTagDisplayItems(key, Set.of(), Set.of())));
         }
+        return buildVanillaTagDisplayItems(tagKey, excludedItems, excludedTags);
+    }
 
+    private static List<ItemStack> buildVanillaTagDisplayItems(Key tagKey, Set<Key> excludedItems, Set<Key> excludedTags) {
         List<ItemStack> items = new ArrayList<>();
+        // Preserve registry order without building and adapting every material for every preview.
+        Set<String> registered = CommonTagResolver.getMembers(tagKey);
+        Tag<Material> vanilla = vanillaItemTag(tagKey);
         for (Material material : ITEM_MATERIALS) {
+            if (!registered.contains(VANILLA_ITEM_IDS.get(material))
+                    && (vanilla == null || !vanilla.isTagged(material))) continue;
             ItemStack candidate = new ItemStack(material);
             if (matchesVanillaItemTag(candidate, tagKey, excludedItems, excludedTags)) {
                 items.add(candidate);
             }
         }
 
-        if (excludedItems.isEmpty() && excludedTags.isEmpty()) {
-            List<ItemStack> unmodifiable = Collections.unmodifiableList(items);
-            vanillaTagCache.put(tagKey, unmodifiable);
-            return unmodifiable;
-        }
         return items;
     }
 
     private static boolean isVanillaMaterialInTag(Material material, Key tagKey) {
-        Tag<Material> tag = vanillaItemTagResolveCache
+        Tag<Material> tag = vanillaItemTag(tagKey);
+        return tag != null && tag.isTagged(material);
+    }
+
+    private static Tag<Material> vanillaItemTag(Key tagKey) {
+        return vanillaItemTagResolveCache
                 .computeIfAbsent(tagKey, ItemUtils::resolveVanillaItemTag)
                 .orElse(null);
-        return tag != null && tag.isTagged(material);
     }
 
     private static Optional<Tag<Material>> resolveVanillaItemTag(Key tagKey) {

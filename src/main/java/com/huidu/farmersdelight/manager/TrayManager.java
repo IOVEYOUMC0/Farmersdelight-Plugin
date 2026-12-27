@@ -150,21 +150,14 @@ public class TrayManager {
 
     private boolean shouldHaveTray(World world, BlockPos potPos, boolean requireNonFullSupport) {
         HeatSourceConfig heatConfig = plugin.getHeatSourceConfig();
-        if (heatConfig == null) return false;
+        if (heatConfig == null || potPos.y() <= world.getMinHeight()) return false;
 
         // Handles take precedence over trays.
         HandleManager hm = plugin.getHandleManager();
         if (hm != null && hm.hasHandle(world, potPos)) return false;
 
         Block blockBelow = world.getBlockAt(potPos.x(), potPos.y() - 1, potPos.z());
-        if (heatConfig.isHeatSource(blockBelow)) {
-            return isValidTraySupport(blockBelow, requireNonFullSupport);
-        }
-        if (heatConfig.isConductor(blockBelow)) {
-            Block blockTwoBelow = world.getBlockAt(potPos.x(), potPos.y() - 2, potPos.z());
-            return heatConfig.isHeatSource(blockTwoBelow) && isValidTraySupport(blockBelow, requireNonFullSupport);
-        }
-        return false;
+        return heatConfig.heatsStation(blockBelow, true) && isValidTraySupport(blockBelow, requireNonFullSupport);
     }
 
     // Internal helpers

@@ -10,7 +10,22 @@ import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /** Plans a two-way transfer on detached snapshots. No inventory setters run during planning. */
-record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int moved, int returned, List<I> missing) {
+record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int moved, int returned, List<I> missing,
+                      int batches, int beforeExpansion) {
+    // Slots may share an ItemStack reference. Each gets an independent budget while matching sees the
+    // same immutable snapshot on every retry, so the per-click ingredient memo can be reused.
+    private static final class Source {
+        final ItemStack item;
+        final int storageSlot;
+        int remaining;
+
+        Source(ItemStack item, int storageSlot) {
+            this.item = item;
+            this.storageSlot = storageSlot;
+            this.remaining = item.getAmount();
+        }
+    }
+
     enum Status { READY, MISSING, INVENTORY_FULL, POT_FULL }
 
     enum Mode {
@@ -29,6 +44,12 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
     static <I> PotFillPlan<I> create(Mode mode, List<I> required, BiPredicate<ItemStack, I> matches,
                                       Predicate<ItemStack> container, CookingPotLayout layout,
                                       ItemStack[] pot, ItemStack[] storage, int storageLimit) {
+        return create(mode, required, matches, container, layout, pot, storage, storageLimit, Integer.MAX_VALUE);
+    }
+
+    static <I> PotFillPlan<I> create(Mode mode, List<I> required, BiPredicate<ItemStack, I> matches,
+                                      Predicate<ItemStack> container, CookingPotLayout layout,
+                                      ItemStack[] pot, ItemStack[] storage, int storageLimit, int maxBatches) {
         int[] inputs = layout.inputSlots();
         if (required.isEmpty() || required.size() > inputs.length || pot.length != layout.size()) {
             return rejected(Status.POT_FULL, List.of());
@@ -36,8 +57,8 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
         ItemStack[] result = pot.clone();
         ItemStack[] bag = storage.clone();
         ItemStack[] simulated = new ItemStack[inputs.length];
-        List<ItemStack> available = new ArrayList<>();
-        List<Integer> slots = new ArrayList<>();
+        List<Source> available = new ArrayList<>(inputs.length + storage.length);
+        BiPredicate<Source, I> accepts = (source, ingredient) -> matches.test(source.item, ingredient);
         int returned = 0;
         boolean space = true;
         for (int i = 0; i < inputs.length; i++) {
@@ -45,7 +66,7 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
             if (empty(stack)) continue;
             if (PotIngredientPlan.matchesAny(required, stack, matches)) {
                 simulated[i] = stack;
-                available.add(stack.clone());
+                available.add(new Source(stack, -1));
             } else {
                 space = space && refund(bag, stack, storageLimit);
                 returned += stack.getAmount();
@@ -55,25 +76,30 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
         // Only the original storage is eligible as a source, even for serving containers.
         for (int slot = 0; slot < storage.length; slot++) {
             if (empty(storage[slot])) continue;
-            available.add(storage[slot].clone());
-            slots.add(slot);
+            available.add(new Source(storage[slot], slot));
         }
-        var batch = PotIngredientPlan.firstBatch(required, available, existing, matches, ItemStack::getAmount, true);
+        var batch = PotIngredientPlan.firstBatch(required, available, existing, accepts, s -> s.remaining, true);
+        if (mode == Mode.ALL && existing >= required.size() && required.size() > 1 && batch.missing().isEmpty()) {
+            // If the pot already covers the recipe, account for what the first real cook will consume.
+            var strict = PotIngredientPlan.assign(required, available.subList(0, existing), accepts, s -> 1, false);
+            if (strict != null) batch = strict;
+        }
         List<I> missing = batch.missing();
         if (!missing.isEmpty() && (mode != Mode.PARTIAL || !usesBackpack(batch.sources(), existing))) {
             return rejected(Status.MISSING, missing);
         }
         if (!space) return rejected(Status.INVENTORY_FULL, List.of());
 
-        int[] debits = new int[storage.length];
         int moved = 0;
-        boolean first = true;
+        int batches = 0;
+        int beforeExpansion = 0;
         while (batch != null) {
+            boolean first = batches == 0;
             // Each insertion replaces its target with a copy. Discard a whole overflowing batch.
             ItemStack[] next = simulated.clone();
             boolean fits = true;
             for (int source : batch.sources()) {
-                if (source >= existing && !insert(next, available.get(source))) {
+                if (source >= existing && !insert(next, available.get(source).item, first)) {
                     fits = false;
                     break;
                 }
@@ -82,28 +108,51 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
                 if (first) return rejected(Status.POT_FULL, List.of());
                 break;
             }
-            simulated = next;
-            for (int source : batch.sources()) {
-                ItemStack stack = available.get(source);
-                stack.setAmount(stack.getAmount() - 1);
-                if (source >= existing) {
-                    debits[slots.get(source - existing)]++;
-                    moved++;
+            // A new occupied slot can change the winning recipe. Keep a complete batch boundary for retry.
+            for (int i = 0; !first && i < next.length; i++) {
+                if (empty(simulated[i]) && !empty(next[i])) {
+                    beforeExpansion = batches;
+                    break;
                 }
             }
-            if (first && missing.isEmpty() && container != null) {
-                int reserved = addContainer(result, layout.containerSlots(), available, existing, container);
-                if (reserved >= 0) debits[slots.get(reserved - existing)]++;
+            simulated = next;
+            batches++;
+            for (int source : batch.sources()) {
+                available.get(source).remaining--;
+                if (source >= existing) moved++;
             }
-            if (mode != Mode.ALL) break;
-            first = false;
-            batch = PotIngredientPlan.assign(required, available, matches, ItemStack::getAmount, false);
+            if (first && missing.isEmpty() && container != null) {
+                addContainer(result, layout.containerSlots(), available, existing, container);
+            }
+            if (mode != Mode.ALL || batches >= maxBatches) break;
+            batch = nextBatch(required, available, existing, accepts);
         }
         for (int i = 0; i < inputs.length; i++) result[inputs[i]] = simulated[i];
-        for (int i = 0; i < debits.length; i++) {
-            if (debits[i] > 0) bag[i] = withAmount(bag[i], bag[i].getAmount() - debits[i]);
+        for (int i = existing; i < available.size(); i++) {
+            Source source = available.get(i);
+            int debit = source.item.getAmount() - source.remaining;
+            int slot = source.storageSlot;
+            if (debit > 0) bag[slot] = withAmount(bag[slot], bag[slot].getAmount() - debit);
         }
-        return new PotFillPlan<>(Status.READY, result, bag, moved, returned, missing);
+        return new PotFillPlan<>(Status.READY, result, bag, moved, returned, missing, batches, beforeExpansion);
+    }
+
+    private static <I> PotIngredientPlan<I> nextBatch(List<I> required, List<Source> available, int existing,
+                                                     BiPredicate<Source, I> accepts) {
+        if (existing == 0 || required.size() == 1) {
+            return PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false);
+        }
+        // Each retained input contributes one unit per cook when possible. A backpack source can
+        // supply several slots. Spending two units from a tall stack first would strand shorter ones.
+        var strict = PotIngredientPlan.assign(required, available, accepts,
+                s -> s.storageSlot < 0 ? Math.min(1, s.remaining) : s.remaining, false);
+        if (strict != null) return strict;
+        var stacked = PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false);
+        if (stacked == null) return null;
+        int occupied = 0;
+        for (int i = 0; i < existing; i++) if (available.get(i).remaining > 0) occupied++;
+        for (int source : stacked.sources()) if (source >= existing) occupied++;
+        return occupied >= required.size() ? stacked : null;
     }
 
     private static boolean usesBackpack(int[] sources, int existing) {
@@ -112,28 +161,27 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
     }
 
     private static <I> PotFillPlan<I> rejected(Status status, List<I> missing) {
-        return new PotFillPlan<>(status, null, null, 0, 0, missing);
+        return new PotFillPlan<>(status, null, null, 0, 0, missing, 0, 0);
     }
 
-    private static int addContainer(ItemStack[] pot, int[] targets, List<ItemStack> available,
+    private static void addContainer(ItemStack[] pot, int[] targets, List<Source> available,
                                     int start, Predicate<ItemStack> matches) {
         int target = -1;
         for (int slot : targets) {
             if (empty(pot[slot])) {
                 if (target < 0) target = slot;
             } else if (matches.test(pot[slot])) {
-                return -1;
+                return;
             }
         }
-        if (target < 0) return -1;
+        if (target < 0) return;
         for (int i = start; i < available.size(); i++) {
-            ItemStack stack = available.get(i);
-            if (empty(stack) || !matches.test(stack)) continue;
-            pot[target] = withAmount(stack, 1);
-            stack.setAmount(stack.getAmount() - 1);
-            return i;
+            Source source = available.get(i);
+            if (source.remaining == 0 || !matches.test(source.item)) continue;
+            pot[target] = withAmount(source.item, 1);
+            source.remaining--;
+            return;
         }
-        return -1;
     }
 
     // Returns use pre-fill capacity. Merge identical components first, then split across empty slots.
@@ -157,14 +205,23 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
     }
 
     static boolean insert(ItemStack[] slots, ItemStack item) {
+        return insert(slots, item, true);
+    }
+
+    // Spread the first batch to meet the matcher's slot minimum. Top up compatible stacks in later batches.
+    private static boolean insert(ItemStack[] slots, ItemStack item, boolean spread) {
         int target = -1;
+        int free = -1;
         int amount = Integer.MAX_VALUE;
         for (int i = 0; i < slots.length; i++) {
             ItemStack current = slots[i];
             if (empty(current)) {
-                target = i;
-                amount = 0;
-                break;
+                if (spread) {
+                    slots[i] = withAmount(item, 1);
+                    return true;
+                }
+                if (free < 0) free = i;
+                continue;
             }
             if (current.getAmount() < amount && current.getAmount() < current.getMaxStackSize()
                     && current.isSimilar(item)) {
@@ -172,8 +229,9 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
                 target = i;
             }
         }
-        if (target < 0) return false;
-        slots[target] = withAmount(amount == 0 ? item : slots[target], amount + 1);
+        if (target >= 0) slots[target] = withAmount(slots[target], amount + 1);
+        else if (free >= 0) slots[free] = withAmount(item, 1);
+        else return false;
         return true;
     }
 

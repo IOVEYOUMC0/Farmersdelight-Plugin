@@ -4,6 +4,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class GuiPagingTest {
@@ -33,6 +35,23 @@ class GuiPagingTest {
         assertEquals(20, GuiPaging.startIndex(2, 10));
         assertEquals(0, GuiPaging.startIndex(-1, 10));
         assertEquals(1, GuiPaging.startIndex(1, 0));
+    }
+
+    @Test
+    void onlyPopulatedSlotsOnTheDrawnPageRequireRecipeLookup() {
+        RecipePager pager = new RecipePager();
+        List<Integer> slots = List.of(10, 12, 14);
+        assertEquals(-1, RecipeViewGui.drawnRecipeIndex(pager, slots, 10, 0));
+        assertEquals(-1, RecipeViewGui.drawnRecipeIndex(pager, slots, 11, 4));
+        assertEquals(2, RecipeViewGui.drawnRecipeIndex(pager, slots, 14, 4));
+        pager.set(1);
+        assertEquals(3, RecipeViewGui.drawnRecipeIndex(pager, slots, 10, 4));
+        assertEquals(-1, RecipeViewGui.drawnRecipeIndex(pager, slots, 12, 4));
+        assertEquals(-1, RecipeViewGui.drawnRecipeIndex(pager, slots, 14, 4));
+        pager.clamp(pager.totalPages(2, slots.size()));
+        assertEquals(0, pager.page());
+        assertEquals(1, RecipeViewGui.drawnRecipeIndex(pager, slots, 12, 2));
+        assertEquals(-1, RecipeViewGui.drawnRecipeIndex(pager, slots, 14, 2));
     }
 
     @Test

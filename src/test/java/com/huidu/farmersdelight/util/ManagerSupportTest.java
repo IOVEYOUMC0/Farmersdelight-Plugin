@@ -1,11 +1,14 @@
 package com.huidu.farmersdelight.util;
 
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +31,18 @@ class ManagerSupportTest {
 
         assertTrue(ManagerSupport.withinViewerRange(player(world, 3, 4, 0), world, 0, 0, 0, 25.0));
         assertFalse(ManagerSupport.withinViewerRange(player(world, 3, 4, 0), world, 0, 0, 0, 24.0));
+    }
+
+    @Test
+    void clonedLocationsDoNotExposeTheTrackedInstances() {
+        World world = world();
+        Location original = new Location(world, 1, 64, 2);
+
+        List<Location> copies = ManagerSupport.cloneLocations(List.of(original));
+
+        assertEquals(1, copies.size());
+        assertFalse(copies.get(0) == original);
+        assertTrue(copies.get(0).equals(original));
     }
 
     private static World world() {

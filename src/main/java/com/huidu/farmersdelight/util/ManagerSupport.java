@@ -7,6 +7,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import com.huidu.farmersdelight.util.scheduler.SchedulerAdapter;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -69,6 +71,20 @@ public final class ManagerSupport {
             return "unknown";
         }
         return location.getWorld().getName() + "@" + location.getBlockX() + "," + location.getBlockY() + "," + location.getBlockZ();
+    }
+
+    /** Returns independent location objects for callers that expose tracked positions externally. */
+    public static List<Location> cloneLocations(Collection<Location> locations) {
+        if (locations == null || locations.isEmpty()) {
+            return List.of();
+        }
+        List<Location> result = new ArrayList<>(locations.size());
+        for (Location location : locations) {
+            if (location != null) {
+                result.add(location.clone());
+            }
+        }
+        return result;
     }
 
     public static Particle resolveParticle(String configured, Particle defaultParticle) {

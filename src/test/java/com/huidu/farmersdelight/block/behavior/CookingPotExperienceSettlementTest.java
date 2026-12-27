@@ -3,6 +3,8 @@ package com.huidu.farmersdelight.block.behavior;
 import com.huidu.farmersdelight.gui.CookingPotOutputTaker;
 import com.huidu.farmersdelight.statistics.GameplayCounterFixture;
 import com.huidu.farmersdelight.util.BlockPosKey;
+import net.momirealms.craftengine.libraries.nbt.CompoundTag;
+import net.momirealms.craftengine.libraries.nbt.ListTag;
 import org.bukkit.entity.Player;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
@@ -73,6 +75,47 @@ class CookingPotExperienceSettlementTest {
         assertEquals(4, ledger(pot).get("rice"));
         assertNotNull(pot.takeMealWithExperience(null));
         assertEquals(2.0, pot.experience);
+    }
+
+    @Test
+    void fillingSkipsSameMaterialVariantsThatCannotServeTheMeal() {
+        var required = new CookingPotConcurrencyTest.StubStack(1);
+        var plain = new CookingPotConcurrencyTest.StubStack(3);
+        // A different component set on the same material fails the required stack's isSimilar check.
+        ItemStack named = new ItemStack() {
+            @Override public Material getType() { return required.getType(); }
+            @Override public int getAmount() { return 1; }
+        };
+        assertFalse(required.isSimilar(named));
+        assertFalse(CookingPotBlockEntity.isSameContainer(required, null));
+        var selected = List.of(named, plain).stream()
+                .filter(item -> CookingPotBlockEntity.isSameContainer(required, item, ignored -> null))
+                .findFirst().orElseThrow();
+        assertSame(plain, selected);
+        assertEquals(1, named.getAmount());
+
+        var pot = new RewardPot();
+        pot.setMealContainer(required);
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(1));
+        pot.setInventorySlot(7, selected);
+        assertTrue(pot.isContainerValid(selected));
+        pot.tryMovePendingToOutput();
+        assertNull(pot.getInventorySlot(6));
+        assertEquals(2, pot.getInventorySlot(7).getAmount());
+        assertEquals(1, pot.getInventorySlot(8).getAmount());
+    }
+
+    @Test
+    void differentComponentsRequireTheSameCraftEngineContainerId() {
+        var required = new CookingPotConcurrencyTest.StubStack(1);
+        ItemStack variant = new ItemStack() {
+            @Override public Material getType() { return required.getType(); }
+        };
+        assertTrue(CookingPotBlockEntity.isSameContainer(required, variant, ignored -> "test:bowl"));
+        assertFalse(CookingPotBlockEntity.isSameContainer(required, variant,
+                item -> item == required ? "test:bowl" : "test:other_bowl"));
+        assertFalse(CookingPotBlockEntity.isSameContainer(required, variant,
+                item -> item == required ? "test:bowl" : null));
     }
 
     @Test
@@ -236,6 +279,191 @@ class CookingPotExperienceSettlementTest {
         assertTrue(pot.restoreHeldContainerMealAfterFailedDelivery(taken));
         assertEquals(1, pot.getInventorySlot(2).getAmount());
         assertEquals(4, pot.getInventorySlot(3).getAmount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"64,2", "1,2", "16,17", "1,1", "1,64"})
+    void pendingCapacityAndReceiptKeepLowLimitMealsIntact(int max, int count) throws Exception {
+        RewardPot pot = new RewardPot();
+        var bowl = new CookingPotConcurrencyTest.StubStack(2);
+        pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
+        pot.setInventorySlotInternal(6, new CookingPotConcurrencyTest.StubStack(count, Material.STONE, max));
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(1));
+        ledger(pot).put("stew", 4);
+        var taken = pot.useHeldContainerOnPendingMeal(bowl);
+        assertTrue(pot.restoreHeldContainerMealAfterFailedDelivery(taken));
+        assertEquals(count, pot.getInventorySlot(6).getAmount());
+        long version = pot.getInventoryVersion();
+        assertNull(pot.deliverHeldServing(bowl, portion -> {
+            assertEquals(1, portion.getAmount());
+            portion.setAmount(0);
+            assertNull(pot.deliverHeldServing(bowl, nested -> fail("duplicate serving")));
+            assertNull(pot.useHeldContainerOnPendingMeal(bowl));
+            assertFalse(pot.removeForAutomation(6, pot.getInventorySlot(6), pot.getInventorySlot(6), 1));
+            pot.tryMovePendingToOutput();
+            assertEquals(count, CookingPotBlockEntityController.snapshot(pot, false).items()[6].getAmount());
+            return false;
+        }));
+        assertThrows(IllegalStateException.class, () -> pot.deliverHeldServing(bowl, portion -> {
+            throw new IllegalStateException("refused");
+        }));
+        assertFalse(pot.hasOutputReservation());
+        assertEquals(version, pot.getInventoryVersion());
+        assertEquals(2, bowl.getAmount());
+        assertEquals(1, pot.getInventorySlot(8).getAmount());
+        assertEquals(1, pot.getMealContainer().getAmount());
+        assertEquals(count, pot.getInventorySlot(6).getAmount());
+        assertEquals(1, pot.deliverHeldServing(bowl, portion -> true).getAmount());
+        assertEquals(count == 1, pot.getMealContainer() == null);
+        if (count == 1) assertNull(pot.getInventorySlot(6));
+        else assertEquals(count - 1, pot.getInventorySlot(6).getAmount());
+        assertEquals(4, ledger(pot).get("stew"));
+        assertEquals(0, pot.rewardCalls);
+    }
+
+    private static CompoundTag mealData() {
+        var data = new CompoundTag();
+        data.putInt("data_version", 1234);
+        var items = new ListTag();
+        for (int slot : new int[]{0, 6, 8}) {
+            var entry = new CompoundTag();
+            entry.putInt("slot", slot);
+            entry.putInt("amount", slot == 6 ? 17 : 1);
+            items.add(entry);
+        }
+        data.put("items", items);
+        var container = new CompoundTag();
+        container.putInt("amount", 1);
+        data.put("meal_container", container);
+        var recipes = new CompoundTag();
+        recipes.putInt("stew", 3);
+        data.put("recipes_used", recipes);
+        return data;
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 6, 8, -1, -2})
+    void undecodableBatchIsPreservedUntilAllItemsAndContainerAreReadable(int badSlot) throws Exception {
+        var data = mealData();
+        var original = data.copy();
+        RewardPot pot = new RewardPot();
+        CookingPotBlockEntityController.loadDataIntoEntity(pot, data, (tag, version) -> {
+            assertEquals(1234, version);
+            CompoundTag entry = (CompoundTag) tag;
+            int slot = entry.getInt("slot", -1);
+            entry.putInt("amount", 0);
+            if (badSlot == -2) throw new IllegalArgumentException("codec");
+            return slot == badSlot ? null : new CookingPotConcurrencyTest.StubStack(1);
+        });
+        assertTrue(pot.isInventoryLocked());
+        assertEquals(original, data);
+        var input = new CookingPotConcurrencyTest.StubStack(2);
+        pot.setInventorySlot(0, input);
+        pot.setInventorySlotInternal(6, input);
+        pot.tryMovePendingToOutput();
+        assertEquals(2, pot.insertIngredientStack(input).getAmount());
+        assertEquals(2, pot.insertContainerStack(input).getAmount());
+        assertNull(pot.deliverHeldServing(input, item -> fail("no serving while locked")));
+        assertNull(pot.deliverOutput(8, 1, item -> fail("no output while locked")));
+        assertFalse(pot.hasStoredContents());
+        assertTrue(ledger(pot).isEmpty());
+        data.remove("items");
+        var saved = CookingPotBlockEntityController.saveData(pot);
+        assertEquals(original, saved);
+        saved.remove("meal_container");
+        var retry = CookingPotBlockEntityController.saveData(pot);
+        assertEquals(original, retry);
+        CookingPotBlockEntityController.loadDataIntoEntity(pot, retry, (tag, version) -> {
+            assertEquals(1234, version);
+            return new CookingPotConcurrencyTest.StubStack(((CompoundTag) tag).getInt("amount"));
+        });
+        assertFalse(pot.isInventoryLocked());
+        pot.tryMovePendingToOutput();
+        assertEquals(1, pot.getInventorySlot(0).getAmount());
+        assertEquals(17, pot.getInventorySlot(6).getAmount());
+        assertEquals(1, pot.getInventorySlot(8).getAmount());
+        assertEquals(1, pot.getMealContainer().getAmount());
+        assertEquals(Map.of("stew", 3), ledger(pot));
+    }
+
+    @Test
+    void forcedRemovalArchivesTheWholeLockedBatchEvenWithEmptyLiveSlots() {
+        var pot = new RewardPot();
+        assertNull(CookingPotBlockEntityController.saveDataForRemoval(pot));
+        var data = mealData();
+        var original = data.copy();
+        CookingPotBlockEntityController.loadDataIntoEntity(pot, data, (tag, version) ->
+                ((CompoundTag) tag).getInt("slot", -1) == 6 ? null : new CookingPotConcurrencyTest.StubStack(1));
+        assertTrue(pot.isInventoryLocked());
+        assertFalse(pot.hasStoredContents());
+        data.remove("items");
+        var archive = CookingPotBlockEntityController.saveDataForRemoval(pot);
+        assertEquals(original, archive);
+        archive.remove("recipes_used");
+        assertEquals(original, CookingPotBlockEntityController.saveData(pot));
+    }
+
+    @Test
+    void oversizeOrAmbiguousSlotsNeverFallBackToCurrentLayout() {
+        var data = mealData();
+        var current = CookingPotLayout.DEFAULT;
+        assertSame(current, CookingPotBlockEntityController.readLayout(data, current));
+        CookingPotBlockEntityController.saveLayout(data, current);
+        var layout = data.getCompound("slot_layout");
+        layout.remove("default");
+        assertNull(CookingPotBlockEntityController.readLayout(data, current));
+        layout.putString("default", "false");
+        assertNull(CookingPotBlockEntityController.readLayout(data, current));
+        var maximum = CookingPotLayout.custom(51, 1, 1, 1);
+        CookingPotBlockEntityController.saveLayout(data, maximum);
+        assertEquals(maximum, CookingPotBlockEntityController.readLayout(data, current));
+        assertThrows(IllegalArgumentException.class, () -> CookingPotLayout.custom(52, 1, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> CookingPotLayout.custom(Integer.MAX_VALUE, 1, 1, 1));
+        data.getCompound("slot_layout").putInt("input", 52);
+        data.getList("items").getCompound(2).putInt("slot", 54);
+        var pot = new RewardPot();
+        CookingPotBlockEntityController.loadDataIntoEntity(pot, data, (tag, version) -> fail("unsafe layout"));
+        assertTrue(pot.isInventoryLocked());
+        assertEquals(data, CookingPotBlockEntityController.saveData(pot));
+        data.remove("slot_layout");
+        for (int slot : new int[]{-1, 0, 9}) {
+            data.getList("items").getCompound(2).putInt("slot", slot);
+            CookingPotBlockEntityController.loadDataIntoEntity(pot, data,
+                    (tag, version) -> new CookingPotConcurrencyTest.StubStack(1));
+            assertTrue(pot.isInventoryLocked());
+            assertEquals(data, CookingPotBlockEntityController.saveData(pot));
+        }
+    }
+
+    @Test
+    void boardKeepsCarvingAndVersionAcrossDecoderFailure() {
+        var board = new CuttingBoardBlockEntity(null, new BlockPosKey(1, 2, 3), null);
+        var data = new CompoundTag();
+        data.putInt("data_version", 123);
+        data.putBoolean("item_carved", true);
+        data.put("stored_item", new CompoundTag());
+        var original = data.copy();
+        assertNull(CuttingBoardBlockEntityController.decodeItem(board, data, null, (tag, version) -> {
+            ((CompoundTag) tag).putInt("mutated", 1);
+            throw new IllegalStateException("codec");
+        }));
+        assertTrue(board.isInventoryLocked());
+        assertEquals(original, data);
+        assertThrows(IllegalStateException.class, () -> board.setStoredItem(new CookingPotConcurrencyTest.StubStack(1),
+                null, board.getPosKey(), null));
+        assertNull(CuttingBoardBlockEntityController.decodeItem(board, data, null, (tag, version) -> null));
+        assertTrue(board.isInventoryLocked());
+        var archive = board.preservedInventory();
+        assertEquals(original, archive);
+        archive.remove("stored_item");
+        assertEquals(original, board.preservedInventory());
+        assertEquals(3, CuttingBoardBlockEntityController.decodeItem(board, data, null, (tag, version) -> {
+            assertEquals(123, version);
+            return new CookingPotConcurrencyTest.StubStack(3);
+        }).getAmount());
+        assertFalse(board.isInventoryLocked());
+        assertNull(board.preservedInventory());
+        assertEquals(original, data);
     }
 
     @Test

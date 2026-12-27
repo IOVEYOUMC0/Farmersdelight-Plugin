@@ -39,6 +39,11 @@ Expanded Delight is still being ported and is not part of the released addon set
 - Paper or Folia 1.21.5 or newer
 - Java 21 for Minecraft 1.21.5–1.21.11; Java 25 for Minecraft 26.1+ (the plugin bytecode targets Java 21)
 - CraftEngine 26.8.2 or newer. The default compile target is 26.9.1. Use `-PceVersion=26.12` to build against 26.12.
+- Advancement tabs require a separate UltimateAdvancementAPI installation. For 26.4 and 26.4.1, use a build that explicitly supports your server. The local fork supports both in 2.8.3. Check the [build hash and compatibility notes](libs/README.md) before replacing the plugin with the server stopped.
+
+The production jar does not bundle SQLite JDBC. Paper, Folia and their supported forks provide the driver used by
+recipe discovery and gameplay statistics. Keep the server runtime intact when testing a first database creation,
+shutdown and restart.
 
 Install CraftEngine first, then place the FarmersDelight jar in `plugins/`. Use `/fd reload` for plugin configuration and `/ce reload` after changing CraftEngine resources.
 
@@ -48,13 +53,18 @@ For the CraftEngine Client Mod and Jade block names, enable `resource-pack.gener
 
 ### CraftEngine 26.12 compatibility checks
 
+With CE 26.12, Paper 1.21.5 #114, Paper 26.4.1 #81 and Folia 26.2 #7 passed recipe discovery database creation, write, full shutdown and restart checks. On Paper 26.4.1, CE logged an upstream Brigadier registration warning. FD commands and storage remained available.
+
 Local runs on Paper 26.4 build 71 and 26.4.1 build 81 used WorldEdit 7.4.7 Beta 1. Purpur 26.3 build 2660 used FAWE 2.16.3. Both editor APIs copied a cooking pot, cutting board and skillet into loaded chunks with async snapshot saving enabled. Native container reads matched the expected items before and after restart. A separate storage check on 26.4.1 confirmed that a later inventory edit left the submitted snapshot intact.
 
 On both Paper builds, `/fd version` reported seven addon descriptions, including the template and the optional VillagersDelight integration. Server checks covered VillagersDelight backpack padding and wheat planting, a CrabbersDelight book round trip, and WorldEdit copying a BrewinAndChewin keg. Independent keg inventories survived a restart. Disabling the seven plugins removed their descriptions, registered block namespaces, trades and knife drops. Restart the server before enabling them again.
 
 With `resource-pack.generate-mod-assets: true`, the generated English and Simplified Chinese names matched all 393 blocks and 3,472 block states in the tested pack set. RusticDelight used the updated pack directory alongside CornDelight. Client display in Jade remains unverified.
 
-On both Paper builds, CraftEngine warned about Brigadier registration in its command library. The console still ran `fd version`. Geyser loaded the converted pack in a separate test. Bedrock rendering, in-game interaction and Folia scheduling still need live checks.
+The Java 26.2 client loaded the generated pack on the isolated Folia server. In Simplified Chinese, searching for
+`胡萝卜` found beef stew. Opening the recipe, returning to the list, marking it as a favorite and previewing the
+clear confirmation all worked. A separate Geyser test loaded the converted pack on the server. Bedrock login and
+rendering, the remaining HUD and animation checks, and Folia cross-region interactions under load still need testing.
 
 ## Documentation
 
@@ -82,11 +92,16 @@ Gradle generates descriptors and manifest metadata. `-PbuildNumber=142` override
 
 ## Finding recipes and checking the server
 
-Use `/fd recipe hand pot` to find uses for a held ingredient or `/fd recipe search board carrot` to search the cutting board. Right-click a recipe to save it. Open `/fd recipe favorites` or `/fd recipe recent` to return to it. Use `board` after either command for cutting board entries.
+Use `/fd recipe` to browse recipes. Search and favorites are separate modules, both **off by default**. Set either switch to `true` in `plugins/FarmersDelight/config.yml` and run `/fd reload config`. Browsing, ingredient filters and filling work with both modules off.
 
-Open a recipe from the cooking pot. Click the down arrow for one batch or Shift + left-click for multiple full batches. Only Shift + right-click adds ingredients when a batch is incomplete. Unrelated ingredients return to your inventory first. If they do not fit, nothing moves.
+- **Search** (`recipe-search.enabled`) lets you run `/fd recipe hand pot` for a held ingredient or `/fd recipe search board carrot` for the cutting board. Search checks recipe IDs, result and ingredient names, tag IDs and the first four preview names per tag. Use hand search for other substitutes.
+- **Favorites** (`recipe-favorites.enabled`) lets you right-click a recipe to save it and records recently viewed recipes. Run `/fd recipe favorites` or `/fd recipe recent` for the pot, or append `board` for the cutting board. Turning this module off preserves both lists and stops recording views.
 
-Admins can run `/fd stats doctor` in game or in the console for a read-only check of recipe loading, discovery storage, pending restarts and recovery files. Use `/fd stats profile 600 recipe_fill` while filling a pot, then inspect `/fd stats details`. For recipe viewer rendering, sample `gui_refresh` separately.
+Hidden favorites still count toward the limit. To clear your favorites for one station, run `/fd recipe favorites clear pot` or `/fd recipe favorites clear board` with the favorites module enabled and confirm within 30 seconds. Recent entries stay intact.
+
+Open a recipe from the cooking pot. Click the down arrow for one batch or Shift + left-click for multiple full batches. Only Shift + right-click adds ingredients when a batch is incomplete. Unrelated ingredients return to your inventory first. If they do not fit, nothing moves. Filters check supplies, first-batch slots and return space. Filling also checks the recipe that would actually cook. If later servings would switch dishes, the pot reduces the batch count or cancels the transfer.
+
+`/fd version` and `/fd stats doctor` count enabled registered addons, disabled addons and dependent plugins separately. Addons without an API declaration have their own count. Admins can run `/fd stats doctor` in game or in the console for a read-only check of recipe loading, discovery storage, pending restarts and recovery files. Use `/fd stats profile 600 recipe_fill` while filling a pot, then inspect `/fd stats details`. For recipe viewer rendering, sample `gui_refresh` separately.
 
 ## Credits
 

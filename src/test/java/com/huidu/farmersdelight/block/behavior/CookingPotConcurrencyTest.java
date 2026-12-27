@@ -173,6 +173,34 @@ class CookingPotConcurrencyTest {
     }
 
     @Test
+    void competingRecipeFillsOnlyRefundTheOriginalStackToOneViewer() throws Exception {
+        var pot = freshPot();
+        pot.setInventorySlot(0, new StubStack(3, Material.APPLE));
+        var next = pot.getInventory();
+        long version = pot.getInventoryVersion();
+        next[0] = new StubStack(1);
+        AtomicInteger succeeded = new AtomicInteger();
+        runConcurrently(2, () -> {
+            ItemStack[] storage = {new StubStack(2), null};
+            ItemStack[] after = {new StubStack(1), new StubStack(3, Material.APPLE)};
+            boolean filled = CookingPotTransfer.commit(pot, version, next, storage.clone(), after, 64,
+                    i -> storage[i], (i, stack) -> storage[i] = stack);
+            assertEquals(Material.STONE, storage[0].getType());
+            assertEquals(filled ? 1 : 2, storage[0].getAmount());
+            if (filled) {
+                succeeded.incrementAndGet();
+                assertEquals(Material.APPLE, storage[1].getType());
+                assertEquals(3, storage[1].getAmount());
+            } else {
+                assertNull(storage[1]);
+            }
+        });
+        assertEquals(1, succeeded.get());
+        assertEquals(Material.STONE, pot.getInventorySlot(0).getType());
+        assertEquals(1, pot.getInventorySlot(0).getAmount());
+    }
+
+    @Test
     void hopperAndViewersCannotBothClaimTheLastPortion() throws Exception {
         var pot = freshPot();
         seedOutput(pot, 1);
@@ -287,15 +315,21 @@ class CookingPotConcurrencyTest {
     static final class StubStack extends ItemStack {
         private int amount;
         private final Material type;
+        private final int maxStackSize;
 
         StubStack(int amount) {
             this(amount, Material.STONE);
         }
 
         StubStack(int amount, Material type) {
+            this(amount, type, 64);
+        }
+
+        StubStack(int amount, Material type, int maxStackSize) {
             super();
             this.amount = amount;
             this.type = type;
+            this.maxStackSize = maxStackSize;
         }
 
         @Override public int getAmount() { return amount; }
@@ -304,8 +338,8 @@ class CookingPotConcurrencyTest {
         @Override public boolean isEmpty() { return amount <= 0; }
         @Override public boolean hasItemMeta() { return false; }
         @Override public ItemMeta getItemMeta() { return null; }
-        @Override public ItemStack clone() { return new StubStack(amount, type); }
-        @Override public int getMaxStackSize() { return 64; }
+        @Override public ItemStack clone() { return new StubStack(amount, type, maxStackSize); }
+        @Override public int getMaxStackSize() { return maxStackSize; }
         @Override public boolean isSimilar(ItemStack other) { return other instanceof StubStack && type == other.getType(); }
     }
 }

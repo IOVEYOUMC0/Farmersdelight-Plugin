@@ -5,8 +5,8 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.block.CuttingBoardInteractionContext;
 import com.huidu.farmersdelight.api.block.CuttingBoardInteractionHandler;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
 import com.huidu.farmersdelight.util.ItemUtils;
-import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.SoundUtils;
 import com.huidu.farmersdelight.util.BehaviorArgParser;
 import com.huidu.farmersdelight.util.BlockPosKey;
@@ -28,7 +28,6 @@ import net.momirealms.craftengine.core.block.property.Property;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.world.BlockPos;
-import net.momirealms.craftengine.core.world.CEWorld;
 import net.momirealms.craftengine.core.world.context.UseOnContext;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -43,7 +42,6 @@ import org.bukkit.inventory.ItemStack;
 import java.util.function.Supplier;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,11 +56,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
         return false;
     }
 
-    private static final Map<UUID, Map<BlockPosKey, CuttingBoardBlockEntity>> worldBlockEntities = new ConcurrentHashMap<>();
-    // Index of block entity positions in the authoritative map by chunk: worldId -> (chunkKey -> posKey set).
-    // This index must be maintained in lockstep with structural writes to worldBlockEntities, otherwise
-    // missed entities won't be saved on chunk unload, losing cutting board contents.
-    private static final Map<UUID, Map<Long, Set<BlockPosKey>>> chunkIndex = new ConcurrentHashMap<>();
+    private static final StationEntityRegistry<CuttingBoardBlockEntity> ENTITIES = new StationEntityRegistry<>();
     // Inner key is world-scoped (WorldPos) so the same player interacting at the identical x,y,z in two
     // different worlds within the guard window does not have one interaction eaten by the other's guard.
     private static final Map<UUID, Map<WorldPos, Long>> recentManualInsertions = new ConcurrentHashMap<>();
@@ -121,9 +115,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
 
     public static CuttingBoardBlockEntity getBlockEntity(World world, BlockPosKey posKey) {
         if (world == null || posKey == null) return null;
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities == null) return null;
-        CuttingBoardBlockEntity entity = worldEntities.get(posKey);
+        CuttingBoardBlockEntity entity = ENTITIES.get(world.getUID(), posKey);
         if (entity != null) {
             entity.setWorld(world);
         }
@@ -131,79 +123,36 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
     }
 
     public static Map<BlockPosKey, CuttingBoardBlockEntity> getAllBlockEntities(World world) {
-        if (world == null) return Map.of();
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null && !worldEntities.isEmpty()) {
-            return worldEntities;
-        }
-        return Map.of();
+        return world == null ? Map.of() : ENTITIES.inWorld(world.getUID());
     }
 
     public static Set<Map.Entry<BlockPosKey, CuttingBoardBlockEntity>> getBlockEntityEntries(World world) {
-        if (world == null) return Set.of();
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null && !worldEntities.isEmpty()) {
-            return worldEntities.entrySet();
-        }
-        return Set.of();
+        return getAllBlockEntities(world).entrySet();
     }
 
     public static void collectLiveDisplayIds(Set<Integer> out) {
-        for (Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities : worldBlockEntities.values()) {
-            for (CuttingBoardBlockEntity entity : worldEntities.values()) {
+        for (UUID id : ENTITIES.worldIds()) {
+            for (CuttingBoardBlockEntity entity : ENTITIES.inWorld(id).values()) {
                 entity.collectDisplayIds(out);
             }
         }
     }
 
-    private static void indexAdd(UUID worldId, BlockPosKey posKey) {
-        chunkIndex.computeIfAbsent(worldId, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(ManagerSupport.chunkKey(posKey.x() >> 4, posKey.z() >> 4), k -> ConcurrentHashMap.newKeySet())
-                .add(posKey);
-    }
-
-    private static void indexRemove(UUID worldId, BlockPosKey posKey) {
-        Map<Long, Set<BlockPosKey>> worldChunks = chunkIndex.get(worldId);
-        if (worldChunks == null) return;
-        long ck = ManagerSupport.chunkKey(posKey.x() >> 4, posKey.z() >> 4);
-        Set<BlockPosKey> set = worldChunks.get(ck);
-        if (set == null) return;
-        set.remove(posKey);
-        if (set.isEmpty()) worldChunks.remove(ck);
-        if (worldChunks.isEmpty()) chunkIndex.remove(worldId);
-    }
-
     public static Map<BlockPosKey, CuttingBoardBlockEntity> getBlockEntitiesInChunk(World world, int chunkX, int chunkZ) {
-        Map<BlockPosKey, CuttingBoardBlockEntity> result = new HashMap<>();
-        if (world == null) return result;
-        Map<Long, Set<BlockPosKey>> worldChunks = chunkIndex.get(world.getUID());
-        if (worldChunks == null) return result;
-        Set<BlockPosKey> posKeys = worldChunks.get(ManagerSupport.chunkKey(chunkX, chunkZ));
-        if (posKeys == null) return result;
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities == null) return result;
-        for (BlockPosKey posKey : posKeys) {
-            CuttingBoardBlockEntity entity = worldEntities.get(posKey);
-            if (entity != null) result.put(posKey, entity);
-        }
-        return result;
+        return ENTITIES.inChunk(world == null ? null : world.getUID(), chunkX, chunkZ);
     }
 
     public static void putBlockEntity(World world, BlockPosKey posKey, CuttingBoardBlockEntity entity) {
         if (world == null || posKey == null || entity == null) {
             return;
         }
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.computeIfAbsent(
-                world.getUID(), k -> new ConcurrentHashMap<>());
         entity.setWorld(world);
-        CuttingBoardBlockEntity previous = worldEntities.put(posKey, entity);
+        CuttingBoardBlockEntity previous = ENTITIES.put(world.getUID(), posKey, entity);
         if (previous != null && previous != entity) {
             // Overwriting a still-tracked board entity (double load / reload): remove the old one's display
             // entity so it doesn't orphan.
             previous.removeDisplayEntity();
         }
-        // put always writes to the authoritative map, so update the index unconditionally.
-        indexAdd(world.getUID(), posKey);
     }
 
     public static void removeBlockEntity(World world, BlockPos pos) {
@@ -216,15 +165,8 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
 
     public static void removeBlockEntity(World world, BlockPosKey posKey, boolean removeStoredData) {
         if (world == null || posKey == null) return;
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null) {
-            CuttingBoardBlockEntity entity = worldEntities.remove(posKey);
-            if (entity != null) {
-                // Only remove from the index when actually removed from the authoritative map, keeping the two consistent.
-                indexRemove(world.getUID(), posKey);
-                entity.removeDisplayEntity();
-            }
-        }
+        CuttingBoardBlockEntity entity = ENTITIES.remove(world.getUID(), posKey);
+        if (entity != null) entity.removeDisplayEntity();
         if (removeStoredData) {
             CustomBlockUtils.removeCraftEngineBlockEntity(world, posKey);
         }
@@ -241,17 +183,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
                 stopDisplayRefreshTask();
             }
         }
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.remove(worldId);
-        if (worldEntities != null) {
-            for (CuttingBoardBlockEntity entity : worldEntities.values()) {
-                if (removeDisplayEntities) {
-                    entity.removeDisplayEntity();
-                }
-            }
-            worldEntities.clear();
-        }
-        // When removing the whole world, also drop that world's chunk index.
-        chunkIndex.remove(worldId);
+        ENTITIES.cleanupWorld(worldId, removeDisplayEntities ? CuttingBoardBlockEntity::removeDisplayEntity : null);
     }
 
     public static void cleanupAll() {
@@ -263,17 +195,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
             pendingDisplayRefreshes.clear();
             stopDisplayRefreshTask();
         }
-        for (Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities : worldBlockEntities.values()) {
-            for (CuttingBoardBlockEntity entity : worldEntities.values()) {
-                if (removeDisplayEntities) {
-                    entity.removeDisplayEntity();
-                }
-            }
-            worldEntities.clear();
-        }
-        worldBlockEntities.clear();
-        // When clearing the authoritative map, also clear the chunk index.
-        chunkIndex.clear();
+        ENTITIES.cleanupAll(removeDisplayEntities ? CuttingBoardBlockEntity::removeDisplayEntity : null);
         recentManualInsertions.clear();
     }
 
@@ -309,11 +231,11 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
     }
 
     public static void saveAllData() {
-        for (Map.Entry<UUID, Map<BlockPosKey, CuttingBoardBlockEntity>> worldEntry : worldBlockEntities.entrySet()) {
-            World world = Bukkit.getWorld(worldEntry.getKey());
+        for (UUID worldId : ENTITIES.worldIds()) {
+            World world = Bukkit.getWorld(worldId);
             if (world == null) continue;
 
-            for (Map.Entry<BlockPosKey, CuttingBoardBlockEntity> posEntry : worldEntry.getValue().entrySet()) {
+            for (Map.Entry<BlockPosKey, CuttingBoardBlockEntity> posEntry : ENTITIES.inWorld(worldId).entrySet()) {
                 BlockPosKey posKey = posEntry.getKey();
                 try {
                     saveBlockEntityData(world, posKey);
@@ -327,11 +249,11 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
     }
 
     public static void markAllBlockEntitiesDirty() {
-        for (Map.Entry<UUID, Map<BlockPosKey, CuttingBoardBlockEntity>> worldEntry : worldBlockEntities.entrySet()) {
-            World world = Bukkit.getWorld(worldEntry.getKey());
+        for (UUID worldId : ENTITIES.worldIds()) {
+            World world = Bukkit.getWorld(worldId);
             if (world == null) continue;
 
-            for (BlockPosKey posKey : worldEntry.getValue().keySet()) {
+            for (BlockPosKey posKey : ENTITIES.inWorld(worldId).keySet()) {
                 try {
                     markBlockEntityDirty(world, posKey);
                 } catch (RuntimeException | LinkageError failure) {
@@ -349,11 +271,11 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
         }
         synchronized (displayRefreshLock) {
             pendingDisplayRefreshes.clear();
-            for (Map.Entry<UUID, Map<BlockPosKey, CuttingBoardBlockEntity>> worldEntry : worldBlockEntities.entrySet()) {
-                World world = Bukkit.getWorld(worldEntry.getKey());
+            for (UUID worldId : ENTITIES.worldIds()) {
+                World world = Bukkit.getWorld(worldId);
                 if (world == null) continue;
 
-                for (Map.Entry<BlockPosKey, CuttingBoardBlockEntity> posEntry : worldEntry.getValue().entrySet()) {
+                for (Map.Entry<BlockPosKey, CuttingBoardBlockEntity> posEntry : ENTITIES.inWorld(worldId).entrySet()) {
                     CuttingBoardBlockEntity entity = posEntry.getValue();
                     if (entity != null) {
                         pendingDisplayRefreshes.addLast(new DisplayRefresh(world, posEntry.getKey(), entity));
@@ -473,21 +395,18 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
 
     public static void loadBlockEntity(FarmersDelightPlugin plugin, World world, BlockPosKey posKey) {
         if (posKey == null || isCuttingBoardBlock(world, posKey)) return;
-        // Saved data may still be parked on the controller (deferred startup load, or a chunk served from
-        // CraftEngine's chunk cache); apply it first so the computeIfAbsent below does not create a blank
-        // entity that shadows the stored item and gets overwritten by the late apply.
+        // Restore parked controller data before creating a blank board.
         flushPendingControllerData(world, posKey);
-        // Only update the index when an entity was actually newly created.
-        boolean[] created = {false};
-        CuttingBoardBlockEntity entity = worldBlockEntities.computeIfAbsent(world.getUID(), k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(posKey, key -> {
-                    created[0] = true;
-                    return new CuttingBoardBlockEntity(plugin, key, world);
-                });
-        if (created[0]) {
-            indexAdd(world.getUID(), posKey);
-        }
-        entity.setWorld(world);
+        getOrCreateBoard(plugin, world, posKey).setWorld(world);
+    }
+
+    private static CuttingBoardBlockEntity getOrCreateBoard(FarmersDelightPlugin plugin, World world, BlockPosKey posKey) {
+        UUID id = world.getUID();
+        CuttingBoardBlockEntity existing = ENTITIES.get(id, posKey);
+        if (existing != null) return existing;
+        CuttingBoardBlockEntity created = new CuttingBoardBlockEntity(plugin, posKey, world);
+        CuttingBoardBlockEntity previous = ENTITIES.putIfAbsent(id, posKey, created);
+        return previous == null ? created : previous;
     }
 
     public static boolean isCuttingBoardBlock(World world, BlockPosKey posKey) {
@@ -589,20 +508,13 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
                 || !ProtectionChecks.canBuild(bukkitPlayer, block, ProtectionChecks.Feature.CUTTING_BOARD)) {
             return InteractionResult.PASS;
         }
-        Map<BlockPosKey, CuttingBoardBlockEntity> worldEntities = worldBlockEntities.computeIfAbsent(
-                world.getUID(), k -> new ConcurrentHashMap<>());
-        CuttingBoardBlockEntity blockEntity = worldEntities.get(posKey);
+        CuttingBoardBlockEntity blockEntity = ENTITIES.get(world.getUID(), posKey);
         if (blockEntity == null) {
             loadBlockEntity(plugin, world, posKey);
-            blockEntity = worldEntities.get(posKey);
-        }
-        if (blockEntity == null) {
-            blockEntity = new CuttingBoardBlockEntity(plugin, posKey, world);
-            worldEntities.put(posKey, blockEntity);
-            // put always writes to the authoritative map, so update the index unconditionally.
-            indexAdd(world.getUID(), posKey);
+            blockEntity = getOrCreateBoard(plugin, world, posKey);
         }
         blockEntity.setWorld(world);
+        if (blockEntity.isInventoryLocked()) return InteractionResult.SUCCESS_AND_CANCEL;
 
         ItemStack mainHand = bukkitPlayer.getInventory().getItemInMainHand();
         ItemStack offHand = bukkitPlayer.getInventory().getItemInOffHand();
@@ -957,10 +869,15 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
         if (entity == null) {
             return;
         }
-        ItemStack stored = entity.getStoredItem();
-        if (plugin != null && stored != null && !stored.isEmpty()) {
+        if (plugin != null) {
             Location at = posKey.toLocation(world).add(0.5, 0.5, 0.5);
-            com.huidu.farmersdelight.storage.StationDropRecovery.deliver(plugin, at, java.util.List.of(stored));
+            var archive = entity.preservedInventory();
+            if (archive != null) {
+                StationDropRecovery.archiveBoard(plugin, at, archive);
+            } else {
+                ItemStack stored = entity.getStoredItem();
+                if (stored != null && !stored.isEmpty()) StationDropRecovery.deliver(plugin, at, List.of(stored));
+            }
         }
         saveBlockEntityData(world, posKey);
         entity.removeDisplayEntity();
@@ -978,20 +895,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
 
         World world = CraftEngineAdapter.toWorld(args[1]);
         BlockPos pos = CraftEngineAdapter.toBlockPos(args[2]);
-        if (world == null || pos == null) {
-            return null;
-        }
-        if (!CustomBlockUtils.ownsBlockRegion(plugin, world, pos)) {
-            // Vanilla hopper logic must not reach this store from another region's thread.
-            return null;
-        }
-
-        CEWorld ceWorld = CustomBlockUtils.getCEWorld(world);
-        if (ceWorld == null) {
-            return null;
-        }
-
-        BlockEntity blockEntity = ceWorld.getBlockEntityAtIfLoaded(pos);
+        BlockEntity blockEntity = CustomBlockUtils.hopperBlockEntity(plugin, world, pos);
         if (blockEntity == null) {
             return null;
         }
@@ -1004,6 +908,7 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
                 controller.loadPendingDataIfReady();
                 entity = getBlockEntity(world, pos);
             }
+            if (entity != null && entity.isInventoryLocked()) return null;
             if (entity != null) {
                 controller.refreshFromEntity(entity);
             }

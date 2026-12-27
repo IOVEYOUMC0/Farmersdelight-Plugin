@@ -98,6 +98,35 @@ class ConfigResourcesAndMergeTest {
     }
 
     @Test
+    void recipeModulesAreOptInAndMissingKeysPreserveOperatorChoices() throws Exception {
+        var bundled = new YamlConfiguration();
+        bundled.load(Path.of("src/main/resources/config.yml").toFile());
+        var existing = new YamlConfiguration();
+        try {
+            RecipeModules.reload(existing);
+            assertEquals(new RecipeModules(false, false), RecipeModules.current());
+            assertFalse(bundled.getBoolean("recipe-search.enabled", true));
+            assertFalse(bundled.getBoolean("recipe-favorites.enabled", true));
+            existing.set("recipe-editor.enabled", false);
+            existing.set("recipe-search.enabled", true);
+            existing.set("recipe-favorites.custom", "keep");
+            ConfigFileUpdater.copyMissingKeys(bundled, existing, List.of());
+            assertFalse(existing.getBoolean("recipe-editor.enabled", true));
+            assertFalse(existing.getBoolean("recipe-favorites.enabled", true));
+            assertEquals("keep", existing.getString("recipe-favorites.custom"));
+            RecipeModules.reload(existing);
+            assertEquals(new RecipeModules(true, false), RecipeModules.current());
+            existing.set("recipe-search.enabled", false);
+            existing.set("recipe-favorites.enabled", true);
+            assertEquals(0, ConfigFileUpdater.copyMissingKeys(bundled, existing, List.of()));
+            RecipeModules.reload(existing);
+            assertEquals(new RecipeModules(false, true), RecipeModules.current());
+        } finally {
+            RecipeModules.reset();
+        }
+    }
+
+    @Test
     void hudUpgradeKeepsExplicitCapBackendAndIndependentRotationSettings() throws Exception {
         var bundled = ConfigResources.yaml(resourcePlugin(new AtomicInteger()), "buff-config.yml");
         var existing = new YamlConfiguration();

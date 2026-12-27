@@ -8,6 +8,7 @@ import com.huidu.farmersdelight.config.CuttingBoardDisplayConfig;
 import com.huidu.farmersdelight.config.DebugSettings;
 import com.huidu.farmersdelight.config.HeatSourceConfig;
 import com.huidu.farmersdelight.config.KnifeSettings;
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.config.StationSettings;
 import com.huidu.farmersdelight.config.StrawDropConfig;
 import com.huidu.farmersdelight.gui.GuiConfig;
@@ -182,6 +183,7 @@ final class PluginConfigAssembly {
         CommonTagResolver.reload(plugin);
         plugin.buffSystem.setEnabled(loadedBuffConfig.getBoolean("enabled", true));
         plugin.buffSystem.setParticleSettings(particles);
+        RecipeModules.reload(plugin.getConfig());
     }
 
     void loadDebugFlags() {

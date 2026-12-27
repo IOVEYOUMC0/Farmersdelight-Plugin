@@ -6,16 +6,20 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -26,11 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * invisible to the chunk lookup: a chunk unload never finds it, and the bucket for the real chunk stays empty.
  */
 class ChunkIndexCoordinateTest {
-
-    private static final Field POT_WORLD_ENTITIES = field(CookingPotBlockBehavior.class, "worldBlockEntities");
-    private static final Field POT_CHUNK_INDEX = field(CookingPotBlockBehavior.class, "chunkIndex");
-    private static final Method POT_INDEX_ADD = method(CookingPotBlockBehavior.class, "indexAdd");
-    private static final Method POT_INDEX_REMOVE = method(CookingPotBlockBehavior.class, "indexRemove");
 
     // A pot at (50, 64, -27): chunk (3, -2). The block-coordinate form keys it as chunk (50, -27).
     private static final BlockPosKey POT_IN_CHUNK_3_NEGATIVE_2 = new BlockPosKey(50, 64, -27);
@@ -95,13 +94,12 @@ class ChunkIndexCoordinateTest {
     }
 
     @Test
-    void cookingPotIndexAddIsVisibleToItsOwnChunk() throws Exception {
+    void cookingPotIndexAddIsVisibleToItsOwnChunk() {
         UUID worldId = UUID.randomUUID();
         World world = stubWorld(worldId);
         BlockPosKey key = POT_IN_CHUNK_3_NEGATIVE_2;
         try {
-            potEntities(worldId).put(key, new CookingPotBlockEntity(key));
-            POT_INDEX_ADD.invoke(null, worldId, key);
+            CookingPotBlockBehavior.getOrCreateBlockEntity(world, key, null);
 
             assertEquals(1, CookingPotBlockBehavior.getBlockEntityCountByWorld(worldId));
             assertEquals(0, CookingPotBlockBehavior.getBlockEntityCountByWorld(UUID.randomUUID()));
@@ -110,47 +108,102 @@ class ChunkIndexCoordinateTest {
             assertTrue(CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 50, -27).isEmpty(),
                     "chunk (50,-27) is the bogus bucket a block-coordinate key would create; nothing belongs there");
         } finally {
-            cleanupPot(worldId);
+            CookingPotBlockBehavior.cleanupWorld(worldId, false);
         }
     }
 
     @Test
-    void cookingPotNegativeBlockLandsInTheNegativeChunk() throws Exception {
+    void cookingPotNegativeBlockLandsInTheNegativeChunk() {
         UUID worldId = UUID.randomUUID();
         World world = stubWorld(worldId);
         // x=-1 and z=-1 are inside chunk (-1,-1): arithmetic shift, not /16 (which would yield chunk 0).
         BlockPosKey key = new BlockPosKey(-1, 64, -1);
         try {
-            potEntities(worldId).put(key, new CookingPotBlockEntity(key));
-            POT_INDEX_ADD.invoke(null, worldId, key);
+            CookingPotBlockBehavior.getOrCreateBlockEntity(world, key, null);
 
             assertEquals(Set.of(key), CookingPotBlockBehavior.getBlockEntitiesInChunk(world, -1, -1).keySet(),
                     "Block -1 belongs to chunk -1; a /16 would put it in chunk 0");
             assertTrue(CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 0, 0).isEmpty(),
                     "Chunk 0 is where a naive division would file block -1; the shift must not do that");
         } finally {
-            cleanupPot(worldId);
+            CookingPotBlockBehavior.cleanupWorld(worldId, false);
         }
     }
 
     @Test
-    void cookingPotIndexRemoveDropsTheEntryFromItsChunk() throws Exception {
+    void cookingPotIndexRemoveDropsTheEntryFromItsChunk() {
         UUID worldId = UUID.randomUUID();
         World world = stubWorld(worldId);
         BlockPosKey removed = POT_IN_CHUNK_3_NEGATIVE_2;
         BlockPosKey kept = new BlockPosKey(49, 64, -26);  // Same chunk (3,-2).
         try {
-            potEntities(worldId).put(removed, new CookingPotBlockEntity(removed));
-            potEntities(worldId).put(kept, new CookingPotBlockEntity(kept));
-            POT_INDEX_ADD.invoke(null, worldId, removed);
-            POT_INDEX_ADD.invoke(null, worldId, kept);
-
-            POT_INDEX_REMOVE.invoke(null, worldId, removed);
-
+            CookingPotBlockBehavior.getOrCreateBlockEntity(world, removed, null);
+            CookingPotBlockBehavior.getOrCreateBlockEntity(world, kept, null);
+            var before = CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 3, -2);
+            CookingPotBlockBehavior.removeBlockEntity(world, removed, false);
+            assertEquals(Set.of(removed, kept), before.keySet(), "unload must iterate a detached chunk");
+            assertEquals(1, CookingPotBlockBehavior.getBlockEntityCountByWorld(worldId));
             assertEquals(Set.of(kept), CookingPotBlockBehavior.getBlockEntitiesInChunk(world, 3, -2).keySet(),
                     "Removal must clear the same bucket the add wrote, and only the removed position");
         } finally {
-            cleanupPot(worldId);
+            CookingPotBlockBehavior.cleanupWorld(worldId, false);
+        }
+    }
+
+    @Test
+    void detachedWorldCannotClearItsReplacementOrAnotherWorld() {
+        StationEntityRegistry<String> stations = new StationEntityRegistry<>();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        BlockPosKey key = POT_IN_CHUNK_3_NEGATIVE_2;
+        assertNull(stations.putIfAbsent(first, key, "first"));
+        assertEquals("first", stations.putIfAbsent(first, key, "duplicate"));
+        assertEquals("first", stations.put(first, key, "replaced"));
+        stations.put(second, key, "other");
+        Map<BlockPosKey, String> old = stations.inWorld(first);
+        assertThrows(UnsupportedOperationException.class, () -> old.remove(key));
+        stations.cleanupWorld(first, value -> {
+            assertEquals("replaced", value);
+            assertNull(stations.get(first, key));
+            stations.put(first, key, "new");
+        });
+        assertTrue(old.isEmpty());
+        assertEquals(Map.of(key, "new"), stations.inChunk(first, 3, -2));
+        assertEquals(Map.of(key, "other"), stations.inChunk(second, 3, -2));
+        stations.cleanupAll(null);
+        assertTrue(stations.inWorld(first).isEmpty());
+        assertTrue(stations.inChunk(second, 3, -2).isEmpty());
+    }
+
+    @Test
+    void concurrentRegionsKeepEveryWinningPositionInTheWorldAndTheCorrectChunk() throws Exception {
+        StationEntityRegistry<Integer> stations = new StationEntityRegistry<>();
+        UUID world = UUID.randomUUID();
+        CountDownLatch start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(6)) {
+            var jobs = new java.util.ArrayList<Future<Integer>>();
+            for (int i = -3; i < 3; i++) {
+                int region = i;
+                jobs.add(pool.submit(() -> {
+                    start.await();
+                    BlockPosKey key = new BlockPosKey(region * 16, 64, 0);
+                    for (int n = 0; n < 200; n++) {
+                        assertNull(stations.putIfAbsent(world, key, region));
+                        assertEquals(region, stations.remove(world, key));
+                    }
+                    stations.put(world, key, region);
+                    Integer prior = stations.putIfAbsent(world, POT_IN_CHUNK_3_NEGATIVE_2, region);
+                    return prior == null ? region : prior;
+                }));
+            }
+            start.countDown();
+            Integer winner = jobs.getFirst().get(10, TimeUnit.SECONDS);
+            for (Future<Integer> job : jobs) assertEquals(winner, job.get(10, TimeUnit.SECONDS));
+            assertEquals(7, stations.inWorld(world).size());
+            assertEquals(Map.of(POT_IN_CHUNK_3_NEGATIVE_2, winner), stations.inChunk(world, 3, -2));
+            for (int i = -3; i < 3; i++) {
+                assertEquals(Map.of(new BlockPosKey(i * 16, 64, 0), i), stations.inChunk(world, i, 0));
+            }
         }
     }
 
@@ -209,38 +262,5 @@ class ChunkIndexCoordinateTest {
         if (type == byte.class) return (byte) 0;
         if (type == short.class) return (short) 0;
         return 0;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<BlockPosKey, CookingPotBlockEntity> potEntities(UUID worldId) throws Exception {
-        Map<UUID, Map<BlockPosKey, CookingPotBlockEntity>> all =
-                (Map<UUID, Map<BlockPosKey, CookingPotBlockEntity>>) POT_WORLD_ENTITIES.get(null);
-        return all.computeIfAbsent(worldId, key -> new ConcurrentHashMap<>());
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void cleanupPot(UUID worldId) throws Exception {
-        ((Map<UUID, ?>) POT_WORLD_ENTITIES.get(null)).remove(worldId);
-        ((Map<UUID, ?>) POT_CHUNK_INDEX.get(null)).remove(worldId);
-    }
-
-    private static Field field(Class<?> owner, String name) {
-        try {
-            Field field = owner.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static Method method(Class<?> owner, String name) {
-        try {
-            Method method = owner.getDeclaredMethod(name, UUID.class, BlockPosKey.class);
-            method.setAccessible(true);
-            return method;
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

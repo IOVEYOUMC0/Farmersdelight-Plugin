@@ -263,7 +263,7 @@ public class TallCropBlockBehavior extends FarmersDelightBlockBehavior implement
                     ? Math.min(BehaviorArgParser.getInt(arguments, "reset-to-age", 0), maxAgeLower)
                     : null;
             Set<Key> harvestToolTags = SoilRuleSupport.parseKeys(arguments, "harvest-tool.tags");
-            Set<String> harvestToolItems = parseConfiguredItemIds(arguments);
+            Set<String> harvestToolItems = BehaviorArgParser.getItemIdSet(arguments, "harvest-tool.items");
             SoilRules soilRules = SoilRuleSupport.parseSoilRules(arguments);
             Set<Key> extraPlantingItems = parseConfiguredKeys(arguments
             );
@@ -1043,25 +1043,6 @@ public class TallCropBlockBehavior extends FarmersDelightBlockBehavior implement
             return null;
         }
         return state;
-    }
-
-    private static Set<String> parseConfiguredItemIds(Map<String, Object> arguments) {
-        Object raw = arguments != null ? BehaviorArgParser.getRaw(arguments, "harvest-tool.items") : null;
-        if (!(raw instanceof Iterable<?> iterable)) {
-            return Collections.emptySet();
-        }
-
-        Set<String> result = new HashSet<>();
-        for (Object value : iterable) {
-            if (value == null) {
-                continue;
-            }
-            String text = String.valueOf(value).trim();
-            if (!text.isEmpty()) {
-                result.add(text);
-            }
-        }
-        return result;
     }
 
     private static Set<Key> parseConfiguredKeys(Map<String, Object> arguments) {

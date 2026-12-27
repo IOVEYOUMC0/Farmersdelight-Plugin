@@ -1,16 +1,27 @@
 package com.huidu.farmersdelight.gui;
 
+import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
 import com.huidu.farmersdelight.api.recipe.IngredientMatching;
+import com.huidu.farmersdelight.recipe.CookingPotRecipeManager;
+import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.IdentityHashMap;
 import java.util.function.BiPredicate;
 import java.util.function.ToIntFunction;
 
 /** One assignment per ingredient, with pot inputs ahead of backpack slots. */
 record PotIngredientPlan<I>(int[] sources, List<I> missing) {
+    static IngredientMatchMemo<ItemStack, RecipeIngredient> memo(CookingPotRecipeManager recipes) {
+        // Stable keys sort choice and exclusion lists. Compute them once per expression per draw or click.
+        var keys = new IdentityHashMap<RecipeIngredient, String>();
+        return IngredientMatchMemo.of(recipes::matchesIngredient,
+                ingredient -> keys.computeIfAbsent(ingredient, RecipeIngredient::stableKey));
+    }
+
     static List<ItemStack> inputs(CookingPotBlockEntity pot) {
         List<ItemStack> inputs = new ArrayList<>();
         if (pot != null) {
@@ -30,7 +41,7 @@ record PotIngredientPlan<I>(int[] sources, List<I> missing) {
         if (inputs == 0 || inputs >= required.size()) {
             return assign(required, available, matches, amount, partial);
         }
-        var existing = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<S, Boolean>());
+        var existing = java.util.Collections.newSetFromMap(new IdentityHashMap<S, Boolean>());
         existing.addAll(available.subList(0, inputs));
         var strict = assign(required, available, matches, slot -> existing.contains(slot) ? 1 : amount.applyAsInt(slot), false);
         if (strict != null) return strict;

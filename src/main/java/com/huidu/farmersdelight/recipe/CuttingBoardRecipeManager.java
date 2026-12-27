@@ -1,7 +1,6 @@
 package com.huidu.farmersdelight.recipe;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.api.util.ShutdownGate;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.recipe.AddonRecipeFiles;
 import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
@@ -39,13 +38,13 @@ public class CuttingBoardRecipeManager {
     // A single reference publishes the recipes and every index from the same reload generation.
     private volatile PublishedState published = new PublishedState(Map.of(), 0, List.of(), Map.of(),
             Set.of(), Map.of(), List.of());
-    // /fd reload (which rebuilds the file-backed map) and merged into the published map in loadRecipes().
+    // Runtime registrations survive a reload of file-backed recipes.
     private final Map<String, CuttingBoardRecipe> externalRecipes = new ConcurrentHashMap<>();
-    // External (un)register republishing is coalesced to the next tick (one loadRecipes() per batch).
-    private volatile boolean externalRepublishScheduled = false;
+    private final ExternalRecipeRepublisher externalRepublish;
 
     public CuttingBoardRecipeManager(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
+        this.externalRepublish = new ExternalRecipeRepublisher(plugin, this::loadRecipes);
     }
 
     public void loadRecipes() {
@@ -791,42 +790,20 @@ public class CuttingBoardRecipeManager {
         CuttingBoardRecipe recipe = new CuttingBoardRecipe(id, input, inputDisplay, tools, entries,
                 normalizeSound(sound), 0);
         externalRecipes.put(id, recipe);
-        scheduleExternalRepublish();
+        externalRepublish.request();
     }
 
     public boolean registerExternalRecipe(String id, ConfigurationSection section) {
         CuttingBoardRecipe recipe = parseRecipe(id, section);
         externalRecipes.put(id, recipe);
-        scheduleExternalRepublish();
+        externalRepublish.request();
         return true;
     }
 
     public void unregisterExternalRecipe(String id) {
         if (id != null && externalRecipes.remove(id) != null) {
-            scheduleExternalRepublish();
+            externalRepublish.request();
         }
-    }
-
-    private void scheduleExternalRepublish() {
-        if (externalRepublishScheduled) {
-            return;
-        }
-        externalRepublishScheduled = true;
-        plugin.scheduler().runLater(() -> {
-            externalRepublishScheduled = false;
-            // An addon unregisters its recipes while it disables, and CraftEngine disables first on a normal stop:
-            // by the time this deferred pass runs its item registry is empty, so every result item and tag
-            // ingredient would fail validation and flood the console with warnings no one can act on. There is
-            // nothing to republish while the server goes down, so the pass is dropped.
-            if (ShutdownGate.isClosing(plugin)) {
-                return;
-            }
-            loadRecipes();
-            // Same as the cooking pot republish: the summary was already printed by the CraftEngine
-            // readiness pass, so the cutting board count would stay a batch behind the addon recipes
-            // without this. Deduped on the counts digest, so an unchanged batch prints nothing.
-            plugin.requestContentSummary();
-        }, 1L);
     }
 
     private record AvailableItem(ItemStack item, ToolContext toolContext) {

@@ -7,6 +7,7 @@ import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.visual.ItemDisplayManager;
 import net.momirealms.craftengine.core.world.BlockPos;
+import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -31,6 +32,7 @@ public class CuttingBoardBlockEntity {
     private final BlockPosKey posKey;
     private volatile World world;
     private ItemStack storedItem;
+    private volatile CompoundTag unreadableInventory;
     private boolean itemCarved;
     // /fd cleanup collects these ids from the global thread while the owning region thread updates the
     // display; a copy-on-write list keeps that cross-thread read from throwing ConcurrentModificationException.
@@ -77,6 +79,20 @@ public class CuttingBoardBlockEntity {
         return storedItem != null && !storedItem.getType().isAir();
     }
 
+    public boolean isInventoryLocked() {
+        return unreadableInventory != null;
+    }
+
+    // A forced block replacement may detach the controller before the removal callback.
+    void preserveInventory(CompoundTag data) {
+        unreadableInventory = data == null ? null : data.copy();
+    }
+
+    CompoundTag preservedInventory() {
+        CompoundTag data = unreadableInventory;
+        return data == null ? null : data.copy();
+    }
+
     public boolean isItemCarved() {
         return itemCarved;
     }
@@ -95,6 +111,7 @@ public class CuttingBoardBlockEntity {
 
     private void setStoredItem(ItemStack item, World world, BlockPosKey posKey, BlockFace facing,
                                CuttingBoardStoredItemPose pose) {
+        if (isInventoryLocked()) throw new IllegalStateException("Cutting board inventory is locked");
         this.world = world;
         this.storedItem = cloneOrNull(item);
         this.itemCarved = pose.itemCarved();

@@ -447,7 +447,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     private boolean ensureOwner() {
-        if (potRegion().isOwned(potLocation()) && openedLayout.equals(blockEntity.getLayout())
+        if (potRegion().isOwned(potLocation()) && !blockEntity.isInventoryLocked() && openedLayout.equals(blockEntity.getLayout())
                 && CookingPotBlockBehavior.getBlockEntity(world, blockEntity.getPosKey()) == blockEntity) return true;
         close();
         closeViewerInventory(player, inventory);

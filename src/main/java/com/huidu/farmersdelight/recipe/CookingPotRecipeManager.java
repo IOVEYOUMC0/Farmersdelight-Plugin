@@ -1,7 +1,6 @@
 package com.huidu.farmersdelight.recipe;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
-import com.huidu.farmersdelight.api.util.ShutdownGate;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.util.PerformanceProbe;
 import com.huidu.farmersdelight.i18n.I18n;
@@ -27,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import com.huidu.farmersdelight.api.recipe.AddonRecipeFiles;
 import com.huidu.farmersdelight.gui.RecipeViewGui;
@@ -40,31 +40,8 @@ public class CookingPotRecipeManager {
 
     private volatile Generation published = new Generation(new PublishedState(Map.of(), Map.of(), Map.of(),
             Map.of(), List.of(), Map.of(), Map.of(), Map.of(), Set.of(), 0, false), 0);
-    // LRU access-order LinkedHashMap mutates internal state on get(), so concurrent reads from
-    // multiple region threads (Folia) would corrupt the doubly-linked list. Wrap in synchronizedMap;
-    // callers MUST synchronize externally when iterating (currently no iteration happens).
-    private final Map<String, CookingPotRecipe> recipeCache = Collections.synchronizedMap(
-            new LinkedHashMap<>(MAX_CACHE_SIZE + 1, 0.75f, true) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, CookingPotRecipe> eldest) {
-                    return size() > MAX_CACHE_SIZE;
-                }
-            });
-    // Both caches are server-wide, so 100 entries thrash as soon as a few dozen pots hold distinct
-    // input combinations: every eviction turns the next tick of that pot back into a full recipe
-    // scan, which is exactly what the negative cache exists to avoid. Entries are a string key and
-    // a reference, so a four-figure bound is a few hundred kB at worst.
-    private static final int MAX_CACHE_SIZE = 2048;
-    // Negative-result cache: input+container multisets known to match nothing, so an unchanged incomplete
-    // pot (mid-fill, hopper-fed, or junk) does not re-scan every recipe each tick. Bounded LRU like
-    // recipeCache, only touched under the recipeCache monitor, cleared + generation-bumped alongside it.
-    private final Set<String> recipeMisses = Collections.newSetFromMap(
-            new LinkedHashMap<String, Boolean>(MAX_CACHE_SIZE + 1, 0.75f, false) {
-                @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
-                    return size() > MAX_CACHE_SIZE;
-                }
-            });
+    private final CookingPotRecipeMatchCache recipeMatchCache = new CookingPotRecipeMatchCache();
+
     /** Changes with the single published snapshot; dependent caches can detect a reload. */
     public long recipeGeneration() {
         return published.number();
@@ -72,12 +49,11 @@ public class CookingPotRecipeManager {
     // Recipes registered at runtime by addons via the public API. Kept separate so they survive a
     // /fd reload (which rebuilds the file-backed maps); merged into the published maps in loadRecipes().
     private final Map<String, CookingPotRecipe> externalRecipes = new ConcurrentHashMap<>();
-    // Republishing after an external (un)register is coalesced to the next tick, so registering a batch
-    // of addon recipes triggers a single loadRecipes() instead of one full file reload per recipe.
-    private volatile boolean externalRepublishScheduled = false;
+    private final ExternalRecipeRepublisher externalRepublish;
 
     public CookingPotRecipeManager(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
+        this.externalRepublish = new ExternalRecipeRepublisher(plugin, this::loadRecipes);
     }
 
     public void loadRecipes() {
@@ -163,7 +139,7 @@ public class CookingPotRecipeManager {
         private void putOwnFile(String recipeId, ConfigurationSection section) {
             CookingPotRecipe recipe = parseCached(OWN_FILE_SOURCE, recipeId, section, 6);
             recipes.put(recipeId, recipe);
-            indexDefaultRecipe(ingredientToRecipes, recipeId, recipe);
+            indexRecipe(ingredientToRecipes, recipeId, recipe);
             indexContainer(validContainerKeys, recipe);
             if (section.get("container") == null && recipe.getContainer() != null) {
                 inferredContainers[0]++;
@@ -178,7 +154,7 @@ public class CookingPotRecipeManager {
             CookingPotRecipe recipe = parseCached(source, recipeId, section, 6);
             recipes.put(recipeId, recipe);
             packIds.add(recipeId);
-            indexDefaultRecipe(ingredientToRecipes, recipeId, recipe);
+            indexRecipe(ingredientToRecipes, recipeId, recipe);
             indexContainer(validContainerKeys, recipe);
             if (section.get("container") == null && recipe.getContainer() != null) {
                 inferredContainers[0]++;
@@ -209,10 +185,11 @@ public class CookingPotRecipeManager {
                     || AddonRecipeFiles.ownerOf("cooking_pot", recipe.getId()) != null) {
                 newRecipes.put(recipe.getId(), recipe);
                 packIds.remove(recipe.getId());
-                indexDefaultRecipe(newIngredientToRecipes, recipe.getId(), recipe);
+                indexRecipe(newIngredientToRecipes, recipe.getId(), recipe);
                 indexContainer(newValidContainerKeys, recipe);
             }
         }
+        indexVanillaTagMembers(newIngredientToRecipes, newCustomIngredientToRecipes, ItemUtils::vanillaTagCandidateIds);
         int newPackRecipeCount = packIds.size();
         // Derived from the set being published, so a republish is the only thing that can change it.
         boolean newAnyIngredientConstrainsNbt = anyRecipeConstrainsNbt(newRecipes, newCustomRecipes);
@@ -276,9 +253,8 @@ public class CookingPotRecipeManager {
     }
 
     private void publishState(PublishedState state) {
-        synchronized (recipeCache) {
-            recipeCache.clear();
-            recipeMisses.clear();
+        synchronized (recipeMatchCache) {
+            recipeMatchCache.clear();
             published = new Generation(state, published.number() + 1);
         }
         // Invalidate the recipe-list GUI display cache: this republish path (incl. addon register/
@@ -320,7 +296,7 @@ public class CookingPotRecipeManager {
                 try {
                     CookingPotRecipe recipe = parseCached(source, recipeId, section, 54);
                     groupRecipes.put(recipeId, recipe);
-                    indexCustomRecipe(targetCustomIndex, groupId, recipeId, recipe);
+                    indexRecipe(targetCustomIndex.computeIfAbsent(groupId, key -> new HashMap<>()), recipeId, recipe);
                     indexContainer(targetContainerKeys, recipe);
                     if (section.get("container") == null && recipe.getContainer() != null) {
                         inferredContainers[0]++;
@@ -347,7 +323,7 @@ public class CookingPotRecipeManager {
         return Collections.unmodifiableList(sorted);
     }
 
-    private void indexDefaultRecipe(Map<String, Set<String>> ingredientIndex, String recipeId, CookingPotRecipe recipe) {
+    void indexRecipe(Map<String, Set<String>> ingredientIndex, String recipeId, CookingPotRecipe recipe) {
         for (RecipeIngredient ingredient : recipe.getIngredients()) {
             for (String ingredientKey : flattenIngredientKeys(ingredient)) {
                 ingredientIndex.computeIfAbsent(ingredientKey, k -> new HashSet<>()).add(recipeId);
@@ -355,11 +331,23 @@ public class CookingPotRecipeManager {
         }
     }
 
-    private void indexCustomRecipe(Map<String, Map<String, Set<String>>> customIndex, String groupId, String recipeId, CookingPotRecipe recipe) {
-        Map<String, Set<String>> groupIndex = customIndex.computeIfAbsent(groupId, key -> new HashMap<>());
-        for (RecipeIngredient ingredient : recipe.getIngredients()) {
-            for (String ingredientKey : flattenIngredientKeys(ingredient)) {
-                groupIndex.computeIfAbsent(ingredientKey, key -> new HashSet<>()).add(recipeId);
+    // A vanilla stack need not declare the tags that Bukkit or CraftEngine gives its material.
+    // Resolve each referenced tag once per publication, keeping candidate sets separate per group.
+    // The normal matcher still checks identity, exclusions, amounts and exact-slot precedence.
+    static void indexVanillaTagMembers(Map<String, Set<String>> defaults,
+                                       Map<String, Map<String, Set<String>>> groups,
+                                       Function<Key, Set<String>> resolve) {
+        Map<String, Set<String>> members = new HashMap<>();
+        List<Map<String, Set<String>>> indexes = new ArrayList<>(groups.size() + 1);
+        indexes.add(defaults);
+        indexes.addAll(groups.values());
+        for (Map<String, Set<String>> index : indexes) {
+            // Material keys can be added to the same table; snapshot only its tag keys.
+            for (String tag : index.keySet().stream().filter(key -> key.startsWith("#")).toList()) {
+                Set<String> ids = members.computeIfAbsent(tag, key -> resolve.apply(Key.of(key.substring(1))));
+                for (String id : ids) {
+                    index.computeIfAbsent(itemCandidateKey(id), key -> new HashSet<>()).addAll(index.get(tag));
+                }
             }
         }
     }
@@ -554,8 +542,8 @@ public class CookingPotRecipeManager {
         }
         if (ingredient instanceof RecipeIngredient.Tag tag) {
             return !plugin.getCraftEngine().itemManager().itemIdsByTag(tag.key()).isEmpty()
-                    || !getVanillaItemIdsByTag(tag.key()).isEmpty()
-                    || !CommonTagResolver.getMembers(tag.key()).isEmpty();
+                    || !CommonTagResolver.getMembers(tag.key()).isEmpty()
+                    || !ItemUtils.vanillaTagCandidateIds(tag.key()).isEmpty();
         }
         if (ingredient instanceof RecipeIngredient.Choice choice) {
             return choice.options().stream().anyMatch(this::ingredientHasMembers);
@@ -567,9 +555,15 @@ public class CookingPotRecipeManager {
         return RecipeParsingSupport.parseIngredientChoice(str);
     }
 
+    // Vanilla, CE and MMOItems may match ignoring case. Only widen the candidate set.
+    // The final predicate still sees the original id for case-sensitive providers.
+    static String itemCandidateKey(String id) {
+        return id.trim().toLowerCase(Locale.ROOT);
+    }
+
     private List<String> flattenIngredientKeys(RecipeIngredient ingredient) {
         if (ingredient instanceof RecipeIngredient.Item itemIngredient) {
-            return List.of(itemIngredient.key().toString());
+            return List.of(itemCandidateKey(itemIngredient.key().toString()));
         }
         if (ingredient instanceof RecipeIngredient.Tag tagIngredient) {
             return List.of("#" + tagIngredient.key());
@@ -663,31 +657,22 @@ public class CookingPotRecipeManager {
         }
 
         cacheKey = snapshot.number() + ":" + cacheKey;
-        CookingPotRecipe cached;
-        boolean cachedMiss;
-        synchronized (recipeCache) {
-            cached = recipeCache.get(cacheKey);
-            cachedMiss = cached == null && recipeMisses.contains(cacheKey);
-        }
-        if (cachedMiss) {
+        CookingPotRecipeMatchCache.Lookup lookup = recipeMatchCache.lookup(cacheKey);
+        if (lookup.miss()) {
             return null;
         }
+        CookingPotRecipe cached = lookup.recipe();
         if (cached != null) {
             return cached;
         }
 
         CookingPotRecipe result = matchUncached(nonEmptyInputs, container, normalizedGroupId, snapshot.state());
 
-        synchronized (recipeCache) {
+        synchronized (recipeMatchCache) {
             // Skip caching if a (re)publish cleared the cache and bumped the generation while
             // matching: this result may be against now-stale maps and would poison the fresh cache.
             if (published == snapshot) {
-                if (result != null) {
-                    recipeCache.put(cacheKey, result);
-                } else {
-                    // Negative cache so an unchanged incomplete pot won't re-scan every recipe next tick.
-                    recipeMisses.add(cacheKey);
-                }
+                recipeMatchCache.store(cacheKey, result);
             }
         }
 
@@ -738,7 +723,7 @@ public class CookingPotRecipeManager {
         return null;
     }
 
-    private CookingPotRecipe matchFirstRecipe(List<CookingPotRecipe> orderedRecipes, Set<String> candidateRecipeIds,
+    CookingPotRecipe matchFirstRecipe(List<CookingPotRecipe> orderedRecipes, Set<String> candidateRecipeIds,
                                               ItemStack container, List<ItemStack> nonEmptyInputs) {
         if (orderedRecipes == null || orderedRecipes.isEmpty()) {
             return null;
@@ -773,10 +758,6 @@ public class CookingPotRecipeManager {
     /**
      * The key for one input combination, or null when it must not be cached.
      */
-    private String buildCacheKey(List<ItemStack> inputs, ItemStack container, String customRecipeGroupId) {
-        return buildCacheKey(inputs, container, customRecipeGroupId, published.state());
-    }
-
     private String buildCacheKey(List<ItemStack> inputs, ItemStack container, String customRecipeGroupId,
                                   PublishedState state) {
         // Read once: one key must not mix the formats of two published recipe sets.
@@ -912,7 +893,7 @@ public class CookingPotRecipeManager {
             boolean recipesForItemShared = false;
 
             for (String itemId : ItemUtils.getItemIds(item)) {
-                Set<String> indexed = recipeIndex.get(itemId);
+                Set<String> indexed = recipeIndex.get(itemCandidateKey(itemId));
                 if (indexed == null || indexed.isEmpty()) {
                     continue;
                 }
@@ -1022,7 +1003,7 @@ public class CookingPotRecipeManager {
         return matchIngredient(item, ingredient);
     }
 
-    private boolean matchIngredient(ItemStack item, RecipeIngredient ingredient) {
+    boolean matchIngredient(ItemStack item, RecipeIngredient ingredient) {
         if (ingredient instanceof RecipeIngredient.Item itemIngredient) {
             if (!ItemUtils.matchesItemId(item, itemIngredient.key())) {
                 return false;
@@ -1050,7 +1031,7 @@ public class CookingPotRecipeManager {
         return ItemUtils.getCeVanillaItemIdsByTag(tagKey);
     }
 
-    private String getItemKey(ItemStack item) {
+    String getItemKey(ItemStack item) {
         if (item == null || item.getType().isAir()) {
             return "none";
         }
@@ -1181,49 +1162,27 @@ public class CookingPotRecipeManager {
                 needsContainer, result, Math.max(0f, experience), Math.max(1, cookTime),
                 category == null ? "misc" : category, 0);
         externalRecipes.put(id, recipe);
-        scheduleExternalRepublish();
+        externalRepublish.request();
     }
 
     public boolean registerExternalRecipe(String id, ConfigurationSection section) {
         CookingPotRecipe recipe = parseRecipe(id, section, 6);
         externalRecipes.put(id, recipe);
-        scheduleExternalRepublish();
+        externalRepublish.request();
         return true;
     }
 
     public void unregisterExternalRecipe(String id) {
         if (id != null && externalRecipes.remove(id) != null) {
-            scheduleExternalRepublish();
+            externalRepublish.request();
         }
     }
 
-    private void scheduleExternalRepublish() {
-        if (externalRepublishScheduled) {
-            return;
-        }
-        externalRepublishScheduled = true;
-        plugin.scheduler().runLater(() -> {
-            externalRepublishScheduled = false;
-            // An addon unregisters its recipes while it disables, and CraftEngine disables first on a normal stop:
-            // by the time this deferred pass runs its item registry is empty, so every result item and tag
-            // ingredient would fail validation and flood the console with warnings no one can act on. There is
-            // nothing to republish while the server goes down, so the pass is dropped.
-            if (ShutdownGate.isClosing(plugin)) {
-                return;
-            }
-            loadRecipes();
-            // This republish runs after the CraftEngine readiness pass already printed the summary, so
-            // without re-reporting the cooking pot count on the console stays one batch behind whatever
-            // addons registered. The summary dedupes on its counts digest, making this a no-op when the
-            // batch did not move a count.
-            plugin.requestContentSummary();
-        }, 1L);
-    }
-    
     public void clearCache() {
-        synchronized (recipeCache) {
-            recipeCache.clear();
-            recipeMisses.clear();
+        synchronized (recipeMatchCache) {
+            recipeMatchCache.clear();
+            // In-flight matches keep their snapshot but may no longer populate the cleared tables.
+            published = new Generation(published.state(), published.number());
         }
     }
 

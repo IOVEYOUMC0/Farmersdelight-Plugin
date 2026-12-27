@@ -4,16 +4,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /** Bounded read-mostly cache; invalidation detaches in-flight writes from the current generation. */
-final class GenerationCache<K, V> {
+@org.jetbrains.annotations.ApiStatus.Internal
+public final class GenerationCache<K, V> {
     private final int limit;
     private volatile Epoch<K, V> current = new Epoch<>(Long.MIN_VALUE);
 
-    GenerationCache(int limit) {
+    public GenerationCache(int limit) {
         if (limit < 1) throw new IllegalArgumentException("limit must be positive");
         this.limit = limit;
     }
 
-    V get(long version, K key, Function<K, V> loader) {
+    public V get(long version, K key, Function<K, V> loader) {
         Epoch<K, V> epoch = epoch(version);
         // A delayed reader of an older registry must not replace a newer cache generation.
         if (epoch == null) return loader.apply(key);
@@ -29,7 +30,7 @@ final class GenerationCache<K, V> {
         return loaded;
     }
 
-    synchronized void invalidate() {
+    public synchronized void invalidate() {
         current = new Epoch<>(current.version);
     }
 

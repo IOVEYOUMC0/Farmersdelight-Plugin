@@ -16,7 +16,7 @@ final class CookingPotTransfer {
                           IntFunction<ItemStack> read, BiConsumer<Integer, ItemStack> write) {
         synchronized (entity.getLock()) {
             ItemStack[] current = entity.getInventoryInternal();
-            if (version != entity.getInventoryVersion() || entity.hasOutputReservation()
+            if (entity.isInventoryLocked() || version != entity.getInventoryVersion() || entity.hasOutputReservation()
                     || current.length != pot.length || before.length != after.length) return false;
 
             CookingPotLayout layout = entity.getLayout();
@@ -35,7 +35,9 @@ final class CookingPotTransfer {
             List<Integer> writes = new ArrayList<>();
             for (int slot = 0; slot < before.length; slot++) {
                 if (same(before[slot], after[slot])) continue;
-                if (!same(before[slot], read.apply(slot)) || !valid(after[slot], storageLimit)) return false;
+                // A later write may fail. The setter must also be able to restore the entire original stack.
+                if (!valid(before[slot], storageLimit) || !valid(after[slot], storageLimit)
+                        || !same(before[slot], read.apply(slot))) return false;
                 writes.add(slot);
                 account(balances, before[slot], -1);
                 account(balances, after[slot], 1);
@@ -45,41 +47,59 @@ final class CookingPotTransfer {
             // Only the storage setters can reject a prepared write. Publish the pot last, using
             // already detached stacks and no callbacks, so no observer sees a half-written pot.
             int attempted = 0;
-            int adjusted = -1;
+            ItemStack pending = null;
+            Throwable failure = null;
             boolean published = false;
             try {
                 for (int slot : writes) {
                     if (!same(before[slot], read.apply(slot))) return false;
+                    // A setter can cap its argument and then throw, before we get a readback.
+                    pending = copy(after[slot]);
                     attempted++;
-                    write.accept(slot, copy(after[slot]));
+                    write.accept(slot, pending);
                     ItemStack observed = read.apply(slot);
                     if (!same(after[slot], observed)) {
-                        // A setter may cap the count. Only reverse a change attributable to this setter.
-                        if (!empty(observed) && !empty(after[slot]) && observed.isSimilar(after[slot])
-                                && observed.getAmount() < after[slot].getAmount()) adjusted = slot;
+                        pending = observed;
                         return false;
                     }
+                    pending = null;
                 }
                 for (int slot : writes) if (!same(after[slot], read.apply(slot))) return false;
                 if (version != entity.getInventoryVersion() || entity.hasOutputReservation()) return false;
                 for (int slot : changes) entity.setSlot(slot, prepared[slot]);
                 published = true;
                 return true;
+            } catch (RuntimeException | Error error) {
+                failure = error;
+                throw error;
             } finally {
-                if (!published) restore(writes, attempted, adjusted, before, after, read, write);
+                if (!published) {
+                    try {
+                        restore(writes, attempted, pending, before, after, read, write);
+                    } catch (IllegalStateException rollback) {
+                        if (failure == null) throw rollback;
+                        failure.addSuppressed(rollback);
+                    }
+                }
             }
         }
     }
 
-    private static void restore(List<Integer> slots, int attempted, int adjusted, ItemStack[] before, ItemStack[] after,
+    private static void restore(List<Integer> slots, int attempted, ItemStack pending, ItemStack[] before, ItemStack[] after,
                                 IntFunction<ItemStack> read, BiConsumer<Integer, ItemStack> write) {
         IllegalStateException failure = null;
         for (int i = attempted - 1; i >= 0; i--) {
             int slot = slots.get(i);
             try {
+                ItemStack expected = after[slot];
+                // Snapshot the capped count before reading again. A later replacement belongs to another writer.
+                if (i == attempted - 1 && !empty(pending) && !empty(expected)
+                        && pending.getAmount() < expected.getAmount() && pending.isSimilar(expected)) {
+                    expected = copy(pending);
+                }
                 ItemStack live = read.apply(slot);
                 if (same(live, before[slot])) continue;
-                if (slot != adjusted && !same(live, after[slot])) {
+                if (!same(live, expected)) {
                     throw new IllegalStateException("Unexpected storage change in slot " + slot);
                 }
                 write.accept(slot, copy(before[slot]));

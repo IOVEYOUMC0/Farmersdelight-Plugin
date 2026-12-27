@@ -15,6 +15,7 @@ import net.momirealms.craftengine.core.item.Item;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.Direction;
+import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.WorldPosition;
 import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
@@ -31,11 +32,13 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BiFunction;
 
 public final class CuttingBoardBlockEntityController extends BlockEntityController implements BukkitContainer, WorldlyContainer, InventoryHolder {
 
     private static final String STORED_ITEM = "stored_item";
     private static final String ITEM_CARVED = "item_carved";
+    private static final String DATA_VERSION = "data_version";
     private static final int[] SLOT = {0};
 
     private final FarmersDelightPlugin plugin;
@@ -46,6 +49,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
     private boolean itemCarved;
     private int maxStackSize = 99;
     private volatile CompoundTag pendingLoadData;
+    private volatile boolean unreadable;
     // Snapshot taken when the plugin-side entity is dropped on chunk unload. CraftEngine's chunk cache can
     // serve this same controller object back on a quick reload without ever re-running loadCustomData, so
     // the snapshot both feeds saveCustomData while the entity is gone and re-hydrates the entity on reload.
@@ -98,6 +102,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
         if (this.item == null || this.item.isEmpty()) return null;
 
         CompoundTag data = new CompoundTag();
+        data.putInt(DATA_VERSION, VersionHelper.WORLD_VERSION);
         Tag itemTag = ItemUtils.saveBukkitItemAsTag(CeItemInterop.asBukkitStack(this.item));
         if (itemTag != null) {
             data.put(STORED_ITEM, itemTag);
@@ -108,6 +113,11 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
 
     public void passivate(CuttingBoardBlockEntity entity) {
         if (entity == null) {
+            return;
+        }
+        if (pendingLoadData != null) {
+            // Keep the original payload parked. A new runtime entity may retry after a chunk reload.
+            unreadable = false;
             return;
         }
         refreshFromEntity(entity);
@@ -131,7 +141,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
     }
 
     public void loadPendingDataIfReady() {
-        if (this.applyingPendingLoad) {
+        if (this.applyingPendingLoad || unreadable) {
             return;
         }
         if (this.pendingLoadData == null && this.pendingSaveData != null) {
@@ -158,6 +168,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
         // Freshly deserialized/item-packed data is authoritative; discard any stale passivation snapshot.
         this.pendingSaveData = null;
         this.pendingLoadData = data;
+        unreadable = false;
         loadPendingDataIfReady();
     }
 
@@ -172,26 +183,24 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
             // snapshot instead of replacing newer state with stale data.
             return true;
         }
-        Tag itemTag = data.get(STORED_ITEM);
-        if (itemTag == null) return true;
-
-        ItemStack storedItem;
-        try {
-            storedItem = ItemUtils.parseStoredItem(itemTag);
-        } catch (RuntimeException e) {
-            // Corrupt/version-skewed stored item: drop it (return true so it isn't retried forever) and warn.
-            plugin.getLogger()
-                    .warning("Skipping unreadable cutting board item at " + posKey + ": " + e.getMessage());
+        if (data.get(STORED_ITEM) == null) {
+            if (entity != null) entity.preserveInventory(null);
             return true;
         }
-        if (storedItem == null || storedItem.getType().isAir()) return true;
-
-        BlockFace facing = CustomBlockUtils.getFacing(posKey.toLocation(world).getBlock());
-        boolean carved = data.getBoolean(ITEM_CARVED, false);
         boolean created = entity == null;
         if (created) {
             entity = new CuttingBoardBlockEntity(plugin, posKey, world);
         }
+        ItemStack storedItem = decodeItem(entity, data, world, ItemUtils::parseStoredItem);
+        if (storedItem == null) {
+            unreadable = true;
+            this.item = Item.empty();
+            this.itemCarved = false;
+            if (created) CuttingBoardBlockBehavior.putBlockEntity(world, posKey, entity);
+            return false;
+        }
+        BlockFace facing = CustomBlockUtils.getFacing(posKey.toLocation(world).getBlock());
+        boolean carved = data.getBoolean(ITEM_CARVED, false);
         // A live but empty entity must not shadow the parked snapshot: fill that entity instead of dropping
         // the stored item, which is what a write that created the entity before this load would otherwise do.
         entity.setItem(storedItem, world, posKey, facing, carved);
@@ -200,6 +209,20 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
         }
         refreshFromEntity(entity);
         return true;
+    }
+
+    static ItemStack decodeItem(CuttingBoardBlockEntity entity, CompoundTag data, World world,
+                                BiFunction<Tag, Integer, ItemStack> decoder) {
+        int version = data.getInt(DATA_VERSION, -1);
+        try {
+            ItemStack stack = StoredStationItem.requireStoredItem(data.get(STORED_ITEM), version, decoder);
+            entity.preserveInventory(null);
+            return stack;
+        } catch (RuntimeException failure) {
+            entity.preserveInventory(data);
+            StoredStationItem.warnLockedInventory("cutting_board", world, entity.getPosKey(), version, failure);
+            return null;
+        }
     }
 
     private CuttingBoardBlockEntity getOrCreateEntity() {
@@ -215,6 +238,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
             loadPendingDataIfReady();
             entity = CuttingBoardBlockBehavior.getBlockEntity(world, posKey);
         }
+        if (pendingLoadData != null || (entity != null && entity.isInventoryLocked())) return null;
         if (entity == null) {
             entity = new CuttingBoardBlockEntity(plugin, posKey, world);
             CuttingBoardBlockBehavior.putBlockEntity(world, posKey, entity);
@@ -385,6 +409,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
 
     @Override
     public void clearContent() {
+        if (pendingLoadData != null) return;
         this.item = Item.empty();
         this.itemCarved = false;
         setChanged();
@@ -396,9 +421,8 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
             return false;
         }
         CuttingBoardBlockEntity entity = getOrCreateEntity();
-        if (entity == null || !entity.hasItem()) {
-            return true;
-        }
+        if (entity == null) return false;
+        if (!entity.hasItem()) return true;
         // Once the board holds an item, allow more only when stacking is enabled,
         // the items match, and the amount is below the stack limit.
         ItemStack stored = entity.getStoredItem();
@@ -422,7 +446,7 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
     }
 
     public boolean canTakeItem(Object into, int slot, Item item) {
-        return slot == 0;
+        return !isInvalidSlot(slot);
     }
 
     @Override
@@ -437,11 +461,11 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
 
     @Override
     public boolean canTakeItemThroughFace(int slot, Item stack, Direction direction) {
-        return direction == Direction.DOWN && slot == 0;
+        return direction == Direction.DOWN && !isInvalidSlot(slot);
     }
 
     private boolean isInvalidSlot(int slot) {
-        return slot != 0;
+        return slot != 0 || pendingLoadData != null;
     }
 
     private World getBukkitWorld() {

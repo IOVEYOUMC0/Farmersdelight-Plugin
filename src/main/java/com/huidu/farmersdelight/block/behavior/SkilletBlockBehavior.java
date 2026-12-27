@@ -25,7 +25,6 @@ import net.momirealms.craftengine.core.block.property.Property;
 import net.momirealms.craftengine.core.entity.player.InteractionHand;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
 import net.momirealms.craftengine.core.world.BlockPos;
-import net.momirealms.craftengine.core.world.CEWorld;
 import net.momirealms.craftengine.core.world.context.UseOnContext;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -265,20 +264,7 @@ public class SkilletBlockBehavior extends FarmersDelightBlockBehavior implements
 
         World world = CraftEngineAdapter.toWorld(args[1]);
         BlockPos pos = CraftEngineAdapter.toBlockPos(args[2]);
-        if (world == null || pos == null) {
-            return null;
-        }
-        if (!CustomBlockUtils.ownsBlockRegion(plugin, world, pos)) {
-            // Vanilla hopper logic must not reach this store from another region's thread.
-            return null;
-        }
-
-        CEWorld ceWorld = CustomBlockUtils.getCEWorld(world);
-        if (ceWorld == null) {
-            return null;
-        }
-
-        BlockEntity blockEntity = ceWorld.getBlockEntityAtIfLoaded(pos);
+        BlockEntity blockEntity = CustomBlockUtils.hopperBlockEntity(plugin, world, pos);
         if (blockEntity == null) {
             return null;
         }

@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
@@ -612,7 +613,8 @@ public final class ConfigBootstrap {
             return 0;
         }
         try {
-            int added = ConfigFileUpdater.copyMissingKeys(bundled, plugin.getConfig(),
+            int added = migrateDefaultHopper(plugin.getConfig(), bundled);
+            added += ConfigFileUpdater.copyMissingKeys(bundled, plugin.getConfig(),
                     CONFIG_POLICY.registrySections());
             if (added > 0) {
                 // A freshly installed bundled file already contains every key; if a merge still added one, there is
@@ -633,6 +635,31 @@ public final class ConfigBootstrap {
             I18n.logWarning("plugin.config_merge_failed", "file", "config.yml", "error", e.getMessage());
             return 0;
         }
+    }
+
+    /** Add the missing heat flag only when the entire ordered table matches the former bundled default. */
+    static int migrateDefaultHopper(ConfigurationSection existing, ConfigurationSection bundled) {
+        String path = "heat-sources.entries";
+        if (!existing.contains(path, true) || !(existing.get(path) instanceof List<?> entries)
+                || !(bundled.get(path) instanceof List<?> defaults) || entries.size() != defaults.size()
+                || ConfigFileUpdater.deployedVersion(existing) > ConfigFileUpdater.bundledVersion(bundled)) {
+            return 0;
+        }
+        int index = entries.indexOf(Map.of("vanilla-block", "minecraft:hopper", "conductor", true));
+        if (index < 0 || !(entries.get(index) instanceof Map<?, ?> hopper)) {
+            return 0;
+        }
+        // Never share mutable entries with the cached resource or modify the operator's list in place.
+        List<Object> updated = new ArrayList<>(entries);
+        Map<Object, Object> conductor = new LinkedHashMap<>(hopper);
+        conductor.put("heat-source", false);
+        updated.set(index, conductor);
+        if (!updated.equals(defaults)
+                || HeatSourceConfig.explicitlyHeatsHopper(existing.getConfigurationSection("heat-sources"))) {
+            return 0;
+        }
+        existing.set(path, updated);
+        return 1;
     }
 
     private void mergeMissingGuiKeys() {

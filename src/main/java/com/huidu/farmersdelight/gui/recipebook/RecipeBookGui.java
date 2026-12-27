@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.api.recipe.RecipeBookLayout;
 import com.huidu.farmersdelight.api.recipe.RecipeFiller;
 import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.gui.GuiConfig;
 import com.huidu.farmersdelight.gui.GuiPaging;
 import com.huidu.farmersdelight.gui.RecipePage;
@@ -106,6 +107,7 @@ public final class RecipeBookGui implements InventoryHolder {
     }
 
     public static void openSearch(Player player, RecipeType type, String query, ItemStack ingredient) {
+        if (!RecipeModules.current().search()) return;
         RecipeBookListener.ensureRegistered();
         RecipeBookGui gui = new RecipeBookGui();
         gui.viewer = player;
@@ -290,6 +292,10 @@ public final class RecipeBookGui implements InventoryHolder {
     }
 
     private List<ViewableRecipe> visibleRecipes(RecipeType target) {
+        if (!RecipeModules.current().search()) {
+            query = "";
+            heldIngredient = null;
+        }
         List<ViewableRecipe> all = target.recipes();
         RecipeDiscoveryManager discovery = discovery();
         boolean hideLocked = discovery != null && discovery.isEnabled() && discovery.hidesLocked() && viewer != null;
@@ -674,6 +680,11 @@ public final class RecipeBookGui implements InventoryHolder {
                 }
             }
             case LIST -> {
+                if ((heldIngredient != null || !query.isEmpty()) && !RecipeModules.current().search()) {
+                    drawList(type, 0);
+                    player.openInventory(inventory);
+                    return;
+                }
                 RenderSpec cfg = listSpec(type);
                 if (rawSlot == cfg.firstSlotByType("back")) {
                     back(player);

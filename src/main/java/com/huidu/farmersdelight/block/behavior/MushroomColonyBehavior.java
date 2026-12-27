@@ -43,7 +43,6 @@ import org.bukkit.inventory.meta.Damageable;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -222,9 +221,9 @@ public class MushroomColonyBehavior extends AbstractCanSurviveBlockBehavior impl
             bonemealMaxAgeBonus = bonemealMinAgeBonus;
         }
         Set<Key> harvestToolTags = SoilRuleSupport.parseKeys(arguments, "harvest-tool.tags");
-        Set<String> harvestToolItems = parseConfiguredItemIds(arguments);
-        SoilRuleSupport.SoilRules growSoilRules = parseGrowSoilRules(arguments);
-        SoilRuleSupport.SoilRules placementSoilRules = parsePlacementSoilRules(arguments);
+        Set<String> harvestToolItems = BehaviorArgParser.getItemIdSet(arguments, "harvest-tool.items");
+        SoilRuleSupport.SoilRules growSoilRules = SoilRuleSupport.parseGrowSoilRules(arguments);
+        SoilRuleSupport.SoilRules placementSoilRules = SoilRuleSupport.parsePlacementSoilRules(arguments);
         boolean placementOverridesDefault = BehaviorArgParser.getBoolean(arguments,
                 "place-on.overrides-default", "place-on-overrides-default", false);
         String mushroomItemId = BehaviorArgParser.getString(arguments, "mushroom-type", "");
@@ -529,50 +528,4 @@ public class MushroomColonyBehavior extends AbstractCanSurviveBlockBehavior impl
         
     }
 
-    private static Set<String> parseConfiguredItemIds(Map<String, Object> arguments) {
-        Object raw = arguments != null ? BehaviorArgParser.getRaw(arguments, "harvest-tool.items") : null;
-        if (!(raw instanceof Iterable<?> iterable)) {
-            return Collections.emptySet();
-        }
-
-        Set<String> result = new HashSet<>();
-        for (Object value : iterable) {
-            if (value == null) {
-                continue;
-            }
-            String text = String.valueOf(value).trim();
-            if (!text.isEmpty()) {
-                result.add(text);
-            }
-        }
-        return result;
-    }
-
-    private static SoilRuleSupport.SoilRules parseGrowSoilRules(Map<String, Object> arguments) {
-        if (BehaviorArgParser.hasArgument(arguments, "grow-on.blocks")
-                || BehaviorArgParser.hasArgument(arguments, "grow-on.block-tags")) {
-            Map<String, Object> aliasedArguments = new HashMap<>();
-            if (arguments != null) {
-                aliasedArguments.putAll(arguments);
-            }
-            aliasedArguments.put("bottom-blocks", BehaviorArgParser.getRaw(arguments, "grow-on.blocks"));
-            aliasedArguments.put("bottom-block-tags", BehaviorArgParser.getRaw(arguments, "grow-on.block-tags"));
-            return SoilRuleSupport.parseSoilRules(aliasedArguments);
-        }
-        return SoilRuleSupport.parseSoilRules(arguments);
-    }
-
-    private static SoilRuleSupport.SoilRules parsePlacementSoilRules(Map<String, Object> arguments) {
-        if (!BehaviorArgParser.hasArgument(arguments, "place-on.blocks")
-                && !BehaviorArgParser.hasArgument(arguments, "place-on.block-tags")) {
-            return new SoilRuleSupport.SoilRules(Set.of(), Set.of(), Set.of(), List.of(), Set.of());
-        }
-        Map<String, Object> aliasedArguments = new HashMap<>();
-        if (arguments != null) {
-            aliasedArguments.putAll(arguments);
-        }
-        aliasedArguments.put("bottom-blocks", BehaviorArgParser.getRaw(arguments, "place-on.blocks"));
-        aliasedArguments.put("bottom-block-tags", BehaviorArgParser.getRaw(arguments, "place-on.block-tags"));
-        return SoilRuleSupport.parseSoilRules(aliasedArguments);
-    }
 }

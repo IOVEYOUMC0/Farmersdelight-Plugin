@@ -10,6 +10,7 @@ import com.huidu.farmersdelight.config.DebugCategory;
 import com.huidu.farmersdelight.config.DebugSettings;
 import com.huidu.farmersdelight.config.HeatSourceConfig;
 import com.huidu.farmersdelight.config.KnifeSettings;
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.config.PetFoodConfig;
 import com.huidu.farmersdelight.config.StationSettings;
 import com.huidu.farmersdelight.config.StrawDropConfig;
@@ -423,6 +424,7 @@ final class PluginConfigAccess {
     }
 
     void clearRuntimeSettings() {
+        RecipeModules.reset();
         heatSourceConfig = null;
         cookingPotGuiConfig = null;
         cookingPotExperienceRewardConfig = null;

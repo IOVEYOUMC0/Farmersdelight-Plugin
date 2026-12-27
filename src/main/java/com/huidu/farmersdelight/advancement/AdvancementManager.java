@@ -13,6 +13,7 @@ import com.fren_gor.ultimateAdvancementAPI.events.PlayerLoadingCompletedEvent;
 import com.fren_gor.ultimateAdvancementAPI.exceptions.UserNotLoadedException;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.listener.AchievementListener;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.api.item.FarmersDelightItems;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
@@ -41,7 +42,7 @@ import com.huidu.farmersdelight.config.DebugCategory;
 
 public class AdvancementManager {
 
-    private static final String TAB = "farmersdelight";
+    static final String TAB = "farmersdelight";
     private static final String ROOT_ID = "root";
     private static final String ROOT_BACKGROUND = "minecraft:textures/block/bricks.png";
     private static final String KEY_PREFIX = "farmersdelight.advancement.";
@@ -67,7 +68,7 @@ public class AdvancementManager {
     private static final Map<String, ContentRequirement> DISH_REQUIREMENTS = dishRequirements();
 
     private static final List<NodeSpec> NODES = List.of(
-            // UltimateAdvancementAPI lays this tree out from the parent graph; the x,y of each node are unused.
+            // The fork lays out the parent graph. Other builds use the declared coordinates.
             node(ROOT_ID, null, "farmersdelight:cooking_pot", Material.BRICKS, AdvancementFrameType.TASK, 0, 3),
             // ---- Cooking branch (top) ----
             // Placing a vanilla campfire / soul campfire.
@@ -136,7 +137,7 @@ public class AdvancementManager {
     private static final long SHOW_RETRY_DELAY_TICKS = 20L;
     private final Map<UUID, Integer> showRetries = new ConcurrentHashMap<>();
     private Listener loadingListener;
-    private AdvancementTab tab;
+    private volatile AdvancementTab tab;
     // IDs gated by the last completed tree construction. Writes occur during load/reload and later
     // constructions may read the set from another thread.
     private volatile Set<String> gatedOff;
@@ -151,12 +152,25 @@ public class AdvancementManager {
     public void load() {
         try {
             UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-            if (api.isAdvancementTabRegistered(TAB)) {
-                // deleteClient=false on purpose: this is a rebuild, not a shutdown. UAA's own datapack-reload
-                // hook marks the client tree as reset and re-sends every tab it still believes is shown, so a
-                // remove packet here is what makes the tab disappear from online clients until they re-earn an
-                // advancement. dispose() below keeps the default (client-side removal) for real teardown.
-                api.unregisterAdvancementTab(TAB, false);
+            AdvancementTab existing = api.getAdvancementTab(TAB);
+            if (existing != null) {
+                if (existing.getOwningPlugin() != plugin) {
+                    throw new IllegalStateException("Advancement namespace already in use: " + TAB);
+                }
+                // Replace the entire tree. The fork tracks client resets and only removes known roots.
+                if (AutomaticAdvancementLayout.isSupported()) {
+                    api.unregisterAdvancementTab(TAB, true);
+                } else {
+                    // Stock 2.x keeps old names in the plugin index after single-tab removal.
+                    // Its bulk removal uses those names, so refuse to delete a new owner's tab.
+                    for (AdvancementTab owned : api.getPluginAdvancementTabs()) {
+                        AdvancementTab live = api.getAdvancementTab(owned.getNamespace());
+                        if (live != null && live.getOwningPlugin() != plugin) {
+                            throw new IllegalStateException("Advancement namespace reassigned: " + owned.getNamespace());
+                        }
+                    }
+                    api.unregisterPluginAdvancementTabs();
+                }
             }
             tab = api.createAdvancementTab(TAB);
             buildTree();
@@ -167,15 +181,13 @@ public class AdvancementManager {
             // Discard the half-built (uninitialized) tab so it doesn't remain registered.
             try {
                 UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-                if (api.isAdvancementTabRegistered(TAB)) {
-                    api.unregisterAdvancementTab(TAB, false);
-                }
-            } catch (Exception ignored) {
+                dispose(api, tab);
+            } catch (Exception | LinkageError ignored) {
                 // best-effort
             }
             tab = null;
             clearRegistries();
-            // A build failure discards the whole tab, so all 23 advancements vanish in-game at once. Log the
+            // A build failure discards the whole tab, so all advancements vanish in-game at once. Log the
             // throwable with its stack trace (I18n.logWarning can't carry one) or the cause is undiagnosable.
             plugin.getLogger().log(Level.WARNING,
                     I18n.formatConsole("advancement.tab_build_failed", "tab", TAB), e);
@@ -234,14 +246,7 @@ public class AdvancementManager {
             byId.put(spec.id(), built);
             children.add(built);
         }
-        if (AutomaticAdvancementLayout.isSupported()) {
-            // Patched API: the vanilla tidy-tree layout computes the positions.
-            tab.registerAdvancements(root, children, true);
-        } else {
-            // Stock UltimateAdvancementAPI has no layout overload. Registering through the plain overload keeps
-            // the tree visible and uses the coordinates declared in NODES instead of failing the whole tab.
-            tab.registerAdvancements(root, children.toArray(new BaseAdvancement[0]));
-        }
+        AutomaticAdvancementLayout.register(tab, root, children);
         // Recorded only once the tab is actually registered: a build that threw part-way must not become the
         // baseline, or the next successful build would compare against a tree that never existed and skip the
         // line announcing that an advancement came back.
@@ -254,7 +259,7 @@ public class AdvancementManager {
         return new RootAdvancement(tab, spec.id(), display, ROOT_BACKGROUND) {
             @Override
             public void giveReward(@NotNull Player player) {
-                awardExperience(player, experience);
+                AdvancementManager.awardExperience(plugin, player, experience);
             }
         };
     }
@@ -264,20 +269,18 @@ public class AdvancementManager {
         return new BaseAdvancement(spec.id(), display(spec.id(), icon, spec.frame(), spec.x(), spec.y()), parent) {
             @Override
             public void giveReward(@NotNull Player player) {
-                awardExperience(player, experience);
+                AdvancementManager.awardExperience(plugin, player, experience);
             }
         };
     }
 
-    /**
-     * Gives the completion experience through the upstream giveReward hook, on the player's own thread: the
-     * recipient can differ from the thread that completed the advancement (unredeemed replays pick an online member).
-     */
-    private void awardExperience(Player player, int experience) {
-        if (experience <= 0 || player == null) {
-            return;
-        }
-        plugin.scheduler().runForEntity(player, () -> player.giveExp(experience));
+    // The reward callback already runs on the recipient's owner in region-aware UAAPI builds.
+    static void awardExperience(FarmersDelightPlugin plugin, Player player, int experience) {
+        if (experience <= 0 || player == null) return;
+        var scheduler = plugin.scheduler();
+        boolean owned = scheduler.isFolia() ? scheduler.isOwnedByCurrentRegion(player) : Bukkit.isPrimaryThread();
+        if (owned) player.giveExp(experience);
+        else scheduler.runForEntity(player, () -> player.giveExp(experience));
     }
 
     private static boolean isBuildableInOrder(List<String> order, Set<String> kept, Map<String, String> parents) {
@@ -335,7 +338,7 @@ public class AdvancementManager {
                 display(key, icon, spec.frame(), spec.x(), spec.y()), parent, criteria.size()) {
             @Override
             public void giveReward(@NotNull Player player) {
-                awardExperience(player, experience);
+                AdvancementManager.awardExperience(plugin, player, experience);
             }
         };
         Map<String, TaskAdvancement> taskMap = new HashMap<>();
@@ -639,11 +642,8 @@ public class AdvancementManager {
     public void dispose() {
         removeLoadingListener();
         try {
-            UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-            if (api.isAdvancementTabRegistered(TAB)) {
-                api.unregisterAdvancementTab(TAB);
-            }
-        } catch (Exception ignored) {
+            dispose(UltimateAdvancementAPI.getInstance(plugin), tab);
+        } catch (Exception | LinkageError ignored) {
             // UAA already unloaded / not enabled -- nothing to dispose.
         }
         tab = null;
@@ -651,10 +651,12 @@ public class AdvancementManager {
         clearRegistries();
     }
 
-    /**
-     * UAA loads a player's data asynchronously, so this event - not PlayerJoinEvent - is the first moment
-     * showTab and grant can run for them. Handlers are registered once per manager lifetime.
-     */
+    /** Terminal cleanup only. A replacement might already own this namespace. */
+    static void dispose(UltimateAdvancementAPI api, AdvancementTab tab) {
+        if (tab == null || api.getAdvancementTab(tab.getNamespace()) != tab) return;
+        api.unregisterAdvancementTab(tab.getNamespace());
+    }
+
     /**
      * Reports the installed UltimateAdvancementAPI build and whether it carries the layout overload this
      * plugin prefers. On a stock build the tree still registers, so this is a warning about the layout
@@ -693,6 +695,7 @@ public class AdvancementManager {
         }
     }
 
+    // A join event can precede the vanilla advancement reset even when UAAPI's cache is already warm.
     private final class PlayerLoadingListener implements Listener {
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -703,8 +706,12 @@ public class AdvancementManager {
             }
             showRetries.remove(player.getUniqueId());
             scheduleOnPlayer(player, () -> {
+                AdvancementTab current = tab;
+                if (!player.isOnline() || !plugin.isEnabled() || plugin.getAdvancementManager() != AdvancementManager.this
+                        || current == null || !current.isActive() || !isUserLoaded(plugin, player)) return;
                 award(player, ROOT_ID);
                 showToNow(player);
+                AchievementListener.checkInventoryAdvancements(player, AdvancementManager.this);
                 AddonAdvancementRegistry registry = plugin.getAddonAdvancementRegistry();
                 if (registry != null) {
                     registry.resyncPlayer(player);
@@ -714,16 +721,7 @@ public class AdvancementManager {
     }
 
     public void reload() {
-        try {
-            UltimateAdvancementAPI api = UltimateAdvancementAPI.getInstance(plugin);
-            if (api.isAdvancementTabRegistered(TAB)) {
-                api.unregisterAdvancementTab(TAB, false);
-            }
-        } catch (Exception ignored) {
-            // UAA already unloaded / not enabled -- load() will report any remaining failure.
-        }
-        tab = null;
-        clearRegistries();
+        // load() replaces the existing registration and clears the old index before publishing new nodes.
         load();
     }
 }

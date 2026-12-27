@@ -2,6 +2,7 @@ package com.huidu.farmersdelight.gui.editor;
 
 import com.huidu.farmersdelight.api.util.PerformanceProbe;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.gui.GuiListenerRegistrar;
 import com.huidu.farmersdelight.gui.GuiTickManager;
 import com.huidu.farmersdelight.i18n.I18n;
@@ -29,8 +30,13 @@ import java.util.function.Consumer;
 public final class RecipeEditorListener implements Listener {
 
     private static volatile FarmersDelightPlugin registeredPlugin;
-    // One-shot chat prompts (e.g. typing a tag id): uuid -> consumer running on the main thread.
-    private static final Map<UUID, Consumer<String>> CHAT_PROMPTS = new ConcurrentHashMap<>();
+    private static final Map<UUID, ChatPrompt> CHAT_PROMPTS = new ConcurrentHashMap<>();
+
+    record ChatPrompt(RecipeModules searchOwner, Consumer<String> input) {
+        boolean active() {
+            return searchOwner == null || (searchOwner.search() && searchOwner == RecipeModules.current());
+        }
+    }
 
     private RecipeEditorListener() {
     }
@@ -56,7 +62,16 @@ public final class RecipeEditorListener implements Listener {
 
     /** Same one-shot flow as promptChat(Player, Consumer), with the prompt line chosen by the caller. */
     public static void promptChat(Player player, String messageKey, Consumer<String> onInput) {
-        CHAT_PROMPTS.put(player.getUniqueId(), onInput);
+        prompt(player, messageKey, new ChatPrompt(null, onInput));
+    }
+
+    public static void promptSearch(Player player, Consumer<String> onInput) {
+        prompt(player, "gui.recipe.search_prompt", new ChatPrompt(RecipeModules.current(), onInput));
+    }
+
+    private static void prompt(Player player, String messageKey, ChatPrompt prompt) {
+        if (!prompt.active()) return;
+        CHAT_PROMPTS.put(player.getUniqueId(), prompt);
         player.closeInventory();
         player.sendMessage(I18n.getComponent(messageKey, player));
     }
@@ -92,8 +107,12 @@ public final class RecipeEditorListener implements Listener {
         // Read, do not remove: the prompt is consumed on the player's owning thread, and removing it here
         // would let a chat message that never reaches the entity task (player retired mid-flight) silently
         // eat the prompt while the queued task still has no idea it was taken.
-        Consumer<String> prompt = CHAT_PROMPTS.get(id);
+        ChatPrompt prompt = CHAT_PROMPTS.get(id);
         if (prompt == null) {
+            return;
+        }
+        if (!prompt.active()) {
+            CHAT_PROMPTS.remove(id, prompt);
             return;
         }
         event.setCancelled(true);
@@ -103,8 +122,8 @@ public final class RecipeEditorListener implements Listener {
             // Folia has no global main thread; run on the player's region (the prompt reopens their GUI).
             plugin.scheduler().runForEntity(event.getPlayer(), () -> {
                 // remove(key, value) so a prompt queued after this one is not thrown away by the older input.
-                if (CHAT_PROMPTS.remove(id, prompt) && event.getPlayer().isOnline()) {
-                    prompt.accept(message);
+                if (CHAT_PROMPTS.remove(id, prompt) && prompt.active() && event.getPlayer().isOnline()) {
+                    prompt.input().accept(message);
                 }
             });
         }

@@ -147,7 +147,8 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
             String path = root + name;
             Component summary = message(sender, "command.help_line",
                     Map.of("path", path, "description", message(sender, command.helpKey())));
-            Component details = message(sender, "command.help_" + name + "_usage");
+            Component details = name.equals("recipe") ? RecipeSubCommand.helpUsage(sender)
+                    : message(sender, "command.help_" + name + "_usage");
             if (name.equals("recipe") && (sender.hasPermission(CommandSupport.ADMIN_PERMISSION)
                     || sender.hasPermission(CommandSupport.DISCOVERY_PERMISSION))) {
                 details = details.appendNewline().append(message(sender, "command.help_discovery_usage"))

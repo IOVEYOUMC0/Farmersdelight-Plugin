@@ -2,9 +2,10 @@ package com.huidu.farmersdelight.config;
 
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.i18n.I18n;
-import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import com.huidu.farmersdelight.util.CustomBlockUtils;
+import com.huidu.farmersdelight.util.BlockStateMatcherSupport;
+import com.huidu.farmersdelight.util.BlockStateMatcherSupport.CustomState;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
-import net.momirealms.craftengine.core.block.property.Property;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -23,14 +24,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class HeatSourceConfig {
-
-    private static final Pattern BLOCK_STATE_PATTERN = Pattern.compile(
-            "^([a-z0-9_.-]+:[a-z0-9_./-]+)(?:\\[([^\\]]+)\\])?$"
-    );
 
     private static Logger LOGGER;
     // The live lookup tables double as the target of runtime api registrations (an addon may declare heat
@@ -39,10 +34,9 @@ public class HeatSourceConfig {
     // a /fd reload builds a fresh instance, which is why copy-on-write is cheap enough here.
     private final Set<Material> vanillaBlocks = ConcurrentHashMap.newKeySet();
     private final Set<Material> vanillaLitBlocks = ConcurrentHashMap.newKeySet();
-    private final Set<String> vanillaTags = ConcurrentHashMap.newKeySet();
     private final Set<Tag<Material>> resolvedVanillaBlockTags = ConcurrentHashMap.newKeySet();
     private final Set<Key> customBlockTags = ConcurrentHashMap.newKeySet();
-    private final Set<CustomBlockStateMatcher> customBlockStates = ConcurrentHashMap.newKeySet();
+    private final Set<CustomState> customBlockStates = ConcurrentHashMap.newKeySet();
     private final Set<Material> conductors = ConcurrentHashMap.newKeySet();
     private final Set<Key> conductorTags = ConcurrentHashMap.newKeySet();
     // Unified entries, evaluated IN ORDER before the legacy lists below; the first entry that matches
@@ -65,7 +59,7 @@ public class HeatSourceConfig {
         addVanillaBlock("minecraft:fire");
         addVanillaBlock("minecraft:soul_fire");
         addVanillaTag("minecraft:campfires");
-        CustomBlockStateMatcher stove = parseBlockState("farmersdelight:stove[fire:true]");
+        CustomState stove = parseBlockState("farmersdelight:stove[fire:true]");
         if (stove != null) {
             customBlockStates.add(stove);
         }
@@ -75,8 +69,9 @@ public class HeatSourceConfig {
     public void loadFromConfig(ConfigurationSection section) {
         if (section == null) return;
 
-        // Read first so an entry can override anything the legacy lists below would have matched.
-        loadEntries(section);
+        // JavaPlugin attaches the bundled YAML as defaults. Its ordered table must not override
+        // the legacy lists in a file that never defined entries. loadDefaults supplies the base rules.
+        if (section.contains("entries", true)) loadEntries(section);
 
         for (String blockId : readList(section, "vanilla-blocks")) {
             addVanillaBlock(blockId);
@@ -97,7 +92,7 @@ public class HeatSourceConfig {
 
         for (String blockId : readList(section, "custom-blocks")) {
             try {
-                CustomBlockStateMatcher matcher = parseBlockState(blockId);
+                CustomState matcher = parseBlockState(blockId);
                 if (matcher != null) {
                     customBlockStates.add(matcher);
                     continue;
@@ -139,29 +134,55 @@ public class HeatSourceConfig {
     }
 
     public void addVanillaBlock(String blockId) {
+        Material material = resolveVanillaBlock(blockId);
+        if (material == null) warn("heat_source.invalid_vanilla_block", "id", blockId);
+        else vanillaBlocks.add(material);
+    }
+
+    private static NamespacedKey vanillaKey(String id) {
+        String normalized = id == null ? "" : id.trim().toLowerCase(Locale.ROOT);
+        return NamespacedKey.fromString(normalized.indexOf(':') >= 0 ? normalized : "minecraft:" + normalized);
+    }
+
+    Material resolveVanillaBlock(String id) {
         try {
-            NamespacedKey key = NamespacedKey.minecraft(blockId.replace("minecraft:", "").toLowerCase(Locale.ROOT));
-            Material material = Registry.MATERIAL.get(key);
-            // For well-formed but unknown ids, Registry.get returns null (rather than throwing), so a misspelled
-            // block id would otherwise add a null to the set with no diagnostics.
-            if (material == null) {
-                if (LOGGER != null) {
-                    LOGGER.warning(I18n.formatConsole("heat_source.invalid_vanilla_block", "id", blockId));
-                }
-                return;
-            }
-            vanillaBlocks.add(material);
-        } catch (IllegalArgumentException e) {
-            if (LOGGER != null) {
-                LOGGER.warning(I18n.formatConsole("heat_source.invalid_vanilla_block", "id", blockId));
-            }
+            NamespacedKey key = vanillaKey(id);
+            Material material = key == null || !"minecraft".equals(key.getNamespace())
+                    ? null : Registry.MATERIAL.get(key);
+            return material == null || !material.isBlock() ? null : material;
+        } catch (IllegalArgumentException invalid) {
+            return null;
         }
     }
 
+    static boolean explicitlyHeatsHopper(ConfigurationSection section) {
+        if (section == null) return false;
+        if (section.contains("vanilla-blocks", true)) {
+            NamespacedKey hopper = NamespacedKey.minecraft("hopper");
+            for (String id : section.getStringList("vanilla-blocks")) {
+                if (hopper.equals(vanillaKey(id))) return true;
+            }
+        }
+        if (section.contains("vanilla-tags", true)) {
+            for (String id : section.getStringList("vanilla-tags")) {
+                Tag<Material> tag = resolveVanillaBlockTag(id);
+                if (tag != null && tag.isTagged(Material.HOPPER)) return true;
+            }
+        }
+        return false;
+    }
+
     public void addVanillaTag(String tagId) {
-        vanillaTags.add(tagId);
-        String normalizedTag = (tagId.startsWith("#") ? tagId.substring(1) : tagId).toLowerCase(Locale.ROOT);
-        if (normalizedTag.equals("minecraft:campfires") || normalizedTag.equals("campfires")) {
+        String normalizedTag = tagId == null ? "" : (tagId.startsWith("#") ? tagId.substring(1) : tagId)
+                .trim().toLowerCase(Locale.ROOT);
+        NamespacedKey tagKey = NamespacedKey.fromString(normalizedTag.indexOf(':') >= 0
+                ? normalizedTag : "minecraft:" + normalizedTag);
+        if (tagKey == null) {
+            warn("heat_source.invalid_vanilla_block", "id", tagId);
+            return;
+        }
+        normalizedTag = tagKey.toString();
+        if (normalizedTag.equals("minecraft:campfires")) {
             // Campfires count as heat sources only when lit, so vanillaLitBlocks handles the exact campfire tag.
             // Generic tag matching would ignore lit state and substring matching would also catch unrelated tags.
             vanillaLitBlocks.add(Material.CAMPFIRE);
@@ -177,16 +198,29 @@ public class HeatSourceConfig {
     }
 
     private static Tag<Material> resolveVanillaBlockTag(String tagId) {
-        String normalized = (tagId.startsWith("#") ? tagId.substring(1) : tagId).toLowerCase(Locale.ROOT);
+        String normalized = (tagId == null ? "" : (tagId.startsWith("#") ? tagId.substring(1) : tagId))
+                .trim().toLowerCase(Locale.ROOT);
+        if (normalized.indexOf(':') < 0) {
+            normalized = "minecraft:" + normalized;
+        }
         NamespacedKey key = NamespacedKey.fromString(normalized);
         if (key == null) {
             return null;
         }
-        return Bukkit.getTag(Tag.REGISTRY_BLOCKS, key, Material.class);
+        try {
+            return Bukkit.getTag(Tag.REGISTRY_BLOCKS, key, Material.class);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     public void addCustomBlockTag(Key tag) {
-        customBlockTags.add(tag);
+        if (tag != null && BlockStateMatcherSupport.validKey(tag.toString().toLowerCase(Locale.ROOT))) {
+            customBlockTags.add(tag);
+        } else {
+            warn("plugin.config_value_invalid", "file", "config.yml", "path", "heat-sources.tags",
+                    "error", "invalid tag " + tag);
+        }
     }
 
     /**
@@ -196,7 +230,7 @@ public class HeatSourceConfig {
      * @return false when the id could not be parsed
      */
     public boolean addCustomBlockState(String blockIdWithOptionalState) {
-        CustomBlockStateMatcher matcher = parseBlockState(blockIdWithOptionalState);
+        CustomState matcher = parseBlockState(blockIdWithOptionalState);
         if (matcher == null) {
             if (LOGGER != null) {
                 LOGGER.warning(I18n.formatConsole("heat_source.invalid_custom_block",
@@ -209,25 +243,18 @@ public class HeatSourceConfig {
     }
 
     public void addConductorTag(Key tag) {
-        conductorTags.add(tag);
+        if (tag != null && BlockStateMatcherSupport.validKey(tag.toString().toLowerCase(Locale.ROOT))) {
+            conductorTags.add(tag);
+        } else {
+            warn("plugin.config_value_invalid", "file", "config.yml", "path", "heat-sources.conductor-tags",
+                    "error", "invalid tag " + tag);
+        }
     }
 
     public void addVanillaConductor(String conductorId) {
-        try {
-            NamespacedKey key = NamespacedKey.minecraft(conductorId.replace("minecraft:", "").toLowerCase(Locale.ROOT));
-            Material material = Registry.MATERIAL.get(key);
-            if (material == null) {
-                if (LOGGER != null) {
-                    LOGGER.warning(I18n.formatConsole("heat_source.invalid_vanilla_conductor", "id", conductorId));
-                }
-                return;
-            }
-            conductors.add(material);
-        } catch (IllegalArgumentException e) {
-            if (LOGGER != null) {
-                LOGGER.warning(I18n.formatConsole("heat_source.invalid_vanilla_conductor", "id", conductorId));
-            }
-        }
+        Material material = resolveVanillaBlock(conductorId);
+        if (material == null) warn("heat_source.invalid_vanilla_conductor", "id", conductorId);
+        else conductors.add(material);
     }
 
     /** One configured heat-source rule: how to match a block, and what matching it means. */
@@ -252,17 +279,19 @@ public class HeatSourceConfig {
         }
     }
 
-    private record CustomBlockMatcher(CustomBlockStateMatcher delegate) implements EntryMatcher {
+    private record CustomBlockMatcher(CustomState delegate) implements EntryMatcher {
         @Override
         public boolean matches(Block block, ImmutableBlockState customState) {
             return customState != null && !customState.isEmpty() && delegate.matches(customState);
         }
     }
 
-    private record CustomTagMatcher(Key tag) implements EntryMatcher {
+    private record CustomTagMatcher(Key tag, Map<String, String> states) implements EntryMatcher {
         @Override
         public boolean matches(Block block, ImmutableBlockState customState) {
-            return customState != null && !customState.isEmpty() && customState.settings().tags().contains(tag);
+            return customState != null && !customState.isEmpty()
+                    && customState.settings() != null && customState.settings().tags().contains(tag)
+                    && BlockStateMatcherSupport.matchesProperties(customState, states);
         }
     }
 
@@ -308,48 +337,48 @@ public class HeatSourceConfig {
 
     private void loadEntries(ConfigurationSection section) {
         for (Map<?, ?> raw : ConfigSectionReader.optionalMapList(section, "entries")) {
-            HeatEntry entry = parseEntry(raw, section);
+            HeatEntry entry = parseEntry(raw);
             if (entry != null) {
                 entries.add(entry);
+            } else {
+                I18n.logWarning("plugin.config_value_invalid", "file", "config.yml",
+                        "path", section.getCurrentPath() + ".entries", "error", "entry matches nothing: " + raw);
             }
         }
     }
 
-    private HeatEntry parseEntry(Map<?, ?> raw, ConfigurationSection section) {
+    private HeatEntry parseEntry(Map<?, ?> raw) {
+        Map<String, String> states = entryStates(raw);
+        if (states == null) {
+            return null;
+        }
         String vanillaBlock = entryString(raw, "vanilla-block");
         String vanillaTag = entryString(raw, "vanilla-block-tag");
         String customBlock = entryString(raw, "custom-block");
         String customTag = entryString(raw, "custom-block-tag");
-        Map<String, String> states = entryStates(raw);
         boolean heatSource = entryBoolean(raw, "heat-source", true);
         boolean conductor = entryBoolean(raw, "conductor", false);
 
         EntryMatcher matcher = null;
         if (vanillaBlock != null) {
-            Material material = Registry.MATERIAL.get(NamespacedKey.minecraft(
-                    vanillaBlock.replace("minecraft:", "").toLowerCase(Locale.ROOT)));
+            Material material = resolveVanillaBlock(vanillaBlock);
             matcher = material == null ? null : new VanillaBlockMatcher(material, states);
         } else if (vanillaTag != null) {
             Tag<Material> tag = resolveVanillaBlockTag(vanillaTag);
             matcher = tag == null ? null : new VanillaTagMatcher(tag, states);
         } else if (customBlock != null) {
-            CustomBlockStateMatcher delegate = parseBlockState(appendStates(customBlock, states));
+            CustomState delegate = parseBlockState(appendStates(customBlock, states));
             matcher = delegate == null ? null : new CustomBlockMatcher(delegate);
         } else if (customTag != null) {
             try {
-                matcher = new CustomTagMatcher(Key.of(customTag));
+                Key key = Key.of(customTag.trim().toLowerCase(Locale.ROOT));
+                matcher = BlockStateMatcherSupport.validKey(key.toString()) ? new CustomTagMatcher(key, states) : null;
             } catch (IllegalArgumentException ignored) {
                 matcher = null;
             }
         }
 
-        if (matcher == null) {
-            I18n.logWarning("plugin.config_value_invalid", "file", "config.yml",
-                    "path", (section == null ? "heat-sources" : section.getCurrentPath()) + ".entries",
-                    "error", "entry matches nothing: " + raw);
-            return null;
-        }
-        return new HeatEntry(matcher, heatSource, conductor);
+        return matcher == null ? null : new HeatEntry(matcher, heatSource, conductor);
     }
 
     // The CE matcher is already driven by the "id[key:value]" syntax, so a states map is folded into it
@@ -387,66 +416,39 @@ public class HeatSourceConfig {
         return value == null ? defaultValue : Boolean.parseBoolean(String.valueOf(value).trim());
     }
 
+    // Malformed constraints invalidate the entry. Dropping them would match unrelated block states.
     private static Map<String, String> entryStates(Map<?, ?> raw) {
-        Object value = raw.get("states");
-        if (!(value instanceof Map<?, ?> stateMap)) {
+        if (!raw.containsKey("states")) {
             return Map.of();
+        }
+        if (!(raw.get("states") instanceof Map<?, ?> stateMap)) {
+            return null;
         }
         Map<String, String> states = new HashMap<>();
         for (Map.Entry<?, ?> entry : stateMap.entrySet()) {
-            if (entry.getKey() != null && entry.getValue() != null) {
-                states.put(String.valueOf(entry.getKey()).trim(), String.valueOf(entry.getValue()).trim());
+            Object value = entry.getValue();
+            if (entry.getKey() == null || !(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                return null;
+            }
+            String name = String.valueOf(entry.getKey()).trim();
+            String expected = String.valueOf(value).trim();
+            if (name.isEmpty() || expected.isEmpty() || states.putIfAbsent(name, expected) != null) {
+                return null;
             }
         }
         return states;
-    }
-
-    // Returns the first entry matching this block, or null when no entry does. Entries are state-aware, so an
-    // "unlit campfire is not a heat source" rule really means cold: every caller asks the same question.
-    private HeatEntry firstMatchingEntry(Block block, ImmutableBlockState preFetchedState) {
-        if (entries.isEmpty()) {
-            return null;
-        }
-        ImmutableBlockState customState = preFetchedState;
-        boolean customResolved = preFetchedState != null;
-        for (HeatEntry entry : entries) {
-            if (!customResolved && needsCustomState(entry.matcher())) {
-                customState = CraftEngineBlocks.getCustomBlockState(block);
-                customResolved = true;
-            }
-            if (entry.matcher().matches(block, customState)) {
-                return entry;
-            }
-        }
-        return null;
     }
 
     private static boolean needsCustomState(EntryMatcher matcher) {
         return matcher instanceof CustomBlockMatcher || matcher instanceof CustomTagMatcher;
     }
 
-    private CustomBlockStateMatcher parseBlockState(String input) {
+    private CustomState parseBlockState(String input) {
         if (input == null) {
             return null;
         }
-
-        Matcher matcher = BLOCK_STATE_PATTERN.matcher(input.trim());
-        if (!matcher.matches()) return null;
-
-        String blockId = matcher.group(1);
-        String propertiesStr = matcher.group(2);
-
-        Map<String, String> requiredProperties = new HashMap<>();
-        if (propertiesStr != null && !propertiesStr.isEmpty()) {
-            for (String prop : propertiesStr.split(",")) {
-                String[] parts = prop.contains("=") ? prop.split("=", 2) : prop.split(":", 2);
-                if (parts.length == 2) {
-                    requiredProperties.put(parts[0].trim(), parts[1].trim());
-                }
-            }
-        }
-
-        return new CustomBlockStateMatcher(Key.of(blockId), requiredProperties);
+        CustomState parsed = BlockStateMatcherSupport.parseCustomState(input.trim());
+        return parsed != null && parsed.properties().isEmpty() && input.indexOf('[') >= 0 ? null : parsed;
     }
 
     public boolean isHeatSource(Block block) {
@@ -454,59 +456,7 @@ public class HeatSourceConfig {
     }
 
     public boolean isHeatSource(Block block, ImmutableBlockState preFetchedState) {
-        HeatEntry entry = firstMatchingEntry(block, preFetchedState);
-        if (entry != null) {
-            return entry.heatSource();
-        }
-
-        Material blockType = block.getType();
-
-        if (vanillaBlocks.contains(blockType)) {
-            return true;
-        }
-
-        if (vanillaLitBlocks.contains(blockType)) {
-            if (block.getBlockData() instanceof Lightable lightable) {
-                return lightable.isLit();
-            }
-            return false;
-        }
-
-        for (Tag<Material> tag : resolvedVanillaBlockTags) {
-            if (tag.isTagged(blockType)) {
-                return true;
-            }
-        }
-
-        ImmutableBlockState customState = customStateFor(block, preFetchedState);
-        if (customState != null && !customState.isEmpty()) {
-            for (CustomBlockStateMatcher stateMatcher : customBlockStates) {
-                if (stateMatcher.matches(customState)) {
-                    return true;
-                }
-            }
-
-            Set<Key> blockTags = customState.settings().tags();
-            for (Key tag : customBlockTags) {
-                if (blockTags.contains(tag)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    // Resolves the CraftEngine state only when a custom rule exists: with none configured the answer cannot
-    // change, and the lookup goes through the CE proxy for every queried block.
-    private ImmutableBlockState customStateFor(Block block, ImmutableBlockState preFetchedState) {
-        if (preFetchedState != null) {
-            return preFetchedState;
-        }
-        if (customBlockStates.isEmpty() && customBlockTags.isEmpty()) {
-            return null;
-        }
-        return CraftEngineBlocks.getCustomBlockState(block);
+        return classify(block, preFetchedState, true, false) == Role.HEAT_SOURCE;
     }
 
     public boolean isConductor(Block block) {
@@ -514,68 +464,95 @@ public class HeatSourceConfig {
     }
 
     public boolean isConductor(Block block, ImmutableBlockState preFetchedState) {
-        HeatEntry entry = firstMatchingEntry(block, preFetchedState);
-        if (entry != null) {
-            return entry.conductor();
+        return classify(block, preFetchedState, false, true) == Role.CONDUCTOR;
+    }
+
+    /** A station accepts direct heat first, then optionally heat through a single conductor. */
+    public boolean heatsStation(Block support, boolean allowConductors) {
+        Role role = classify(support, null, true, allowConductors);
+        return role == Role.HEAT_SOURCE
+                || (role == Role.CONDUCTOR && support.getY() > support.getWorld().getMinHeight()
+                && isHeatSource(support.getRelative(0, -1, 0)));
+    }
+
+    private enum Role { HEAT_SOURCE, CONDUCTOR, NONE }
+
+    // A null read means the block is vanilla. Remember it across ordered entries and legacy
+    // fallbacks so a miss never triggers a second lookup through the CraftEngine world proxy.
+    private Role classify(Block block, ImmutableBlockState preFetchedState, boolean checkHeat, boolean checkConductor) {
+        if (!BlockStateMatcherSupport.canRead(block)) {
+            return Role.NONE;
         }
 
-        if (conductors.contains(block.getType())) {
-            return true;
+        ImmutableBlockState customState = preFetchedState;
+        boolean customResolved = preFetchedState != null;
+        for (HeatEntry entry : entries) {
+            if (!customResolved && needsCustomState(entry.matcher())) {
+                customState = readCustomState(block);
+                customResolved = true;
+            }
+            if (entry.matcher().matches(block, customState)) {
+                if (checkHeat && entry.heatSource()) return Role.HEAT_SOURCE;
+                return checkConductor && entry.conductor() ? Role.CONDUCTOR : Role.NONE;
+            }
         }
 
-        // No conductor tag configured means the answer cannot change, and the CE state read below goes through
-        // the proxy (which reads the chunk) for every queried block. customStateFor applies the same short
-        // circuit; keep both in step.
-        if (conductorTags.isEmpty()) {
+        Material blockType = block.getType();
+        if (checkHeat) {
+            if (vanillaBlocks.contains(blockType)) return Role.HEAT_SOURCE;
+            if (vanillaLitBlocks.contains(blockType)) {
+                if (block.getBlockData() instanceof Lightable lightable && lightable.isLit()) return Role.HEAT_SOURCE;
+            } else {
+                for (Tag<Material> tag : resolvedVanillaBlockTags) {
+                    if (tag.isTagged(blockType)) return Role.HEAT_SOURCE;
+                }
+                if (!customBlockStates.isEmpty() || !customBlockTags.isEmpty()) {
+                    if (!customResolved) {
+                        customState = readCustomState(block);
+                        customResolved = true;
+                    }
+                    if (matchesLegacyCustomState(Role.HEAT_SOURCE, customState)) return Role.HEAT_SOURCE;
+                }
+            }
+        }
+
+        if (!checkConductor) return Role.NONE;
+        if (conductors.contains(blockType)) return Role.CONDUCTOR;
+        if (conductorTags.isEmpty()) return Role.NONE;
+        return matchesLegacyCustomState(Role.CONDUCTOR, customResolved ? customState : readCustomState(block))
+                ? Role.CONDUCTOR : Role.NONE;
+    }
+
+    private boolean matchesLegacyCustomState(Role role, ImmutableBlockState customState) {
+        if (customState == null || customState.isEmpty()) {
             return false;
         }
-        ImmutableBlockState customState = preFetchedState != null
-                ? preFetchedState
-                : CraftEngineBlocks.getCustomBlockState(block);
-        if (customState != null && !customState.isEmpty()) {
+        if (role == Role.HEAT_SOURCE) {
+            for (CustomState matcher : customBlockStates) {
+                if (matcher.matches(customState)) {
+                    return true;
+                }
+            }
+        }
+        Set<Key> tags = role == Role.HEAT_SOURCE ? customBlockTags : conductorTags;
+        if (!tags.isEmpty() && customState.settings() != null) {
             Set<Key> blockTags = customState.settings().tags();
-            for (Key tag : conductorTags) {
+            for (Key tag : tags) {
                 if (blockTags.contains(tag)) {
                     return true;
                 }
             }
         }
-
         return false;
     }
 
-    private record CustomBlockStateMatcher(Key blockId, Map<String, String> requiredProperties) {
+    ImmutableBlockState readCustomState(Block block) {
+        return CustomBlockUtils.getState(block);
+    }
 
-        public boolean matches(ImmutableBlockState state) {
-            if (!state.owner().matchesKey(blockId)) {
-                return false;
-            }
-
-            if (requiredProperties.isEmpty()) {
-                return true;
-            }
-
-            for (Map.Entry<String, String> entry : requiredProperties.entrySet()) {
-                String propertyName = entry.getKey();
-                String requiredValue = entry.getValue();
-
-                Property<?> property = state.owner().value().getProperty(propertyName);
-                if (property == null) {
-                    return false;
-                }
-
-                Comparable<?> actualValue = state.getNullable(property);
-                if (actualValue == null) {
-                    return false;
-                }
-
-                Comparable<?> expectedValue = property.valueByName(requiredValue);
-                if (expectedValue == null || !actualValue.equals(expectedValue)) {
-                    return false;
-                }
-            }
-
-            return true;
+    private static void warn(String key, Object... args) {
+        if (LOGGER != null) {
+            LOGGER.warning(I18n.formatConsole(key, args));
         }
     }
 }

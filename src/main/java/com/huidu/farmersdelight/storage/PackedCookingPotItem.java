@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.api.compat.ce.CeItemInterop;
 import com.huidu.farmersdelight.api.compat.ce.TooltipUtils;
 import com.huidu.farmersdelight.api.text.FarmersDelightText;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
+import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntityController;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.util.ItemUtils;
@@ -55,19 +56,21 @@ public final class PackedCookingPotItem {
         String key = behavior.getCustomDataKey();
         CompoundTag data = PackedCarrierCodec.read(wrapped, DataComponentKeys.CUSTOM_DATA, key);
         if (data == null || data.getList("items") == null) return null;
+        var layout = CookingPotBlockEntityController.readLayout(data, behavior.getLayout());
+        if (layout == null) return null;
         int version = data.getInt("data_version", -1);
         ItemStack required = ItemUtils.parseStoredItem(data.get("meal_container"), version);
         if (empty(required) || !ItemUtils.isSameItem(required, container)) return null;
 
         ListTag items = data.getList("items");
-        int[] pending = behavior.getLayout().pendingOutputSlots();
+        int[] pending = layout.pendingOutputSlots();
         for (int slot : pending) {
             for (int index = 0; index < items.size(); index++) {
                 CompoundTag entry = items.getCompound(index);
                 if (entry == null || entry.getInt("slot", -1) != slot) continue;
                 ItemStack meal = ItemUtils.parseStoredItem(entry, version);
                 if (!empty(meal)) {
-                    return new Serving(pot, key, data, index, meal, pending, behavior.getLayout().outputSlots());
+                    return new Serving(pot, key, data, index, meal, pending, layout.outputSlots());
                 }
             }
         }

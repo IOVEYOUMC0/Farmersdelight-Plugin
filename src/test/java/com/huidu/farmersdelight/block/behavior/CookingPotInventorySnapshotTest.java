@@ -8,6 +8,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CookingPotInventorySnapshotTest {
 
@@ -72,6 +74,41 @@ class CookingPotInventorySnapshotTest {
     }
 
     @Test
+    void refusesAnOversizedDebitEvenIfItsRemainderWouldFit() {
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        for (int limit : new int[]{4, 128}) {
+            int maximum = Math.min(limit, 64);
+            storage[0] = new StubStack(maximum + 1);
+            before[0] = storage[0].clone();
+            after[0] = new StubStack(maximum);
+
+            assertEquals(false, CookingPotTransfer.commit(transferPot, version, next, before, after, limit,
+                    slot -> storage[slot], (slot, value) -> {
+                        throw new AssertionError("a capped rollback would lose the original excess");
+                    }));
+            assertEquals(maximum + 1, storage[0].getAmount());
+            assertNull(storage[1]);
+            assertEquals(version, transferPot.getInventoryVersion());
+            assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        }
+    }
+
+    @Test
+    void anUnchangedOversizedSlotDoesNotBlockOtherTransfers() {
+        ItemStack[] next = prepare();
+        ItemStack untouched = new StubStack(65, Material.WHEAT);
+        ItemStack[] original = {before[0], before[1], untouched.clone()};
+        ItemStack[] target = {after[0], after[1], untouched.clone()};
+        // The read and write callbacks only have access to slots 0 and 1.
+        assertEquals(true, CookingPotTransfer.commit(transferPot, transferPot.getInventoryVersion(),
+                next, original, target, 64, slot -> storage[slot], (slot, value) -> storage[slot] = value));
+        assertEquals(1, storage[0].getAmount());
+        assertEquals(3, storage[1].getAmount());
+        assertEquals(1, transferPot.getInventorySlot(0).getAmount());
+    }
+
+    @Test
     void aSilentRejectionRestoresEarlierDebits() {
         ItemStack[] next = prepare();
         long version = transferPot.getInventoryVersion();
@@ -99,10 +136,97 @@ class CookingPotInventorySnapshotTest {
     }
 
     @Test
+    void cappedRefundIsReversedEvenIfTheSetterThrowsAfterWriting() {
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        var rejected = new IllegalArgumentException("capped");
+        assertSame(rejected, assertThrows(IllegalArgumentException.class, () ->
+                commit(version, next, (slot, value) -> {
+                    storage[slot] = value;
+                    if (slot == 1 && value != null) {
+                        value.setAmount(1);
+                        throw rejected;
+                    }
+                })));
+        assertEquals(0, rejected.getSuppressed().length);
+        assertEquals(2, storage[0].getAmount());
+        assertNull(storage[1]);
+        assertEquals(3, after[1].getAmount());
+        assertEquals(Material.APPLE, transferPot.getInventorySlot(0).getType());
+        assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(version, transferPot.getInventoryVersion());
+    }
+
+    @Test
+    void cappedRefundIsReversedIfTheFirstReadbackThrows() {
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        var rejected = new IllegalArgumentException("readback");
+        boolean[] failed = {false};
+        assertSame(rejected, assertThrows(IllegalArgumentException.class, () ->
+                CookingPotTransfer.commit(transferPot, version, next, before, after, 64, slot -> {
+                    if (slot == 1 && storage[slot] != null && !failed[0]) {
+                        failed[0] = true;
+                        throw rejected;
+                    }
+                    return storage[slot];
+                }, (slot, value) -> {
+                    if (slot == 1 && value != null) value.setAmount(1);
+                    storage[slot] = value;
+                })));
+        assertEquals(0, rejected.getSuppressed().length);
+        assertEquals(2, storage[0].getAmount());
+        assertNull(storage[1]);
+        assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(version, transferPot.getInventoryVersion());
+    }
+
+    @Test
+    void aReplacementAfterCappingIsNeverOverwrittenDuringRollback() {
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        int[] reads = {0};
+        assertThrows(IllegalStateException.class, () ->
+                CookingPotTransfer.commit(transferPot, version, next, before, after, 64, slot -> {
+                    if (slot == 1 && storage[slot] != null && ++reads[0] == 2) storage[slot].setAmount(2);
+                    return storage[slot];
+                }, (slot, value) -> {
+                    if (slot == 1 && value != null) value.setAmount(1);
+                    storage[slot] = value;
+                }));
+        assertEquals(2, storage[0].getAmount());
+        assertEquals(2, storage[1].getAmount());
+        assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(version, transferPot.getInventoryVersion());
+    }
+
+    @Test
+    void foreignStackSurvivesAndRollbackReportsFailureWithoutHidingTheSetterError() {
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        var rejected = new IllegalArgumentException("interrupted");
+        var foreign = new StubStack(1, Material.WHEAT);
+        assertSame(rejected, assertThrows(IllegalArgumentException.class, () ->
+                commit(version, next, (slot, value) -> {
+                    if (slot == 1 && value != null) {
+                        value.setAmount(1);
+                        storage[slot] = foreign;
+                        throw rejected;
+                    }
+                    storage[slot] = value;
+                })));
+        assertEquals(1, rejected.getSuppressed().length);
+        assertEquals(2, storage[0].getAmount());
+        assertSame(foreign, storage[1]);
+        assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(version, transferPot.getInventoryVersion());
+    }
+
+    @Test
     void failureAfterCreditingTheRefundRestoresBothSlots() {
         ItemStack[] next = prepare();
         long version = transferPot.getInventoryVersion();
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(IllegalArgumentException.class, () ->
                 commit(version, next, (slot, value) -> {
                     storage[slot] = value;
                     if (slot == 1 && value != null) throw new IllegalArgumentException("rejected");
@@ -145,6 +269,22 @@ class CookingPotInventorySnapshotTest {
             assertEquals(false, commit(version, next, reject));
             next[slot] = null;
         }
+    }
+
+    @Test
+    void hopperTakingAnOutputInvalidatesTheFillWithoutTouchingEitherStorageSlot() {
+        transferPot.setInventorySlotInternal(8, new StubStack(2));
+        ItemStack[] next = prepare();
+        long version = transferPot.getInventoryVersion();
+        ItemStack observed = transferPot.getInventorySlot(8);
+        assertEquals(true, transferPot.removeForAutomation(8, observed, observed, 1));
+        assertEquals(false, commit(version, next, (slot, value) -> {
+            throw new AssertionError("stale pot snapshot must not reach storage");
+        }));
+        assertEquals(2, storage[0].getAmount());
+        assertNull(storage[1]);
+        assertEquals(3, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(1, transferPot.getInventorySlot(8).getAmount());
     }
 
     @Test

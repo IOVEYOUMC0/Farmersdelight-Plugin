@@ -39,7 +39,6 @@ import org.bukkit.util.Vector;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -48,7 +47,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -133,9 +131,7 @@ public class SkilletManager {
     private final InFlightGuard<Location> scheduledSkilletTicks = new InFlightGuard<>(IN_FLIGHT_TIMEOUT_NANOS);
     private final Object visualRefreshLock = new Object();
     private final Deque<SkilletData> pendingVisualRefreshes = new ArrayDeque<>();
-    private final AtomicLong tickLocationsVersion = new AtomicLong();
-    private volatile List<Location> tickLocationsSnapshot = List.of();
-    private volatile long tickLocationsSnapshotVersion = -1L;
+    private final TrackedLocationSnapshot tickLocations = new TrackedLocationSnapshot();
     private final CampfireRecipeCache campfireRecipes = new CampfireRecipeCache("skillet", this::debug);
     // Region events start tickTask; the global task may cancel it when idle.
     // Volatile publishes the handle, and the lock makes start/stop checks atomic to prevent duplicate tasks.
@@ -965,8 +961,7 @@ public class SkilletManager {
         effectManager.cleanup();
         locationIndex.clear();
         scheduledSkilletTicks.clear();
-        tickLocationsSnapshot = List.of();
-        markTickLocationsDirty();
+        tickLocations.clear();
     }
 
     public Collection<Location> getTrackedLocations(World world) {
@@ -979,11 +974,7 @@ public class SkilletManager {
             return List.of();
         }
 
-        List<Location> result = new ArrayList<>(indexed.size());
-        for (Location loc : indexed) {
-            result.add(loc.clone());
-        }
-        return result;
+        return ManagerSupport.cloneLocations(indexed);
     }
 
     public Collection<Location> getTrackedLocations() {
@@ -1036,26 +1027,11 @@ public class SkilletManager {
     }
 
     private void markTickLocationsDirty() {
-        tickLocationsVersion.incrementAndGet();
+        tickLocations.invalidate();
     }
 
     private List<Location> getTickLocationsSnapshot() {
-        long version = tickLocationsVersion.get();
-        List<Location> snapshot = tickLocationsSnapshot;
-        if (tickLocationsSnapshotVersion == version) {
-            return snapshot;
-        }
-
-        List<Location> refreshed = new ArrayList<>(skillets.size());
-        for (Location location : skillets.keySet()) {
-            if (location != null && location.getWorld() != null) {
-                refreshed.add(location);
-            }
-        }
-        List<Location> updated = refreshed.isEmpty() ? List.of() : Collections.unmodifiableList(refreshed);
-        tickLocationsSnapshot = updated;
-        tickLocationsSnapshotVersion = version;
-        return updated;
+        return tickLocations.get(skillets.keySet());
     }
 
     private void removeSkillet(Location location) {
@@ -1268,26 +1244,11 @@ public class SkilletManager {
         if (world == null) return false;
         int x = location.getBlockX();
         int y = location.getBlockY();
+        if (y <= world.getMinHeight()) return false;
         int z = location.getBlockZ();
         Block blockBelow = world.getBlockAt(x, y - 1, z);
 
-        // Pre-fetch the CE state of blockBelow once, then share it across isHeatSource
-        // and isConductor to avoid two independent CE lookups on the same block.
-        ImmutableBlockState belowState = CraftEngineBlocks.getCustomBlockState(blockBelow);
-        if (plugin.getHeatSourceConfig().isHeatSource(blockBelow, belowState)) {
-            return true;
-        }
-
-        if (!plugin.isSkilletConductorsAllowed()) {
-            return false;
-        }
-
-        if (plugin.getHeatSourceConfig().isConductor(blockBelow, belowState)) {
-            Block blockTwoBelow = world.getBlockAt(x, y - 2, z);
-            return plugin.getHeatSourceConfig().isHeatSource(blockTwoBelow);
-        }
-
-        return false;
+        return plugin.getHeatSourceConfig().heatsStation(blockBelow, plugin.isSkilletConductorsAllowed());
     }
 
     private void finishCooking(Location location, SkilletData skillet) {

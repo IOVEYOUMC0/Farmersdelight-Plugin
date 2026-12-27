@@ -17,7 +17,6 @@ import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.SmithItemEvent;
 import io.papermc.paper.event.player.PlayerInventorySlotChangeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -126,16 +125,6 @@ public class AchievementListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerJoin(PlayerJoinEvent event) {
-        AdvancementManager am = plugin.getAdvancementManager();
-        if (am != null) {
-            am.showTo(event.getPlayer());
-            am.award(event.getPlayer(), "root");
-        }
-        checkInventoryAdvancements(event.getPlayer());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         AdvancementManager am = plugin.getAdvancementManager();
         if (am != null) {
@@ -178,12 +167,8 @@ public class AchievementListener implements Listener {
         }
     }
 
-    private void checkInventoryAdvancements(Player player) {
-        AdvancementManager am = plugin.getAdvancementManager();
-        if (am == null) {
-            return;
-        }
-
+    /** Runs on the player's thread once UAAPI has loaded the player's progression. */
+    public static void checkInventoryAdvancements(Player player, AdvancementManager am) {
         boolean seedDone = am.hasAdvancement(player, "get_fd_seed");
         boolean mushroomDone = am.hasAdvancement(player, "get_mushroom_colony");
         boolean strawDone = am.hasAdvancement(player, "harvest_straw");

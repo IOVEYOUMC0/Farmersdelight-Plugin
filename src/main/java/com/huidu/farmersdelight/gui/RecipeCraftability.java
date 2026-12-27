@@ -4,7 +4,6 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
-import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
 import com.huidu.farmersdelight.api.recipe.JumpTarget;
 import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
@@ -63,8 +62,7 @@ final class RecipeCraftability {
         List<ItemStack> refunds = new ArrayList<>(inputs.size());
         int capacity = entity == null ? 0 : entity.getLayout().inputSlots().length;
         // Serving containers are independent of cooking.
-        IngredientMatchMemo<ItemStack, RecipeIngredient> matches = IngredientMatchMemo.of(
-                plugin.getCookingPotRecipes()::matchesIngredient, RecipeIngredient::stableKey);
+        var matches = PotIngredientPlan.memo(plugin.getCookingPotRecipes());
         List<CookingPotRecipe> craftableRecipes = new ArrayList<>();
         for (CookingPotRecipe recipe : recipes) {
             if (recipe == null || (entity != null && recipe.getIngredients().size() > capacity)) continue;

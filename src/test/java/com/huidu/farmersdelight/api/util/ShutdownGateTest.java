@@ -49,9 +49,16 @@ class ShutdownGateTest {
 
     @Test
     void theDeferredRepublishAndResyncAreGated() throws IOException {
+        for (String station : List.of("CookingPot", "CuttingBoard")) {
+            Path manager = SOURCE_ROOT.resolve("com/huidu/farmersdelight/recipe/" + station + "RecipeManager.java");
+            String source = Files.readString(manager);
+            assertTrue(source.contains("new ExternalRecipeRepublisher(plugin, this::loadRecipes)"),
+                    station + " must use the gated republisher");
+            assertTrue(!source.contains("plugin.scheduler().runLater("),
+                    station + " must not queue a second, unguarded republish");
+        }
         String[] gated = {
-                "com/huidu/farmersdelight/recipe/CookingPotRecipeManager.java",
-                "com/huidu/farmersdelight/recipe/CuttingBoardRecipeManager.java",
+                "com/huidu/farmersdelight/recipe/ExternalRecipeRepublisher.java",
                 "com/huidu/farmersdelight/advancement/AdvancementSystem.java",
                 "com/huidu/farmersdelight/listener/CraftEngineWatchdogListener.java",
                 "com/huidu/farmersdelight/api/util/RequiredPluginWatchdog.java",

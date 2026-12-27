@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.util;
 
-import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
+import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.util.BlockStateMatcherSupport.CustomState;
 import net.momirealms.craftengine.core.plugin.config.KnownResourceException;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.util.Key;
@@ -12,9 +13,11 @@ import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 
+import java.util.AbstractSet;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,18 +36,43 @@ public final class SoilRuleSupport {
     }
 
     public static SoilRules parseSoilRules(Map<String, Object> arguments) {
-        Set<Key> tags = parseKeys(arguments, "bottom-block-tags");
+        return parseSoilRules(arguments == null ? null : arguments.get("bottom-blocks"),
+                arguments == null ? null : arguments.get("bottom-block-tags"));
+    }
+
+    /** An explicit grow-on group replaces both legacy bottom lists, even when only one key is set. */
+    public static SoilRules parseGrowSoilRules(Map<String, Object> arguments) {
+        if (!BehaviorArgParser.hasArgument(arguments, "grow-on.blocks")
+                && !BehaviorArgParser.hasArgument(arguments, "grow-on.block-tags")) {
+            return parseSoilRules(arguments);
+        }
+        return parseSoilRules(BehaviorArgParser.getRaw(arguments, "grow-on.blocks"),
+                BehaviorArgParser.getRaw(arguments, "grow-on.block-tags"));
+    }
+
+    /** Mushroom placement is independent of growth and never inherits the legacy bottom lists. */
+    public static SoilRules parsePlacementSoilRules(Map<String, Object> arguments) {
+        return parseSoilRules(BehaviorArgParser.getRaw(arguments, "place-on.blocks"),
+                BehaviorArgParser.getRaw(arguments, "place-on.block-tags"));
+    }
+
+    private static SoilRules parseSoilRules(Object raw, Object rawTags) {
+        if (raw == null && rawTags == null) {
+            return new SoilRules(Set.of(), Set.of(), Set.of(), List.of(), Set.of());
+        }
+        Set<Key> tags = new HashSet<>();
+        boolean supplied = readKeys(rawTags, "bottom-block-tags", tags);
         Set<Material> materials = new HashSet<>();
         Set<String> customBlockIds = new HashSet<>();
         List<BlockData> vanillaStates = new ArrayList<>();
-        Set<String> customStateStrings = new HashSet<>();
+        Map<String, CustomState> customStates = new HashMap<>();
 
-        Object raw = arguments != null ? arguments.get("bottom-blocks") : null;
-        if (arguments != null && arguments.containsKey("bottom-blocks") && raw != null && !(raw instanceof Iterable<?>)) {
+        if (raw != null && !(raw instanceof Iterable<?>)) {
             throw new KnownResourceException(PARSE_LIST_FAILED, "bottom-blocks", String.valueOf(raw));
         }
         if (raw instanceof Iterable<?> iterable) {
             for (Object value : iterable) {
+                supplied = true;
                 if (value == null) {
                     continue;
                 }
@@ -53,44 +81,82 @@ public final class SoilRuleSupport {
                     continue;
                 }
 
-                try {
-                    BlockData blockData = Bukkit.createBlockData(text);
-                    if (text.contains("[")) {
-                        vanillaStates.add(blockData);
+                String normalized = text.toLowerCase(Locale.ROOT);
+                int colon = normalized.indexOf(':');
+                int open = normalized.indexOf('[');
+                if (colon >= 0 && (open < 0 || colon < open) && !normalized.startsWith("minecraft:")) {
+                    CustomState state = BlockStateMatcherSupport.parseCustomState(normalized);
+                    if (state == null) {
+                        if (open >= 0) {
+                            I18n.logWarning("soil_rule.invalid_state", "id", text);
+                        } else {
+                            I18n.logWarning("soil_rule.invalid_custom_id", "id", text);
+                        }
+                    } else if (state.properties().isEmpty()) {
+                        customBlockIds.add(state.blockId().toString());
                     } else {
-                        materials.add(blockData.getMaterial());
+                        customStates.put(state.toString(), state);
                     }
                     continue;
-                } catch (IllegalArgumentException ignored) {
                 }
 
-                String materialName = text.contains(":")
-                        ? text.substring(text.indexOf(':') + 1)
-                        : text;
-                NamespacedKey nk = NamespacedKey.minecraft(materialName.toLowerCase(Locale.ROOT));
-                Material material = Registry.MATERIAL.get(nk);
-                if (material != null) {
-                    materials.add(material);
+                if (open >= 0) {
+                    try {
+                        vanillaStates.add(Bukkit.createBlockData(normalized));
+                    } catch (IllegalArgumentException | IllegalStateException invalid) {
+                        I18n.logWarning("soil_rule.invalid_state", "id", text);
+                    }
                     continue;
                 }
 
-                if (text.contains("[")) {
-                    customStateStrings.add(text);
+                NamespacedKey key = NamespacedKey.fromString(normalized);
+                Material material = key == null ? null : Registry.MATERIAL.get(key);
+                if (material == null) {
+                    I18n.logWarning("block_set.unknown_material", "id", text);
+                } else if (!material.isBlock()) {
+                    I18n.logWarning("soil_rule.non_block_material", "id", text);
                 } else {
-                    customBlockIds.add(text);
+                    materials.add(material);
                 }
             }
         }
 
-        return new SoilRules(materials, tags, customBlockIds, vanillaStates, customStateStrings);
+        return new SoilRules(materials, tags, customBlockIds, vanillaStates,
+                customStates.isEmpty() ? Set.of() : new CompiledStates(customStates), supplied);
+    }
+
+    // The public SoilRules record exposes a Set of canonical expressions. Keep the corresponding
+    // matchers with that set so a reload drops them together, without a global parsing cache.
+    private static final class CompiledStates extends AbstractSet<String> {
+        private final Map<String, CustomState> rules;
+
+        private CompiledStates(Map<String, CustomState> rules) {
+            this.rules = Map.copyOf(rules);
+        }
+
+        @Override
+        public Iterator<String> iterator() {
+            return rules.keySet().iterator();
+        }
+
+        @Override
+        public int size() {
+            return rules.size();
+        }
+
+        @Override
+        public boolean contains(Object value) {
+            return rules.containsKey(value);
+        }
     }
 
     public static boolean matches(Block block, SoilRules configuredRules) {
-        if (block == null || configuredRules == null || !configuredRules.isConfigured()) {
+        if (configuredRules == null || !configuredRules.hasMatchers() || !BlockStateMatcherSupport.canRead(block)) {
             return false;
         }
 
-        if (configuredRules.materials().contains(block.getType())) {
+        Material material = block.getType();
+        if (configuredRules.materials().contains(material)) {
             return true;
         }
 
@@ -98,35 +164,39 @@ public final class SoilRuleSupport {
             Tag<Material> blockTag = blockTagResolveCache
                     .computeIfAbsent(configuredTag, SoilRuleSupport::resolveBlockTag)
                     .orElse(null);
-            if (blockTag != null && blockTag.isTagged(block.getType())) {
+            if (blockTag != null && blockTag.isTagged(material)) {
                 return true;
             }
         }
 
-        BlockData currentData = block.getBlockData();
-        for (BlockData allowedState : configuredRules.vanillaStates()) {
-            if (allowedState.matches(currentData)) {
-                return true;
-            }
+        if (BlockStateMatcherSupport.matchesVanilla(block, configuredRules.vanillaStates())) {
+            return true;
         }
-
-        ImmutableBlockState configuredState = CraftEngineBlocks.getCustomBlockState(block);
+        if (configuredRules.customBlockIds().isEmpty() && configuredRules.customStateStrings().isEmpty()
+                && configuredRules.tags().isEmpty()) {
+            return false;
+        }
+        ImmutableBlockState configuredState = CustomBlockUtils.getState(block);
         if (configuredState == null || configuredState.isEmpty()) {
             return false;
         }
-
-        String customId = configuredState.owner().value().id().toString();
-        if (configuredRules.customBlockIds().contains(customId)) {
+        if (!configuredRules.customBlockIds().isEmpty()
+                && configuredRules.customBlockIds().contains(configuredState.owner().value().id().toString())) {
             return true;
         }
-        if (configuredRules.customStateStrings().contains(configuredState.toString())) {
-            return true;
+        if (configuredRules.customStateStrings() instanceof CompiledStates compiled) {
+            for (CustomState rule : compiled.rules.values()) {
+                if (rule.matches(configuredState)) {
+                    return true;
+                }
+            }
         }
-
-        Set<Key> tags = configuredState.settings().tags();
-        for (Key tag : tags) {
-            if (configuredRules.tags().contains(tag)) {
-                return true;
+        if (configuredState.settings() != null) {
+            Set<Key> tags = configuredState.settings().tags();
+            for (Key tag : tags) {
+                if (configuredRules.tags().contains(tag)) {
+                    return true;
+                }
             }
         }
         return false;
@@ -139,22 +209,28 @@ public final class SoilRuleSupport {
         }
         try {
             return Optional.ofNullable(Bukkit.getTag("blocks", namespacedKey, Material.class));
-        } catch (IllegalArgumentException ignored) {
+        } catch (RuntimeException ignored) {
             return Optional.empty();
         }
     }
 
     public static Set<Key> parseKeys(Map<String, Object> arguments, String key) {
-        Object raw = arguments != null ? arguments.get(key) : null;
-        if (arguments != null && arguments.containsKey(key) && raw != null && !(raw instanceof Iterable<?>)) {
+        Set<Key> result = new HashSet<>();
+        readKeys(arguments == null ? null : BehaviorArgParser.getRaw(arguments, key, key), key, result);
+        return result;
+    }
+
+    private static boolean readKeys(Object raw, String key, Set<Key> result) {
+        if (raw != null && !(raw instanceof Iterable<?>)) {
             throw new KnownResourceException(PARSE_LIST_FAILED, key, String.valueOf(raw));
         }
         if (!(raw instanceof Iterable<?> iterable)) {
-            return Collections.emptySet();
+            return false;
         }
 
-        Set<Key> result = new HashSet<>();
+        boolean supplied = false;
         for (Object value : iterable) {
+            supplied = true;
             if (value == null) {
                 continue;
             }
@@ -165,9 +241,18 @@ public final class SoilRuleSupport {
             if (text.startsWith("#")) {
                 text = text.substring(1);
             }
-            result.add(Key.of(text));
+            try {
+                Key parsed = Key.of(text.toLowerCase(Locale.ROOT));
+                if (BlockStateMatcherSupport.validKey(parsed.toString())) {
+                    result.add(parsed);
+                } else {
+                    I18n.logWarning("soil_rule.invalid_tag", "tag", value);
+                }
+            } catch (IllegalArgumentException invalid) {
+                I18n.logWarning("soil_rule.invalid_tag", "tag", value);
+            }
         }
-        return result;
+        return supplied;
     }
 
     public record SoilRules(
@@ -175,9 +260,32 @@ public final class SoilRuleSupport {
             Set<Key> tags,
             Set<String> customBlockIds,
             List<BlockData> vanillaStates,
-            Set<String> customStateStrings
+            Set<String> customStateStrings,
+            boolean isConfigured
     ) {
-        public boolean isConfigured() {
+        public SoilRules(Set<Material> materials, Set<Key> tags, Set<String> customBlockIds,
+                         List<BlockData> vanillaStates, Set<String> customStateStrings) {
+            this(materials, tags, customBlockIds, vanillaStates, customStateStrings, false);
+        }
+
+        public SoilRules {
+            // Explicit nonempty rules disable crop defaults even when validation rejects every entry.
+            isConfigured = isConfigured || !materials.isEmpty() || !tags.isEmpty()
+                    || !customBlockIds.isEmpty() || !vanillaStates.isEmpty() || !customStateStrings.isEmpty();
+            if (!(customStateStrings instanceof CompiledStates) && !customStateStrings.isEmpty()) {
+                Map<String, CustomState> compiled = new HashMap<>();
+                for (String expression : customStateStrings) {
+                    if (expression == null) continue;
+                    CustomState state = BlockStateMatcherSupport.parseCustomState(expression.toLowerCase(Locale.ROOT));
+                    if (state != null) {
+                        compiled.put(expression, state);
+                    }
+                }
+                customStateStrings = new CompiledStates(compiled);
+            }
+        }
+
+        private boolean hasMatchers() {
             return !materials.isEmpty()
                     || !tags.isEmpty()
                     || !customBlockIds.isEmpty()

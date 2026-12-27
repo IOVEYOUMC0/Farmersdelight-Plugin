@@ -18,9 +18,47 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-record AddonReport(String name, String version, State state, Compatibility compatibility) {
+record AddonReport(String name, String version, State state, Compatibility compatibility,
+                   int missingRevision, String missingFeature) {
     enum State { REGISTERED, DEPENDENCY, DISABLED }
     enum Compatibility { COMPATIBLE, MISSING_API, UNKNOWN }
+
+    AddonReport(String name, String version, State state, Compatibility compatibility) {
+        this(name, version, state, compatibility, 0, null);
+    }
+
+    record Summary(int enabled, int compatible, int missingApi, int unverified, int disabled, int related) {
+        static Summary of(List<AddonReport> addons) {
+            int enabled = 0;
+            int compatible = 0;
+            int missingApi = 0;
+            int unverified = 0;
+            int disabled = 0;
+            int related = 0;
+            for (AddonReport addon : addons) {
+                switch (addon.state()) {
+                    case REGISTERED -> {
+                        enabled++;
+                        switch (addon.compatibility()) {
+                            case COMPATIBLE -> compatible++;
+                            case MISSING_API -> missingApi++;
+                            case UNKNOWN -> unverified++;
+                        }
+                    }
+                    case DISABLED -> disabled++;
+                    case DEPENDENCY -> related++;
+                }
+            }
+            return new Summary(enabled, compatible, missingApi, unverified, disabled, related);
+        }
+
+        // Custom translations may still use count (enabled on version, compatible on doctor) and total.
+        Map<String, Integer> placeholders(int legacyCount) {
+            return Map.of("enabled", enabled, "compatible", compatible, "missing", missingApi,
+                    "unverified", unverified, "disabled", disabled, "related", related,
+                    "count", legacyCount, "total", enabled);
+        }
+    }
 
     @SuppressWarnings("deprecation")
     static List<AddonReport> collect(Plugin fd) {
@@ -51,14 +89,29 @@ record AddonReport(String name, String version, State state, Compatibility compa
             if (!registered && !meta.getPluginDependencies().stream().anyMatch(fd.getName()::equalsIgnoreCase)
                     && !meta.getPluginSoftDependencies().stream().anyMatch(fd.getName()::equalsIgnoreCase)) continue;
             State state = !plugin.isEnabled() ? State.DISABLED : registered ? State.REGISTERED : State.DEPENDENCY;
-            Compatibility compatibility = Compatibility.UNKNOWN;
-            if (description != null) {
-                compatibility = description.supports(revision, features)
-                        ? Compatibility.COMPATIBLE : Compatibility.MISSING_API;
-            }
-            result.merge(name, new AddonReport(name, meta.getVersion(), state, compatibility),
+            result.merge(name, inspect(name, meta.getVersion(), state, description, revision, features),
                     (a, b) -> a.state.ordinal() <= b.state.ordinal() ? a : b);
         }
         return List.copyOf(result.values());
+    }
+
+    private static AddonReport inspect(String name, String version, State state, AddonDescription description,
+                                       int revision, Predicate<String> features) {
+        if (description == null) return new AddonReport(name, version, state, Compatibility.UNKNOWN);
+        // Keep the declaration's short-circuit order and capture the failed check without probing twice.
+        class FeatureProbe implements Predicate<String> {
+            String missing;
+
+            @Override
+            public boolean test(String id) {
+                if (features.test(id)) return true;
+                missing = id;
+                return false;
+            }
+        }
+        var probe = new FeatureProbe();
+        if (description.supports(revision, probe)) return new AddonReport(name, version, state, Compatibility.COMPATIBLE);
+        return new AddonReport(name, version, state, Compatibility.MISSING_API,
+                probe.missing == null ? description.minimumApiRevision() : 0, probe.missing);
     }
 }

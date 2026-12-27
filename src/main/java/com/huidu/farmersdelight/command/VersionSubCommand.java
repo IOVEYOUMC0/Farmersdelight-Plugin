@@ -22,6 +22,7 @@ import static com.huidu.farmersdelight.command.CommandSupport.*;
 final class VersionSubCommand extends SubCommand {
     private static final String HOME = "https://github.com/IOVEYOUMC0/Farmersdelight-Plugin";
     private static final Pattern TOKEN = Pattern.compile("[a-zA-Z0-9_][a-zA-Z0-9_.+~-]{0,79}");
+    private static final Pattern FEATURE_ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,63}");
     private static final Pattern PRIVATE = Pattern.compile(
             "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}|(?i)[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}|(?i)password|secret|token|jdbc");
     private final FarmersDelightPlugin plugin;
@@ -88,8 +89,8 @@ final class VersionSubCommand extends SubCommand {
         send(sender, message(sender, "command.version_platform", Map.of("java", env.java(),
                 "ce", env.craftEngine() == null ? StartupVersionBanner.UNKNOWN : env.craftEngine(),
                 "min", StartupVersionBanner.MINIMUM_CRAFT_ENGINE)));
-        long enabled = env.addons().stream().filter(a -> a.state() == AddonReport.State.REGISTERED).count();
-        send(sender, message(sender, "command.version_addons", Map.of("count", enabled)));
+        AddonReport.Summary summary = AddonReport.Summary.of(env.addons());
+        send(sender, message(sender, "command.version_addons", summary.placeholders(summary.enabled())));
         sendPage(sender, env.addons(), page, "/fd version ", addon -> addonLine(sender, addon));
         if (sender instanceof Player) {
             send(sender, Component.empty().append(action(sender, "command.copy_report").clickEvent(ClickEvent.copyToClipboard(diagnostic(build, env))))
@@ -106,11 +107,11 @@ final class VersionSubCommand extends SubCommand {
             case DEPENDENCY -> "command.version_dependency";
             case DISABLED -> "command.version_disabled";
         });
-        Component state = message(sender, switch (addon.compatibility()) {
-            case COMPATIBLE -> "command.version_features";
-            case MISSING_API -> "command.version_missing_features";
-            case UNKNOWN -> "command.version_unverified";
-        });
+        Component state = switch (addon.compatibility()) {
+            case COMPATIBLE -> message(sender, "command.version_features");
+            case MISSING_API -> missingApi(sender, addon);
+            case UNKNOWN -> message(sender, "command.version_unverified");
+        };
         Component row = fill(template, Map.of("name", addon.name(), "version", addon.version(), "state", state));
         // Custom translations may already include the old inline status.
         if (plain(template).contains("{state}")) return row;
@@ -119,6 +120,17 @@ final class VersionSubCommand extends SubCommand {
             return row.appendSpace().append(field);
         }
         return row.hoverEvent(field);
+    }
+
+    private static Component missingApi(CommandSender sender, AddonReport addon) {
+        Component warning = message(sender, "command.version_missing_features");
+        if (addon.missingRevision() > 0) {
+            return warning.appendSpace().append(message(sender, "command.version_required_revision",
+                    Map.of("revision", addon.missingRevision())));
+        }
+        String id = addon.missingFeature();
+        if (id == null || !FEATURE_ID.matcher(id).matches() || PRIVATE.matcher(id).find()) return warning;
+        return warning.appendSpace().append(message(sender, "command.version_required_feature", Map.of("feature", id)));
     }
 
     // Fixed fields only. Do not serialize chat, command arguments, player data or third-party status lines.

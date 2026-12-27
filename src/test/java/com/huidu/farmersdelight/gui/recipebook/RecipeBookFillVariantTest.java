@@ -1,9 +1,15 @@
 package com.huidu.farmersdelight.gui.recipebook;
 
 import com.huidu.farmersdelight.api.recipe.FillOutcome;
+import com.huidu.farmersdelight.api.recipe.RecipeType;
+import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
+import com.huidu.farmersdelight.config.RecipeModules;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,6 +26,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RecipeBookFillVariantTest {
 
     private static final Path RECIPE_BOOK_GUI = Path.of("src/main/java/com/huidu/farmersdelight/gui/recipebook/RecipeBookGui.java");
+
+    @Test
+    void addonSearchStopsFilteringAfterDisableAndDoesNotResumeAnOldQuery() throws Exception {
+        var config = new YamlConfiguration();
+        config.set("recipe-search.enabled", true);
+        var book = new RecipeBookGui();
+        var query = RecipeBookGui.class.getDeclaredField("query");
+        query.setAccessible(true);
+        var visible = RecipeBookGui.class.getDeclaredMethod("visibleRecipes", RecipeType.class);
+        visible.setAccessible(true);
+        record Entry(String id) implements ViewableRecipe {
+            public ItemStack result() { return null; }
+            public List<ItemStack> inputs() { return List.of(); }
+        }
+        var entries = List.of(new Entry("soup"), new Entry("sauce"));
+        var type = (RecipeType) Proxy.newProxyInstance(RecipeType.class.getClassLoader(),
+                new Class<?>[]{RecipeType.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("recipes")) return entries;
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        try {
+            RecipeModules.reload(config);
+            query.set(book, "soup");
+            assertEquals(List.of(entries.getFirst()), visible.invoke(book, type));
+            RecipeModules.reset();
+            assertEquals(entries, visible.invoke(book, type));
+            assertEquals("", query.get(book));
+            RecipeModules.reload(config);
+            assertEquals(entries, visible.invoke(book, type));
+        } finally {
+            RecipeModules.reset();
+        }
+    }
 
     @Test
     void everyOutcomeResolvesToItsOwnButtonOrToTheStatusLine() {

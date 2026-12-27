@@ -35,7 +35,6 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +43,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import com.huidu.farmersdelight.config.DebugCategory;
 
@@ -77,9 +75,7 @@ public class StoveManager {
     private static final long IN_FLIGHT_TIMEOUT_NANOS = 10_000_000_000L;
     // Stoves whose tick is already handed to their region; the guard expires a claim whose task never ran.
     private final InFlightGuard<Location> scheduledStoveTicks = new InFlightGuard<>(IN_FLIGHT_TIMEOUT_NANOS);
-    private final AtomicLong tickLocationsVersion = new AtomicLong();
-    private volatile List<Location> tickLocationsSnapshot = List.of();
-    private volatile long tickLocationsSnapshotVersion = -1L;
+    private final TrackedLocationSnapshot tickLocations = new TrackedLocationSnapshot();
     private final CampfireRecipeCache campfireRecipes = new CampfireRecipeCache("stove", this::debug);
     // Region events start tickTask; the global task may cancel it when idle.
     // Volatile publishes the handle, and the lock makes start/stop checks atomic to prevent duplicate tasks.
@@ -423,11 +419,7 @@ public class StoveManager {
             return List.of();
         }
 
-        List<Location> result = new ArrayList<>(indexed.size());
-        for (Location loc : indexed) {
-            result.add(loc.clone());
-        }
-        return result;
+        return ManagerSupport.cloneLocations(indexed);
     }
 
     public void cleanupWorld(UUID worldId) {
@@ -611,8 +603,7 @@ public class StoveManager {
         locationIndex.clear();
         scheduledStoveTicks.clear();
         chunkFx.clear();
-        tickLocationsSnapshot = List.of();
-        markTickLocationsDirty();
+        tickLocations.clear();
     }
 
     public void reloadRecipeCache() {
@@ -652,26 +643,11 @@ public class StoveManager {
     }
 
     private void markTickLocationsDirty() {
-        tickLocationsVersion.incrementAndGet();
+        tickLocations.invalidate();
     }
 
     private List<Location> getTickLocationsSnapshot() {
-        long version = tickLocationsVersion.get();
-        List<Location> snapshot = tickLocationsSnapshot;
-        if (tickLocationsSnapshotVersion == version) {
-            return snapshot;
-        }
-
-        List<Location> refreshed = new ArrayList<>(stoves.size());
-        for (Location location : stoves.keySet()) {
-            if (location != null && location.getWorld() != null) {
-                refreshed.add(location);
-            }
-        }
-        List<Location> updated = refreshed.isEmpty() ? List.of() : Collections.unmodifiableList(refreshed);
-        tickLocationsSnapshot = updated;
-        tickLocationsSnapshotVersion = version;
-        return updated;
+        return tickLocations.get(stoves.keySet());
     }
 
     private int findEmptySlot(StoveData stove) {

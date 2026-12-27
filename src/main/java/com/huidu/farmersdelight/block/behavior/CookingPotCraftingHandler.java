@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.block.behavior;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.recipe.IngredientMatching;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
+import com.huidu.farmersdelight.recipe.CookingPotRecipeManager;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.Location;
@@ -51,15 +52,7 @@ public class CookingPotCraftingHandler {
         FarmersDelightPlugin plugin = entity.plugin();
         var recipes = plugin == null ? null : plugin.getCookingPotRecipes();
         if (recipes == null) return null;
-        // Use each filled slot once when possible, then allow stacked units for overlapping ingredients.
-        int[] assignment = IngredientMatching.assignIngredients(
-                recipe.getIngredients(), available, recipes::matchesIngredient,
-                item -> item == null || item.getType().isAir() || item.getAmount() <= 0 ? 0 : 1);
-        if (assignment == null) {
-            assignment = IngredientMatching.assignIngredients(
-                    recipe.getIngredients(), available, recipes::matchesIngredient,
-                    item -> item == null || item.getType().isAir() ? 0 : item.getAmount());
-        }
+        int[] assignment = assignConsumption(recipe, available, recipes);
         if (assignment == null) return null;
 
         int[] consume = new int[slots.length];
@@ -74,6 +67,18 @@ public class CookingPotCraftingHandler {
             consume[idx]++;
         }
         return new Consumption(consume, remainders);
+    }
+
+    /** Assign one slot per ingredient first, then allow stacks for overlapping requirements. */
+    public static int[] assignConsumption(CookingPotRecipe recipe, List<ItemStack> available,
+                                          CookingPotRecipeManager recipes) {
+        int[] assignment = IngredientMatching.assignIngredients(
+                recipe.getIngredients(), available, recipes::matchesIngredient,
+                item -> item == null || item.isEmpty() ? 0 : 1);
+        if (assignment != null) return assignment;
+        return IngredientMatching.assignIngredients(
+                recipe.getIngredients(), available, recipes::matchesIngredient,
+                item -> item == null || item.isEmpty() ? 0 : item.getAmount());
     }
 
     record Consumption(int[] amounts, List<ItemStack> remainders) {

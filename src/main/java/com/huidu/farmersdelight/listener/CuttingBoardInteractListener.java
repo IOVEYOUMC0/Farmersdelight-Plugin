@@ -62,7 +62,7 @@ public class CuttingBoardInteractListener implements Listener {
             CuttingBoardBlockBehavior.loadBlockEntity(plugin, block.getWorld(), posKey);
             blockEntity = CuttingBoardBlockBehavior.getBlockEntity(block.getWorld(), posKey);
         }
-        if (blockEntity != null && blockEntity.hasItem()) return;
+        if (blockEntity != null && (blockEntity.isInventoryLocked() || blockEntity.hasItem())) return;
 
         if (blockEntity == null) {
             blockEntity = new CuttingBoardBlockEntity(plugin, posKey, block.getWorld());

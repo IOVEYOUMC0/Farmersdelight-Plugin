@@ -10,6 +10,7 @@ import com.huidu.farmersdelight.manager.TickManager;
 import com.huidu.farmersdelight.manager.TrayManager;
 import com.huidu.farmersdelight.recipe.PotIngredientFillPlan;
 import com.huidu.farmersdelight.statistics.GameplayCounters;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
 import com.huidu.farmersdelight.util.BehaviorArgParser;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.Constants;
@@ -18,7 +19,6 @@ import com.huidu.farmersdelight.util.compat.KaleidoscopeCompat;
 import com.huidu.farmersdelight.util.compat.KaleidoscopePotFill;
 import com.huidu.farmersdelight.util.CustomBlockUtils;
 import com.huidu.farmersdelight.util.ItemUtils;
-import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.PermissionChecker;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
 import com.huidu.farmersdelight.visual.ItemDisplayManager;
@@ -55,7 +55,6 @@ import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,26 +72,17 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     public static final int INVENTORY_SIZE = 9;
     public static final String SUPPORT_PROPERTY = "support";
 
-    private static final Map<UUID, Map<BlockPosKey, CookingPotBlockEntity>> worldBlockEntities = new ConcurrentHashMap<>();
-    // Per-chunk index of block entity positions in the authoritative map: worldId -> (chunkKey -> set of posKeys).
-    // Must be maintained in lockstep with structural writes to worldBlockEntities, otherwise on chunk unload
-    // missed entities won't be saved, losing pot contents.
-    private static final Map<UUID, Map<Long, Set<BlockPosKey>>> chunkIndex = new ConcurrentHashMap<>();
+    private static final StationEntityRegistry<CookingPotBlockEntity> ENTITIES = new StationEntityRegistry<>();
     // Progress text uses ProxyItemDisplayManager (packet-only TextDisplay) — value is the
     // proxy entityId. The proxy manager handles chunk-tracked viewer selection, distance filter, and
     // text diff internally, so per-pot visibility / throttle caches are gone.
     private static final Map<UUID, Map<BlockPosKey, Integer>> worldProgressDisplays = new ConcurrentHashMap<>();
-    // Resolved recipe display name per pot, computed once when the recipe item is set (getDisplayName runs a
-    // getItemMeta clone + translation chain) so the progress-display tick doesn't re-derive an unchanging
-    // name every interval. Per-world-keyed (via DisplayStateKey) so two pots at the same x,y,z in different
-    // worlds don't share state; the text is viewer-independent, so one cached string serves all viewers.
-    private static final Map<DisplayStateKey, String> cookingRecipeNames = new ConcurrentHashMap<>();
+    // A name may be cached even if no progress display was spawned. Evict the whole world on unload.
+    private static final Map<UUID, Map<BlockPosKey, String>> cookingRecipeNames = new ConcurrentHashMap<>();
 
-    private record DisplayStateKey(UUID worldId, BlockPosKey pos) {
-    }
-
-    private static DisplayStateKey stateKey(World world, BlockPosKey posKey) {
-        return new DisplayStateKey(world.getUID(), posKey);
+    private static void clearRecipeName(World world, BlockPosKey pos) {
+        Map<BlockPosKey, String> names = cookingRecipeNames.get(world.getUID());
+        if (names != null) names.remove(pos);
     }
 
     private record Config(
@@ -164,9 +154,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
     public static CookingPotBlockEntity getBlockEntity(World world, BlockPosKey posKey) {
         if (world == null || posKey == null) return null;
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities == null) return null;
-        CookingPotBlockEntity entity = worldEntities.get(posKey);
+        CookingPotBlockEntity entity = ENTITIES.get(world.getUID(), posKey);
         if (entity != null) {
             entity.setWorld(world);
         }
@@ -188,25 +176,19 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     // Behaviour is resolved once by the caller so the guard and the create share a single block-state lookup.
-    private static CookingPotBlockEntity getOrCreateBlockEntity(World world, BlockPosKey posKey, CookingPotBlockBehavior behavior) {
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.computeIfAbsent(
-                world.getUID(), k -> new ConcurrentHashMap<>());
-        // Maintain the index only when a new entity is actually created: the mapping function running means a structural write happened.
-        boolean[] created = {false};
-        CookingPotBlockEntity entity = worldEntities.computeIfAbsent(posKey, key -> {
-            created[0] = true;
-            return createBlockEntity(key, world, behavior);
-        });
-        if (created[0]) {
-            indexAdd(world.getUID(), posKey);
-            // A brand-new entity may shadow saved state the controller has not applied yet (startup's
-            // throttled chunk scan, or a chunk served from CraftEngine's chunk cache where loadCustomData
-            // never re-ran). Flush it now so the first interaction sees the stored contents instead of a
-            // blank pot whose later save would wipe them. Re-entry from loadData's own getOrCreate call is
-            // blocked by the controller's applyingPendingLoad guard.
-            CustomBlockUtils.notifyControllerChanged(world, posKey, CookingPotBlockEntityController.class,
-                    behavior == null ? null : behavior.controllerId,
-                    CookingPotBlockEntityController::loadPendingDataIfReady);
+    static CookingPotBlockEntity getOrCreateBlockEntity(World world, BlockPosKey posKey, CookingPotBlockBehavior behavior) {
+        UUID id = world.getUID();
+        CookingPotBlockEntity entity = ENTITIES.get(id, posKey);
+        if (entity == null) {
+            CookingPotBlockEntity created = createBlockEntity(posKey, world, behavior);
+            CookingPotBlockEntity previous = ENTITIES.putIfAbsent(id, posKey, created);
+            entity = previous == null ? created : previous;
+            if (previous == null) {
+                // Publish before the controller re-enters this lookup to restore parked inventory.
+                CustomBlockUtils.notifyControllerChanged(world, posKey, CookingPotBlockEntityController.class,
+                        behavior == null ? null : behavior.controllerId,
+                        CookingPotBlockEntityController::loadPendingDataIfReady);
+            }
         }
         if (behavior != null) {
             entity.applyBehavior(behavior);
@@ -233,12 +215,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     public static Map<BlockPosKey, CookingPotBlockEntity> getAllBlockEntities(World world) {
-        if (world == null) return Map.of();
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null && !worldEntities.isEmpty()) {
-            return worldEntities;
-        }
-        return Map.of();
+        return world == null ? Map.of() : ENTITIES.inWorld(world.getUID());
     }
 
     /** Tracked pot count without materialising the per-world map; used for the bounded cleanup sweep. */
@@ -247,70 +224,31 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     public static int getBlockEntityCountByWorld(UUID worldId) {
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(worldId);
-        return worldEntities == null ? 0 : worldEntities.size();
+        return ENTITIES.inWorld(worldId).size();
     }
 
     public static Set<Map.Entry<BlockPosKey, CookingPotBlockEntity>> getBlockEntityEntries(World world) {
-        if (world == null) return Set.of();
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null && !worldEntities.isEmpty()) {
-            return worldEntities.entrySet();
-        }
-        return Set.of();
-    }
-
-    private static void indexAdd(UUID worldId, BlockPosKey posKey) {
-        chunkIndex.computeIfAbsent(worldId, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(ManagerSupport.chunkKey(posKey.x() >> 4, posKey.z() >> 4), k -> ConcurrentHashMap.newKeySet())
-                .add(posKey);
-    }
-
-    private static void indexRemove(UUID worldId, BlockPosKey posKey) {
-        Map<Long, Set<BlockPosKey>> worldChunks = chunkIndex.get(worldId);
-        if (worldChunks == null) return;
-        long ck = ManagerSupport.chunkKey(posKey.x() >> 4, posKey.z() >> 4);
-        Set<BlockPosKey> set = worldChunks.get(ck);
-        if (set == null) return;
-        set.remove(posKey);
-        if (set.isEmpty()) worldChunks.remove(ck);
-        if (worldChunks.isEmpty()) chunkIndex.remove(worldId);
+        return getAllBlockEntities(world).entrySet();
     }
 
     public static Map<BlockPosKey, CookingPotBlockEntity> getBlockEntitiesInChunk(World world, int chunkX, int chunkZ) {
-        Map<BlockPosKey, CookingPotBlockEntity> result = new HashMap<>();
-        if (world == null) return result;
-        Map<Long, Set<BlockPosKey>> worldChunks = chunkIndex.get(world.getUID());
-        if (worldChunks == null) return result;
-        Set<BlockPosKey> posKeys = worldChunks.get(ManagerSupport.chunkKey(chunkX, chunkZ));
-        if (posKeys == null) return result;
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities == null) return result;
-        for (BlockPosKey posKey : posKeys) {
-            CookingPotBlockEntity entity = worldEntities.get(posKey);
-            if (entity != null) result.put(posKey, entity);
-        }
-        return result;
+        return ENTITIES.inChunk(world == null ? null : world.getUID(), chunkX, chunkZ);
     }
 
     public static List<Location> getBlockEntityLocations() {
         List<Location> locations = new ArrayList<>();
-        for (Map<BlockPosKey, CookingPotBlockEntity> worldEntities : worldBlockEntities.values()) {
-            for (Map.Entry<BlockPosKey, CookingPotBlockEntity> entry : worldEntities.entrySet()) {
-                World world = entry.getValue().getWorld();
-                if (world != null) {
-                    locations.add(entry.getKey().toLocation(world));
-                }
-            }
+        for (UUID id : ENTITIES.worldIds()) {
+            ENTITIES.inWorld(id).forEach((pos, entity) -> {
+                World world = entity.getWorld();
+                if (world != null) locations.add(pos.toLocation(world));
+            });
         }
         return locations;
     }
 
     public static boolean hasAnyBlockEntities() {
-        for (Map<BlockPosKey, CookingPotBlockEntity> worldEntities : worldBlockEntities.values()) {
-            if (!worldEntities.isEmpty()) {
-                return true;
-            }
+        for (UUID id : ENTITIES.worldIds()) {
+            if (!ENTITIES.inWorld(id).isEmpty()) return true;
         }
         return false;
     }
@@ -394,13 +332,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             plugin.getTickManager().markInactive(world, posKey, TickManager.BlockType.COOKING_POT);
         }
         removeProgressDisplay(world, posKey);
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.get(world.getUID());
-        if (worldEntities != null) {
-            // Remove from the index only when actually removed from the authoritative map, keeping the two in sync.
-            if (worldEntities.remove(posKey) != null) {
-                indexRemove(world.getUID(), posKey);
-            }
-        }
+        ENTITIES.remove(world.getUID(), posKey);
 
         TrayManager trayManager = null;
         if (plugin != null) {
@@ -420,12 +352,8 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     public static void cleanupWorld(UUID worldId, boolean removeDisplayEntities) {
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.remove(worldId);
-        if (worldEntities != null) {
-            worldEntities.clear();
-        }
-        // On whole-world removal, also discard that world's chunk index.
-        chunkIndex.remove(worldId);
+        ENTITIES.cleanupWorld(worldId, null);
+        cookingRecipeNames.remove(worldId);
         Map<BlockPosKey, Integer> displays = worldProgressDisplays.remove(worldId);
         if (displays != null) {
             FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
@@ -434,7 +362,6 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                 if (removeDisplayEntities && visualManager != null) {
                     visualManager.destroyDisplay(entry.getValue());
                 }
-                cookingRecipeNames.remove(new DisplayStateKey(worldId, entry.getKey()));
             }
             displays.clear();
         }
@@ -445,12 +372,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     public static void cleanupAll(boolean removeDisplayEntities) {
-        for (Map<BlockPosKey, CookingPotBlockEntity> worldEntities : worldBlockEntities.values()) {
-            worldEntities.clear();
-        }
-        worldBlockEntities.clear();
-        // When clearing the authoritative map, also clear the chunk index.
-        chunkIndex.clear();
+        ENTITIES.cleanupAll(null);
         FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
         ItemDisplayManager visualManager = plugin == null ? null : plugin.getItemDisplayManager();
         for (Map<BlockPosKey, Integer> displays : worldProgressDisplays.values()) {
@@ -485,10 +407,9 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             return;
         }
 
-        DisplayStateKey stateKey = stateKey(world, posKey);
         String text;
         if (plugin.isShowRecipeNameInProgressDisplay()) {
-            String recipeName = cookingRecipeNames.get(stateKey);
+            String recipeName = cookingRecipeNames.getOrDefault(world.getUID(), Map.of()).get(posKey);
             if (recipeName != null) {
                 text = recipeName + " " + progressPercent + "%";
             } else {
@@ -539,13 +460,13 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         if (world == null || posKey == null) {
             return;
         }
-        DisplayStateKey stateKey = stateKey(world, posKey);
         if (recipeItem != null && !recipeItem.getType().isAir()) {
             // Resolve the display name once here — it doesn't change while this recipe cooks, so the
             // progress-display tick just reads it back instead of re-deriving it every interval.
-            cookingRecipeNames.put(stateKey, ItemUtils.getDisplayName(recipeItem));
+            cookingRecipeNames.computeIfAbsent(world.getUID(), ignored -> new ConcurrentHashMap<>())
+                    .put(posKey, ItemUtils.getDisplayName(recipeItem));
         } else {
-            cookingRecipeNames.remove(stateKey);
+            clearRecipeName(world, posKey);
         }
     }
 
@@ -561,15 +482,15 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                 visualManager.destroyDisplay(entityId);
             }
         }
-        cookingRecipeNames.remove(stateKey(world, posKey));
+        clearRecipeName(world, posKey);
     }
 
     public static void saveAllData() {
-        for (Map.Entry<UUID, Map<BlockPosKey, CookingPotBlockEntity>> worldEntry : worldBlockEntities.entrySet()) {
-            World world = Bukkit.getWorld(worldEntry.getKey());
+        for (UUID worldId : ENTITIES.worldIds()) {
+            World world = Bukkit.getWorld(worldId);
             if (world == null) continue;
 
-            for (Map.Entry<BlockPosKey, CookingPotBlockEntity> posEntry : worldEntry.getValue().entrySet()) {
+            for (Map.Entry<BlockPosKey, CookingPotBlockEntity> posEntry : ENTITIES.inWorld(worldId).entrySet()) {
                 BlockPosKey posKey = posEntry.getKey();
                 try {
                     saveBlockEntityData(world, posKey);
@@ -583,11 +504,11 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
     }
 
     public static void markAllBlockEntitiesDirty() {
-        for (Map.Entry<UUID, Map<BlockPosKey, CookingPotBlockEntity>> worldEntry : worldBlockEntities.entrySet()) {
-            World world = Bukkit.getWorld(worldEntry.getKey());
+        for (UUID worldId : ENTITIES.worldIds()) {
+            World world = Bukkit.getWorld(worldId);
             if (world == null) continue;
 
-            for (BlockPosKey posKey : worldEntry.getValue().keySet()) {
+            for (BlockPosKey posKey : ENTITIES.inWorld(worldId).keySet()) {
                 try {
                     markBlockEntityDirty(world, posKey);
                 } catch (RuntimeException | LinkageError failure) {
@@ -687,7 +608,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         if (!CustomBlockUtils.notifyControllerChanged(world, key, CookingPotBlockEntityController.class,
                 controllerId, controller -> loaded[0] = controller)) return false;
         synchronized (entity.getLock()) {
-            if (entity.getInventoryVersion() != version || entity.hasOutputReservation()
+            if (entity.isInventoryLocked() || entity.getInventoryVersion() != version || entity.hasOutputReservation()
                     || !loaded[0].acceptsRecipeFill(entity, pot)) return false;
             return CookingPotTransfer.commit(entity, version, pot, before, after, inventory.getMaxStackSize(),
                     inventory::getItem, inventory::setItem);
@@ -758,7 +679,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                                                      Direction direction,
                                                      boolean preferEmptySlots) {
         synchronized (entity.getLock()) {
-            if (entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return item.clone();
+            if (entity.isInventoryLocked() || entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return item.clone();
             controller.refreshFromEntity(entity);
             return controller.insertStackThroughFace(item, direction, preferEmptySlots);
         }
@@ -896,27 +817,13 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             return InteractionResult.PASS;
         }
 
-        Map<BlockPosKey, CookingPotBlockEntity> worldEntities = worldBlockEntities.computeIfAbsent(
-                world.getUID(), k -> new ConcurrentHashMap<>());
-
-        // Maintain the index only when a new entity is actually created (same as getOrCreateBlockEntity).
-        boolean[] created = {false};
-        CookingPotBlockEntity blockEntity = worldEntities.computeIfAbsent(posKey, key -> {
-            created[0] = true;
-            return createBlockEntity(key, world, this);
-        });
-        if (created[0]) {
-            indexAdd(world.getUID(), posKey);
-            // Flush parked controller data before the GUI reads this fresh entity. A chunk served back
-            // from CraftEngine's chunk cache never re-runs loadCustomData, so a pot whose entity was
-            // dropped on chunk unload would otherwise open EMPTY here (its snapshot sits in the
-            // controller's pendingSaveData) and a re-deposit would be wiped by that snapshot on the next
-            // save. Mirrors the flush in getOrCreateBlockEntity and the hopper getContainer path.
-            CustomBlockUtils.notifyControllerChanged(world, posKey, CookingPotBlockEntityController.class,
-                    this.controllerId, CookingPotBlockEntityController::loadPendingDataIfReady);
+        // Keep interaction, hopper and API entry points on one creation path so the chunk index and
+        // parked controller snapshot are handled identically for every first access.
+        CookingPotBlockEntity blockEntity = getOrCreateBlockEntity(world, posKey, this);
+        if (blockEntity == null) {
+            return InteractionResult.PASS;
         }
-        blockEntity.applyBehavior(this);
-        blockEntity.setWorld(world);
+        if (blockEntity.isInventoryLocked() || blockEntity.hasOutputReservation()) return InteractionResult.SUCCESS_AND_CANCEL;
         
         TickManager tickManager = plugin.getTickManager();
         if (tickManager != null) {
@@ -973,20 +880,10 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
             return false;
         }
 
-        CookingPotBlockEntity.HeldServing taken = blockEntity.useHeldContainerOnPendingMeal(heldItem);
-        ItemStack meal = taken == null ? null : taken.item();
-        if (meal == null || meal.getType().isAir()) {
-            return false;
-        }
-
-        if (!ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), meal)) {
-            if (!blockEntity.restoreHeldContainerMealAfterFailedDelivery(taken)) {
-                plugin.getLogger().severe("Could not restore a held-container meal after delivery was refused at "
-                        + posKey + ". Manual recovery is required.");
-            }
-            saveBlockEntityData(world, posKey);
-            return true;
-        }
+        if (!blockEntity.hasPendingOutput()) return false;
+        ItemStack meal = blockEntity.deliverHeldServing(heldItem,
+                portion -> ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), portion));
+        if (meal == null) return true;
 
         if (player.getGameMode() != GameMode.CREATIVE) {
             heldItem.setAmount(heldItem.getAmount() - 1);
@@ -1007,22 +904,8 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
     public boolean checkHeatSource(BlockPos pos, World world) {
         HeatSourceConfig config = plugin.getHeatSourceConfig();
-        if (config == null) return false;
-        
-        Location locationBelow = new Location(world, pos.x(), pos.y() - 1, pos.z());
-        Block blockBelow = locationBelow.getBlock();
-
-        if (config.isHeatSource(blockBelow)) {
-            return true;
-        }
-
-        if (config.isConductor(blockBelow)) {
-            Location locationFurtherBelow = new Location(world, pos.x(), pos.y() - 2, pos.z());
-            Block blockFurtherBelow = locationFurtherBelow.getBlock();
-            return config.isHeatSource(blockFurtherBelow);
-        }
-
-        return false;
+        if (config == null || pos.y() <= world.getMinHeight()) return false;
+        return config.heatsStation(world.getBlockAt(pos.x(), pos.y() - 1, pos.z()), true);
     }
 
     @Override
@@ -1063,9 +946,9 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         }
         Location drop = new Location(world, pos.x() + 0.5, pos.y() + 0.5, pos.z() + 0.5);
         FarmersDelightPlugin owner = entity.plugin();
-        if (owner != null && entity.hasStoredContents()) {
-            com.huidu.farmersdelight.storage.StationDropRecovery.archivePot(owner, drop,
-                    CookingPotBlockEntityController.saveData(entity));
+        var archive = owner == null ? null : CookingPotBlockEntityController.saveDataForRemoval(entity);
+        if (archive != null) {
+            StationDropRecovery.archivePot(owner, drop, archive);
         } else {
             entity.dropUsedRecipeExperience(drop);
         }
@@ -1084,20 +967,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
         World world = CraftEngineAdapter.toWorld(args[1]);
         BlockPos pos = CraftEngineAdapter.toBlockPos(args[2]);
-        if (world == null || pos == null) {
-            return null;
-        }
-        if (!CustomBlockUtils.ownsBlockRegion(plugin, world, pos)) {
-            // Vanilla hopper logic must not reach this store from another region's thread.
-            return null;
-        }
-
-        CEWorld ceWorld = CustomBlockUtils.getCEWorld(world);
-        if (ceWorld == null) {
-            return null;
-        }
-
-        BlockEntity blockEntity = ceWorld.getBlockEntityAtIfLoaded(pos);
+        BlockEntity blockEntity = CustomBlockUtils.hopperBlockEntity(plugin, world, pos);
         if (blockEntity == null) {
             return null;
         }
@@ -1112,7 +982,7 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
                 // a new entity or select a replacement pot by coordinates.
                 entity = getOrCreateBlockEntity(world, new BlockPosKey(pos), this);
             }
-            if (entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return null;
+            if (entity.isInventoryLocked() || entity.hasOutputReservation() || !controller.acceptsLayout(entity.getLayout())) return null;
             controller.refreshFromEntity(entity);
             return controller.container();
         });

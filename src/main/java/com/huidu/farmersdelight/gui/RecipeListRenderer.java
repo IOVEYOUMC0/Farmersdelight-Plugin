@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.gui;
 
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipe;
@@ -21,15 +22,17 @@ import java.util.List;
 final class RecipeListRenderer {
 
     enum Hint {
-        EDIT, SAVE, REMOVE;
+        NONE, SAVE, REMOVE;
 
-        static Hint forViewer(boolean editor, boolean favorite) {
-            return editor ? EDIT : favorite ? REMOVE : SAVE;
+        static Hint forViewer(boolean editor, boolean favorite, RecipeModules modules) {
+            return editor || !modules.favorites() ? NONE : favorite ? REMOVE : SAVE;
         }
 
-        void append(List<Component> lore, Player player) {
-            if (this == EDIT) return;
-            lore.add(I18n.getComponent(this == REMOVE ? "gui.recipe.favorite_remove" : "gui.recipe.favorite_add", player)
+        void append(List<Component> lore, Player player, boolean cookingPot) {
+            if (this == NONE) return;
+            String key = this == REMOVE ? "gui.recipe.favorite_remove"
+                    : cookingPot ? "gui.recipe.favorite_add" : "gui.recipe.favorite_add_board";
+            lore.add(I18n.getComponent(key, player)
                     .decoration(TextDecoration.ITALIC, false));
         }
     }
@@ -41,7 +44,7 @@ final class RecipeListRenderer {
     }
 
     ItemStack createCookingPotRecipeDisplayItem(CookingPotRecipe recipe, Player player, Hint hint) {
-        ItemStack result = recipe.getResult().clone();
+        ItemStack result = recipe.getResult();
         ItemMeta meta = result.getItemMeta();
 
         List<Component> lore = new ArrayList<>();
@@ -58,9 +61,10 @@ final class RecipeListRenderer {
             gui.ingredientDisplay.appendCompactIngredientLore(lore, ingredients.get(i), player);
         }
         gui.ingredientDisplay.appendMoreIngredientsLine(lore, ingredients.size() - displayedIngredients, player);
-        if (recipe.needsContainer() && recipe.getContainer() != null) {
+        ItemStack container = recipe.needsContainer() ? recipe.getContainer() : null;
+        if (container != null) {
             lore.add(gui.tr("gui.recipe.container_line",
-                    gui.itemNameComponent(recipe.getContainer(), player).colorIfAbsent(NamedTextColor.AQUA)));
+                    gui.itemNameComponent(container, player).colorIfAbsent(NamedTextColor.AQUA)));
         }
         if (recipe.getExperience() > 0.0D || recipe.getCookTime() > 0) {
             // Use the shared cookTimeSeconds() (ceil, min 1s) so the list preview matches the detail screen;
@@ -72,14 +76,14 @@ final class RecipeListRenderer {
         lore.add(Component.text(""));
         lore.add(gui.tr("gui.recipe.click_to_view", NamedTextColor.YELLOW));
 
-        hint.append(lore, player);
+        hint.append(lore, player, true);
         meta.lore(lore);
         result.setItemMeta(meta);
         return result;
     }
 
     ItemStack createCuttingBoardRecipeDisplayItem(CuttingBoardRecipe recipe, Player player, Hint hint) {
-        ItemStack input = recipe.getInputDisplay().clone();
+        ItemStack input = recipe.getInputDisplay();
         ItemMeta meta = input.getItemMeta();
 
         List<Component> lore = new ArrayList<>();
@@ -99,13 +103,14 @@ final class RecipeListRenderer {
         int displayed = Math.min(results.size(), maxPreview);
         for (int i = 0; i < displayed; i++) {
             CuttingBoardRecipe.ResultEntry result = results.get(i);
-            Component line = gui.itemNameComponent(result.item(), player).colorIfAbsent(NamedTextColor.WHITE);
+            ItemStack item = result.item();
+            Component line = gui.itemNameComponent(item, player).colorIfAbsent(NamedTextColor.WHITE);
             if (result.chance() < 1.0d) {
                 line = line.append(Component.text(" (" + (int) Math.round(result.chance() * 100) + "%)", NamedTextColor.GRAY));
             }
             lore.add(gui.colored("&8- ").append(line));
             if (gui.config.isShowIngredientIds()) {
-                lore.add(gui.colored("&7  " + RecipeIngredientIcons.buildIngredientDisplayKey(result.item())));
+                lore.add(gui.colored("&7  " + RecipeIngredientIcons.buildIngredientDisplayKey(item)));
             }
         }
         int remaining = results.size() - displayed;
@@ -115,7 +120,7 @@ final class RecipeListRenderer {
         lore.add(Component.text(""));
         lore.add(gui.tr("gui.recipe.click_to_view", NamedTextColor.YELLOW));
 
-        hint.append(lore, player);
+        hint.append(lore, player, false);
         meta.lore(lore);
         input.setItemMeta(meta);
         return input;

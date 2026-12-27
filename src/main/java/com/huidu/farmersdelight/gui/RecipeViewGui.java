@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.api.recipe.JumpTarget;
 import com.huidu.farmersdelight.api.recipe.SpecialRecipeInfo;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
+import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.gui.recipebook.RecipeBookGui;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
@@ -119,8 +120,10 @@ public class RecipeViewGui extends AbstractInventoryGui {
     private static final RecipeBookmarks POT_BOOKMARKS = new RecipeBookmarks(true);
     private static final RecipeBookmarks BOARD_BOOKMARKS = new RecipeBookmarks(false);
     private RecipeBookmarks.View bookmarkView = RecipeBookmarks.View.ALL;
+    private RecipeModules listModules = RecipeModules.current();
     private boolean missingOne;
     private final RecipePage displayed = new RecipePage();
+    private int renderedRecipeCount;
     private String query = "";
     private ItemStack heldIngredient;
     // Resolve only once (lazily, during the first open, when the viewer is at the pot = same Folia region) and memoize the result,
@@ -192,7 +195,11 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (closed) {
             return;
         }
-        if (state == GuiState.RECIPE_DETAIL) {
+        if ((state == GuiState.COOKING_POT_LIST || state == GuiState.CUTTING_BOARD_LIST)
+                && !listModules.equals(RecipeModules.current())
+                && PerformanceProbe.holder(player.getOpenInventory().getTopInventory()) == this) {
+            refreshContentsInPlace(player);
+        } else if (state == GuiState.RECIPE_DETAIL) {
             if (!cookingPotMode) {
                 tickToolSwitch();
             }
@@ -302,13 +309,21 @@ public class RecipeViewGui extends AbstractInventoryGui {
     }
 
     public void openBookmarks(Player player, boolean pot, boolean recent) {
+        if (!RecipeModules.current().favorites()) return;
         bookmarkView = recent ? RecipeBookmarks.View.RECENT : RecipeBookmarks.View.FAVORITES;
-        openSearch(player, pot, "", null);
+        query = "";
+        heldIngredient = null;
+        openStationList(player, pot);
     }
 
     public void openSearch(Player player, boolean pot, String text, ItemStack ingredient) {
+        if (!RecipeModules.current().search()) return;
         query = normalizeQuery(text);
         heldIngredient = ingredient == null ? null : ingredient.clone();
+        openStationList(player, pot);
+    }
+
+    private void openStationList(Player player, boolean pot) {
         if (pot) openCookingPotRecipes(player);
         else openCuttingBoardRecipes(player);
     }
@@ -488,6 +503,12 @@ public class RecipeViewGui extends AbstractInventoryGui {
     }
 
     private boolean beginRecipeList(Player player) {
+        listModules = RecipeModules.current();
+        if (!listModules.search()) {
+            query = "";
+            heldIngredient = null;
+        }
+        if (!listModules.favorites()) bookmarkView = RecipeBookmarks.View.ALL;
         if (editMode) {
             displayed.clear();
             return true;
@@ -540,46 +561,17 @@ public class RecipeViewGui extends AbstractInventoryGui {
             recipes = (isCookingPot ? POT_BOOKMARKS : BOARD_BOOKMARKS).read(player, bookmarkView).stream()
                     .map(visible::get).filter(Objects::nonNull).toList();
         }
-        if (query.isEmpty() && heldIngredient == null && !(missingOne && isCookingPot)) {
-            return recipes;
-        }
+        boolean searching = !query.isEmpty() || heldIngredient != null;
+        if (!searching && !(missingOne && isCookingPot)) return recipes;
+        RecipeSearch search = searching ? RecipeSearch.forViewer(plugin, player, query, heldIngredient, isCookingPot) : null;
         List<T> matched = new ArrayList<>(recipes.size());
         for (T recipe : recipes) {
             if ((editMode || !isRecipeLocked(recipe, isCookingPot, player))
-                    && ((query.isEmpty() && heldIngredient == null) || matchesSearch(recipe, isCookingPot, player))) {
+                    && (search == null || search.matches(recipe))) {
                 matched.add(recipe);
             }
         }
         return matched;
-    }
-
-    private boolean matchesSearch(Object recipe, boolean isCookingPot, Player player) {
-        if (isCookingPot) {
-            CookingPotRecipe pot = (CookingPotRecipe) recipe;
-            if (heldIngredient != null) {
-                return pot.getIngredients().stream()
-                        .anyMatch(i -> plugin.getCookingPotRecipes().matchesIngredient(heldIngredient, i));
-            }
-            if (pot.getId().toLowerCase(Locale.ROOT).contains(query) || matchesName(pot.getResult(), player)) return true;
-            return pot.getIngredients().stream().anyMatch(this::matchesIngredientName);
-        }
-        CuttingBoardRecipe board = (CuttingBoardRecipe) recipe;
-        if (heldIngredient != null) return plugin.getCuttingBoardRecipes().matchesIngredient(heldIngredient, board.getInput());
-        return board.getId().toLowerCase(Locale.ROOT).contains(query)
-                || matchesIngredientName(board.getInput()) || matchesName(board.getInputDisplay(), player)
-                || board.getResults().stream().anyMatch(result -> matchesName(result.getItem(), player));
-    }
-
-    private boolean matchesIngredientName(RecipeIngredient ingredient) {
-        return switch (ingredient) {
-            case RecipeIngredient.Item item -> item.key().toString().contains(query);
-            case RecipeIngredient.Tag tag -> ("#" + tag.key()).contains(query);
-            case RecipeIngredient.Choice choice -> choice.options().stream().anyMatch(this::matchesIngredientName);
-        };
-    }
-
-    private boolean matchesName(ItemStack stack, Player player) {
-        return stack != null && ItemUtils.getDisplayName(stack, player).toLowerCase(Locale.ROOT).contains(query);
     }
 
     // Edit mode gives the filter slot to the recipe search: the craftable filter means nothing while picking a
@@ -609,8 +601,9 @@ public class RecipeViewGui extends AbstractInventoryGui {
     }
 
     private void promptSearch(Player player) {
+        if (!listModules.search()) return;
         RecipeEditorListener.ensureRegistered(plugin);
-        RecipeEditorListener.promptChat(player, "gui.recipe.search_prompt", value -> {
+        RecipeEditorListener.promptSearch(player, value -> {
             if (!player.isOnline() || !player.hasPermission("farmersdelight.command.recipe")
                     || (editMode && !player.hasPermission("farmersdelight.admin"))) return;
             String input = normalizeQuery(value);
@@ -641,13 +634,15 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 || bookmarkView != RecipeBookmarks.View.ALL || missingOne)) {
             player.sendMessage(I18n.getComponent("gui.recipe.no_matches", player));
         }
-        int totalPages = beginListPage(listConfig, recipeSlots, recipes.size(), "recipe-list");
+        renderedRecipeCount = recipes.size();
+        int totalPages = beginListPage(listConfig, recipeSlots, renderedRecipeCount, "recipe-list");
         int startIndex = pager.start(recipeSlots.size());
 
         String locale = player == null ? "default" : player.locale().toString().toLowerCase(Locale.ROOT);
         String prefix = (isCookingPot ? "pot|" + getActiveCookingPotRecipeGroup() : "board")
                 + '|' + config.getRecipeListMaxPreviewIngredients() + '|' + locale + '|';
-        List<String> favorites = editMode ? List.of() : (isCookingPot ? POT_BOOKMARKS : BOARD_BOOKMARKS)
+        boolean showFavorites = !editMode && listModules.favorites();
+        List<String> favorites = !showFavorites ? List.of() : (isCookingPot ? POT_BOOKMARKS : BOARD_BOOKMARKS)
                 .read(player, RecipeBookmarks.View.FAVORITES);
         ItemStack lockedIcon = null;
         for (int i = 0; i < recipeSlots.size() && startIndex + i < recipes.size(); i++) {
@@ -659,10 +654,10 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 continue;
             }
             String id = recipeIdOf(recipe);
-            var hint = RecipeListRenderer.Hint.forViewer(editMode, favorites.contains(id));
+            var hint = RecipeListRenderer.Hint.forViewer(editMode, favorites.contains(id), listModules);
             // Only the three stable hint variants are shared. Queries and player IDs never enter the key.
-            ItemStack icon = RecipeViewCache.displayCache().computeIfAbsent(prefix + hint + '|' + id,
-                    ignored -> isCookingPot
+            ItemStack icon = RecipeViewCache.displayItem(prefix + hint + '|' + id,
+                    () -> isCookingPot
                             ? listRenderer.createCookingPotRecipeDisplayItem((CookingPotRecipe) recipe, player, hint)
                             : listRenderer.createCuttingBoardRecipeDisplayItem((CuttingBoardRecipe) recipe, player, hint));
             displayed.bind(slot, id);
@@ -737,7 +732,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
         drawListBackOrCloseButton(listConfig);
         if (editMode) {
-            drawEditorSearchButton(player, listConfig);
+            if (listModules.search()) drawEditorSearchButton(player, listConfig);
         } else {
             setFilterToggleItem(listConfig, player);
             int slot = listConfig.getFilterSlot();
@@ -745,7 +740,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             if (toggle != null && !toggle.getType().isAir()) {
                 List<Component> existing = toggle.lore();
                 List<Component> lore = existing == null ? new ArrayList<>() : new ArrayList<>(existing);
-                lore.add(I18n.getComponent("gui.recipe.player_search", player));
+                if (listModules.search()) lore.add(I18n.getComponent("gui.recipe.player_search", player));
                 if (cookingPotMode) lore.add(I18n.getComponent(missingOne
                         ? "gui.recipe.missing_one_active" : "gui.recipe.missing_one", player));
                 if (bookmarkView != RecipeBookmarks.View.ALL) {
@@ -758,7 +753,9 @@ public class RecipeViewGui extends AbstractInventoryGui {
                     lore.add(I18n.getComponent("gui.recipe.search_query", player).appendSpace().append(value));
                 }
                 if (!query.isEmpty() || heldIngredient != null || bookmarkView != RecipeBookmarks.View.ALL) {
-                    lore.add(I18n.getComponent("gui.recipe.clear_query", player));
+                    String clear = !listModules.search() ? "gui.recipe.clear_bookmarks"
+                            : !listModules.favorites() ? "gui.recipe.clear_search" : "gui.recipe.clear_query";
+                    lore.add(I18n.getComponent(clear, player));
                 }
                 toggle.lore(lore);
                 inventory.setItem(slot, toggle);
@@ -1380,10 +1377,16 @@ public class RecipeViewGui extends AbstractInventoryGui {
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= inventory.getSize()) return;
 
-        if (!editMode && (state == GuiState.COOKING_POT_LIST || state == GuiState.CUTTING_BOARD_LIST)
-                && slot == config.getRecipeList().getFilterSlot() && event.isRightClick()) {
-            if (event.isShiftClick()) clearSearch(player);
-            else promptSearch(player);
+        boolean list = state == GuiState.COOKING_POT_LIST || state == GuiState.CUTTING_BOARD_LIST;
+        if (list && !listModules.equals(RecipeModules.current())) {
+            refreshContentsInPlace(player);
+            return;
+        }
+        if (!editMode && list && slot == config.getRecipeList().getFilterSlot() && event.isRightClick()) {
+            if (!event.isShiftClick()) promptSearch(player);
+            else if (!query.isEmpty() || heldIngredient != null || bookmarkView != RecipeBookmarks.View.ALL) {
+                clearSearch(player);
+            }
             return;
         }
 
@@ -1397,8 +1400,8 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
         switch (state) {
             case MAIN_MENU -> handleMainMenuClick(player, slot);
-            case COOKING_POT_LIST -> handleCookingPotListClick(player, slot, event.isRightClick());
-            case CUTTING_BOARD_LIST -> handleCuttingBoardListClick(player, slot, event.isRightClick());
+            case COOKING_POT_LIST -> handleRecipeListClick(player, slot, true, event.isRightClick());
+            case CUTTING_BOARD_LIST -> handleRecipeListClick(player, slot, false, event.isRightClick());
             case RECIPE_DETAIL -> handleRecipeDetailClick(player, slot, cancelled ? null : event);
             case INGREDIENT_OPTIONS -> handleIngredientOptionsClick(player, slot);
             case SPECIAL_RECIPE_LIST -> handleSpecialRecipeListClick(player, slot);
@@ -1436,24 +1439,24 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
     }
 
-    private void handleCookingPotListClick(Player player, int slot, boolean favorite) {
-        handleRecipeListClick(player, slot, config.getRecipeList(), visiblePotRecipes(player), true, favorite);
+    static int drawnRecipeIndex(RecipePager pager, List<Integer> slots, int slot, int renderedCount) {
+        int offset = slots.indexOf(slot);
+        if (offset < 0) return -1;
+        int index = pager.start(slots.size()) + offset;
+        return index < renderedCount ? index : -1;
     }
 
-    private void handleCuttingBoardListClick(Player player, int slot, boolean favorite) {
-        handleRecipeListClick(player, slot, config.getRecipeList(), visibleBoardRecipes(player), false, favorite);
-    }
-
-    private <T> void handleRecipeListClick(Player player, int slot, RecipeViewGuiConfig.RecipeListConfig listConfig,
-                                           List<T> recipes, boolean isCookingPot, boolean favorite) {
+    private void handleRecipeListClick(Player player, int slot, boolean isCookingPot, boolean favorite) {
+        var listConfig = config.getRecipeList();
         List<Integer> recipeSlots = listConfig.getRecipeSlots();
-        int itemsPerPage = recipeSlots.size();
-        int totalPages = pager.totalPages(recipes.size(), itemsPerPage);
+        // Navigate the page that was drawn. The redraw clamps the page against the current results.
+        int totalPages = pager.totalPages(renderedRecipeCount, recipeSlots.size());
 
         if (handlePageClick(player, slot, listConfig.getPrevPageSlot(), listConfig.getNextPageSlot(), totalPages)) {
             return;
         }
         if (editMode && slot == listConfig.getFilterSlot()) {
+            if (!listModules.search()) return;
             // The filter slot is the recipe search while editing: left click types a query, sneak-click clears it.
             if (player.isSneaking()) {
                 clearSearch(player);
@@ -1480,9 +1483,11 @@ public class RecipeViewGui extends AbstractInventoryGui {
             } else {
                 navigateToState(player, GuiState.MAIN_MENU, false);
             }
-        } else if (recipeSlots.contains(slot)) {
-            int slotIndex = recipeSlots.indexOf(slot);
-            int recipeIndex = pager.start(itemsPerPage) + slotIndex;
+        } else {
+            int recipeIndex = drawnRecipeIndex(pager, recipeSlots, slot, renderedRecipeCount);
+            if (recipeIndex < 0) return;
+            // Only a populated recipe slot needs a fresh search and inventory/discovery checks.
+            List<?> recipes = isCookingPot ? visiblePotRecipes(player) : visibleBoardRecipes(player);
             if (recipeIndex >= recipes.size() || !displayed.matches(slot, recipeIdOf(recipes.get(recipeIndex)))) {
                 refreshContentsInPlace(player);
                 return;
@@ -1497,12 +1502,15 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 return;
             }
             RecipeBookmarks bookmarks = isCookingPot ? POT_BOOKMARKS : BOARD_BOOKMARKS;
-            if (favorite) {
-                if (!bookmarks.toggle(player, recipeId)) player.sendMessage(I18n.getComponent("gui.recipe.favorite_full", player));
+            if (listModules.favorites() && favorite) {
+                if (!bookmarks.toggle(player, recipeId)) {
+                    player.sendMessage(I18n.getComponent(isCookingPot
+                            ? "gui.recipe.favorite_full" : "gui.recipe.favorite_full_board", player));
+                }
                 refreshContentsInPlace(player);
                 return;
             }
-            bookmarks.remember(player, recipeId);
+            if (listModules.favorites()) bookmarks.remember(player, recipeId);
             selectedRecipeId = recipeId;
             cookingPotMode = isCookingPot;
             fillButtonState = CookingPotFiller.FillButtonState.READY;
@@ -1919,7 +1927,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
             // Re-check permission + land protection before re-opening: this is a fresh GUI open just like a
             // direct interaction, and access may have changed since the pot was first opened.
-            if (blockEntity != originPot || blockBehavior == null || player.getWorld() != world
+            if (blockEntity != originPot || blockBehavior == null || blockEntity.isInventoryLocked() || player.getWorld() != world
                     || player.getLocation().distanceSquared(cookingPotLocation) > 64
                     || !blockBehavior.canPlayerOpen(player, cookingPotLocation.getBlock())) {
                 closeGui(player);

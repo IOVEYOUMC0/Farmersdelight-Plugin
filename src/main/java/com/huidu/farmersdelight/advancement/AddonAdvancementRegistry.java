@@ -30,9 +30,12 @@ public final class AddonAdvancementRegistry {
     }
 
     public boolean register(String tabName, List<AdvancementDef> defs) {
-        if (tabName == null || defs == null || defs.isEmpty()) {
+        if (tabName == null || AdvancementManager.TAB.equals(tabName) || defs == null || defs.isEmpty()) {
             return false;
         }
+        AddonAdvancementTab current = tabs.get(tabName);
+        // Stock 2.x cannot replace one live tab without removing the client tree.
+        if (ready && current != null && current.isLoaded() && !AutomaticAdvancementLayout.isSupported()) return false;
         definitions.put(tabName, new TreeDefinition(List.copyOf(defs)));
         if (ready) {
             return buildOne(tabName);
@@ -83,7 +86,7 @@ public final class AddonAdvancementRegistry {
         for (AddonAdvancementPackLoader.Config config : configs) {
             List<AdvancementDef> defs = AddonAdvancementPackLoader.parse(
                     plugin, config.namespace(), config.source(), config.yaml());
-            if (!defs.isEmpty()) {
+            if (!defs.isEmpty() && !AdvancementManager.TAB.equals(config.namespace())) {
                 String tab = config.namespace();
                 register(tab, defs);
                 loadedPackTabs.add(tab);
