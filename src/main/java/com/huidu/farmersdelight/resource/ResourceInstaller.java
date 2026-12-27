@@ -20,6 +20,9 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystemAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -134,18 +137,52 @@ public final class ResourceInstaller {
         return 1;
     }
 
-    private int migrateItemsEggTag(Path items) throws IOException {
-        if (!Files.isRegularFile(items)) {
-            return 0;
+    private static final Pattern RECIPE_SECTION = Pattern.compile("(?m)^recipes:[ \\t]*\\r?\\n");
+    private static final Pattern NEXT_ROOT = Pattern.compile("(?m)^[^ \\t#\\r\\n]");
+    private static final Pattern LEGACY_EGG = Pattern.compile(
+            "(?m)^  farmersdelight:(?:fried_egg(?:_smoking|_campfire)?|wheat_dough|cake_from_milk_bottle"
+                    + "|pumpkin_pie_from_pie_crust|roast_chicken_block):\\r?\\n(?:^    [^\\r\\n]*(?:\\r?\\n|$))++(?=^  \\S|^[ \\t]*(?:#|\\r?$)|\\z)");
+
+    // Legacy recipes shared items.yml. Only touch the original recipe text, including its result and quantities.
+    static int migrateItemsEggTag(Path items) throws IOException {
+        if (!Files.isRegularFile(items)) return 0;
+        String original = Files.readString(items);
+        if (!original.contains(":eggs")) return 0;
+        var root = RECIPE_SECTION.matcher(original);
+        if (!root.find()) return 0;
+        int start = root.end();
+        var next = NEXT_ROOT.matcher(original);
+        int end = next.find(start) ? next.start() : original.length();
+        if (root.find()) return 0;
+        String defaults;
+        try (var stream = ResourceInstaller.class.getResourceAsStream(
+                "/" + CRAFTENGINE_RESOURCE_ROOT + "/configuration/recipes.yml")) {
+            if (stream == null) return 0;
+            defaults = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        String content = Files.readString(items);
-        String migrated = content
-                .replace("\"#c:eggs\"", "\"#eggs\"")
-                .replace("\"#minecraft:eggs\"", "\"#eggs\"");
-        if (content.equals(migrated)) {
-            return 0;
+        var shipped = new java.util.HashSet<String>();
+        var entries = LEGACY_EGG.matcher(defaults);
+        while (entries.find()) shipped.add(entries.group().stripTrailing());
+        String section = original.substring(start, end);
+        String updated = LEGACY_EGG.matcher(section).replaceAll(match -> {
+            String block = match.group();
+            String canonical = block.replace("\r\n", "\n").stripTrailing()
+                    .replace("'#c:eggs'", "\"#minecraft:eggs\"")
+                    .replace("'#minecraft:eggs'", "\"#minecraft:eggs\"")
+                    .replace("\"#c:eggs\"", "\"#minecraft:eggs\"");
+            if (!shipped.contains(canonical)) return Matcher.quoteReplacement(block);
+            return Matcher.quoteReplacement(block.replace("#c:eggs", "#eggs")
+                    .replace("#minecraft:eggs", "#eggs"));
+        });
+        if (section.equals(updated)) return 0;
+        String replacement = original.substring(0, start) + updated + original.substring(end);
+        try {
+            new YamlConfiguration().loadFromString(original);
+            new YamlConfiguration().loadFromString(replacement);
+        } catch (InvalidConfigurationException e) {
+            throw new IOException(items + " contains invalid recipe configuration", e);
         }
-        Files.writeString(items, migrated);
+        YamlFileTransaction.replaceWithBackup(items, original, replacement);
         return 1;
     }
 

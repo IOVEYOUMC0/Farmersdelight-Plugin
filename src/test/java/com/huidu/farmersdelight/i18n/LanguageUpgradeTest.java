@@ -45,6 +45,32 @@ class LanguageUpgradeTest {
     }
 
     @Test
+    void updatesStockStatsUsageForDoctorAndKeepsCustomDescriptions() throws Exception {
+        for (String lang : new String[]{"en_us", "zh_cn"}) {
+            Path file = folder.resolve(lang + ".yml");
+            boolean zh = lang.equals("zh_cn");
+            String separator = zh ? "、" : ", ";
+            Files.writeString(file, """
+                    command:
+                      help_stats: 'custom'
+                      help_stats_usage: '<#FFF1CD>/fd stats [%s] <#A0A0A0>%s /fd stats details'
+                      stats_usage_status: '{prefix}<#FFB55C>/fd stats [%s]'
+                    """.formatted(String.join(separator, "details", "profile", "addon"), zh ? "例如" : "e.g.",
+                    String.join(separator, "details", "addon", "profile")));
+            var defaults = new YamlConfiguration();
+            defaults.loadFromString(Files.readString(Path.of("src/main/resources/lang/" + lang + ".yml")));
+            var hashes = LanguageUpgrade.previousDefaults(lang);
+            assertTrue(LanguageUpgrade.merge(file, defaults, hashes));
+            var installed = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals("custom", installed.getString("command.help_stats"));
+            assertTrue(installed.getString("command.help_stats_usage").contains("/fd stats doctor"));
+            assertTrue(installed.getString("command.stats_usage_status").contains("doctor"));
+            assertEquals(defaults.getString("command.stats_doctor"), installed.getString("command.stats_doctor"));
+            assertFalse(LanguageUpgrade.merge(file, defaults, hashes));
+        }
+    }
+
+    @Test
     void migratesBothPreviousDefaultsButKeepsCustomAddonFormatting() throws Exception {
         var defaults = new YamlConfiguration();
         defaults.loadFromString(Files.readString(Path.of("src/main/resources/lang/zh_cn.yml")));

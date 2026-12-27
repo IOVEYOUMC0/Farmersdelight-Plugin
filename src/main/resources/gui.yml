@@ -282,9 +282,8 @@ recipe-view-gui:
       fill:
         item: "farmersdelight:input"
         name: "<green><lang:gui.recipe.fill>"
-        lore:
-          - "<yellow><lang:gui.recipe.fill_hint>"
-          - "<gray><lang:gui.recipe.fill_hint_shift>"
+        # The pot adds localized controls and refund rules after any custom lore.
+        lore: []
       fill-success:
         item: "farmersdelight:input"
         name: "<green><lang:gui.recipe.fill>"
@@ -295,7 +294,6 @@ recipe-view-gui:
         name: "<green><lang:gui.recipe.fill>"
         lore:
           - "<red><lang:gui.recipe.fill_missing>"
-          - "<gray><lang:gui.recipe.fill_hint_shift>"
       fill-inventory-full:
         item: "farmersdelight:cannot_input"
         name: "<green><lang:gui.recipe.fill>"

@@ -4,23 +4,16 @@ import com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent;
 import com.huidu.farmersdelight.api.event.FarmersDelightMealConsumedEvent;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent;
 import com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent;
-import com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.server.PluginDisableEvent;
 
 public final class StatisticsListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         var service = GameplayCounters.service();
         if (service != null) service.rememberName(event.getPlayer().getUniqueId(), event.getPlayer().getName());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onDisable(PluginDisableEvent event) {
-        FarmersDelightStatistics.get().unregisterAll(event.getPlugin());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

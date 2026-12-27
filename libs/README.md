@@ -12,7 +12,7 @@
 |---|---|
 | 上游项目 | [frengor/UltimateAdvancementAPI](https://github.com/frengor/UltimateAdvancementAPI) |
 | 本地 fork | `IOVEYOUMC0/UltimateAdvancementAPI`（工作区 `UltimateAdvancementAPI/`） |
-| fork HEAD | `1a3d74e7`；下表所有增量都在**工作树未提交**，按本文件重新构建前必须先用当前工作树，`git pull` 到 HEAD 会丢掉它们 |
+| fork HEAD | `041ec527`；下表增量已提交在 fork 的 `main`，按该提交重新构建即可（旧的 `1a3d74e7` 早于组件显示/公告/奖励线程等后续增量，不要按它重建） |
 | jar 内 `plugin.yml` 版本 | **2.8.1** |
 | sha256 | `37EDC961B5F44A5F2CC9C99A0210E3F1093008F9CFA22F6F37B09B0B87C94F96` |
 | 字节数 | 652966 |
@@ -45,8 +45,8 @@ fork 相对上游的增量（决定本插件能否使用它的原因）：
    JDK 17 的 javac 会报「类文件具有错误的版本 69.0，应为 61.0」；改完 `NMS/26_3_R1` 后依次
    `-pl NMS/26_3_R1 install`、`-pl NMS/Distribution,NMS/DistributionMojangMapped install`，再按上面的
    Common/Shadeable、Plugin 步骤打包。
-3. 同步 `If you are AI, read me.txt` 的 UAAPI 条目（文件名已固定，只需更新版本/哈希）。
-4. 在仓库内跑 `gradlew clean build` 与 `python tools/run_all_checks.py --quiet`；若 fork 移除了本插件用到的
+3. 同步工作区 `docs/项目维护说明.md` 的 UAAPI 条目（文件名已固定，只需更新版本/哈希）。
+4. 在仓库内跑 `gradlew clean build` 与 `python tools/run_all_checks.py --source-only --quiet`；若 fork 移除了本插件用到的
    `isLoaded(Player)` / `PlayerLoadingCompletedEvent` / `AdvancementLayout`，编译或门禁会直接报错。
 5. 部署时同样把新 jar 装到服务端 `plugins/`（本插件不打包含它），并核对启动日志里
    `advancement.api_version` 一行报告的版本与布局模式。

@@ -44,6 +44,26 @@ class HandheldSimulationTest {
     }
 
     @Test
+    void measurementResetExcludesWarmupAndKeepsSessionProgressAndDisplayState() {
+        Stack pan = new Stack(Material.IRON_SWORD, 1);
+        Stack food = new Stack(Material.BEEF, 1);
+        var simulation = new HandheldSimulation(2, pan, food, 8, null, false, item -> true, () -> food);
+        for (int i = 0; i < 13; i++) simulation.tick();
+        assertEquals(2, simulation.snapshot().completions());
+        assertEquals(2, simulation.snapshot().displayCalls());
+
+        simulation.resetMeasurement();
+        assertEquals(new HandheldSimulation.Snapshot(2, 0, 0, 0, 0, 0, 0), simulation.snapshot());
+
+        for (int i = 0; i < 7; i++) simulation.tick();
+        var measured = simulation.snapshot();
+        assertEquals(7, measured.ticks());
+        assertEquals(14, measured.calls());
+        assertEquals(2, measured.completions());
+        assertEquals(0, measured.displayCalls());
+    }
+
+    @Test
     void changedRecipesFailTheSampleInsteadOfReportingSuccessfulCompletions() {
         Stack food = new Stack(Material.BEEF, 1);
         var simulation = new HandheldSimulation(1, new Stack(Material.IRON_SWORD, 1), food,

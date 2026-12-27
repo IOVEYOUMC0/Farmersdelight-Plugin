@@ -20,6 +20,10 @@ public final class DatapackCoordinator {
         this.plugin = plugin;
     }
 
+    public synchronized boolean restartPending() {
+        return restartReported;
+    }
+
     public synchronized void queueReload(String reason) {
         if (active && !restartReported) {
             restartReported = true;

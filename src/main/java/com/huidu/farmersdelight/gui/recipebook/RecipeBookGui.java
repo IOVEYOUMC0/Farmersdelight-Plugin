@@ -11,6 +11,7 @@ import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
 import com.huidu.farmersdelight.gui.GuiConfig;
 import com.huidu.farmersdelight.gui.GuiPaging;
+import com.huidu.farmersdelight.gui.RecipePage;
 import com.huidu.farmersdelight.gui.RecipeViewGui;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
@@ -44,6 +45,7 @@ public final class RecipeBookGui implements InventoryHolder {
 
     // book instance instead of on every click on a jump icon.
 
+    private final FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
     private View view = View.MENU;
     private RecipeType type;
     private String recipeId;
@@ -55,6 +57,9 @@ public final class RecipeBookGui implements InventoryHolder {
     private boolean directDetail;
     // Optional "craftable only" filter (toggled by a 'filter' button); needs the viewer to test inventories.
     private boolean filterCraftable;
+    private String query = "";
+    private ItemStack heldIngredient;
+    private final RecipePage displayed = new RecipePage();
     private Player viewer;
     // Optional action run instead of closing when the top-level view (menu, or a single-type list with no
     // station filler) is backed out of. Lets a caller that opened this book from its own menu (FarmersDelight's
@@ -98,6 +103,17 @@ public final class RecipeBookGui implements InventoryHolder {
 
     public static void openEditor(Player player, RecipeType type, String recipeId) {
         RecipeEditorView.open(player, type, recipeId);
+    }
+
+    public static void openSearch(Player player, RecipeType type, String query, ItemStack ingredient) {
+        RecipeBookListener.ensureRegistered();
+        RecipeBookGui gui = new RecipeBookGui();
+        gui.viewer = player;
+        gui.singleType = true;
+        gui.query = RecipeViewGui.normalizeQuery(query);
+        gui.heldIngredient = ingredient == null ? null : ingredient.clone();
+        gui.drawList(type, 0);
+        player.openInventory(gui.inventory);
     }
 
     public static void openType(Player player, RecipeType type, RecipeFiller filler) {
@@ -277,7 +293,8 @@ public final class RecipeBookGui implements InventoryHolder {
         List<ViewableRecipe> all = target.recipes();
         RecipeDiscoveryManager discovery = discovery();
         boolean hideLocked = discovery != null && discovery.isEnabled() && discovery.hidesLocked() && viewer != null;
-        if ((!filterCraftable || viewer == null) && !hideLocked) {
+        boolean searching = heldIngredient != null || !query.isEmpty();
+        if ((!filterCraftable || viewer == null) && !hideLocked && !searching) {
             return all;
         }
         List<ViewableRecipe> shown = new ArrayList<>();
@@ -285,16 +302,31 @@ public final class RecipeBookGui implements InventoryHolder {
             if (filterCraftable && viewer != null && !recipe.craftableBy(viewer)) {
                 continue;
             }
-            if (hideLocked && isLocked(discovery, target, recipe)) {
-                continue;
-            }
+            if ((hideLocked || searching) && isLocked(discovery, target, recipe)) continue;
+            if (searching && !matchesSearch(recipe)) continue;
             shown.add(recipe);
         }
         return shown;
     }
 
+    private boolean matchesSearch(ViewableRecipe recipe) {
+        if (heldIngredient == null && (recipe.id().toLowerCase(java.util.Locale.ROOT).contains(query)
+                || matchesText(recipe.result()))) return true;
+        for (ItemStack input : recipe.inputs()) {
+            if (input == null || input.isEmpty()) continue;
+            if (heldIngredient == null ? matchesText(input) : heldIngredient.isSimilar(input)) return true;
+        }
+        return false;
+    }
+
+    private boolean matchesText(ItemStack item) {
+        if (item == null || item.isEmpty()) return false;
+        String id = ItemUtils.resolveItemId(item);
+        return id != null && id.toLowerCase(java.util.Locale.ROOT).contains(query)
+                || ItemUtils.getDisplayName(item, viewer).toLowerCase(java.util.Locale.ROOT).contains(query);
+    }
+
     private RecipeDiscoveryManager discovery() {
-        FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
         return plugin == null ? null : plugin.getRecipeDiscoveryManager();
     }
 
@@ -315,7 +347,16 @@ public final class RecipeBookGui implements InventoryHolder {
         RenderSpec spec = listSpec(target);
         List<Integer> recipeSlots = spec.slotsByType("recipe");
         int pageSize = Math.max(1, recipeSlots.size());
-        List<ViewableRecipe> recipes = visibleRecipes(target);
+        boolean ready = displayed.begin(plugin, viewer, this, () -> {
+            if (view == View.LIST && target == type) {
+                drawList(target, page);
+                viewer.openInventory(inventory);
+            }
+        });
+        List<ViewableRecipe> recipes = ready ? visibleRecipes(target) : List.of();
+        if (ready && recipes.isEmpty() && (!query.isEmpty() || heldIngredient != null)) {
+            viewer.sendMessage(I18n.getComponent("gui.recipe.no_matches", viewer));
+        }
         int pages = GuiPaging.pageCount(recipes.size(), pageSize);
         page = GuiPaging.clampPage(targetPage, pages);
         inventory = Bukkit.createInventory(this, spec.size(), GuiPaging.withPageInfo(spec.title(), page + 1, pages));
@@ -324,7 +365,9 @@ public final class RecipeBookGui implements InventoryHolder {
         RecipeDiscoveryManager discovery = discovery();
         for (int i = 0; i < recipeSlots.size() && start + i < recipes.size(); i++) {
             ViewableRecipe recipe = recipes.get(start + i);
-            ItemStack icon = isLocked(discovery, target, recipe)
+            boolean locked = isLocked(discovery, target, recipe);
+            if (!locked) displayed.bind(recipeSlots.get(i), recipe.id());
+            ItemStack icon = locked
                     ? discovery.lockedPlaceholder(viewer)
                     : buildListDisplayItem(recipe, viewer);
             inventory.setItem(recipeSlots.get(i), normalizeGuiItem(icon));
@@ -360,6 +403,10 @@ public final class RecipeBookGui implements InventoryHolder {
         recipeId = id;
         RenderSpec spec = detailSpec(target);
         ViewableRecipe recipe = target.recipe(id);
+        if (recipe != null && isLocked(discovery(), target, recipe)) {
+            drawList(target, 0);
+            return;
+        }
         // Per-recipe title override falls back to the static layout title.
         Component detailTitle = recipe != null ? recipe.detailTitle() : null;
         inventory = Bukkit.createInventory(this, spec.size(), detailTitle != null ? detailTitle : spec.title());
@@ -500,7 +547,7 @@ public final class RecipeBookGui implements InventoryHolder {
 
     private void tryJump(Player player, RenderSpec cfg, int rawSlot) {
         // Jump icons come from the recipe layout; the config switch decides whether they act.
-        if (!FarmersDelightPlugin.getInstance().getConfigBoolean(true, "recipe-navigation.jumps")) {
+        if (plugin == null || !plugin.getConfigBoolean(true, "recipe-navigation.jumps")) {
             return;
         }
         ViewableRecipe recipe = type.recipe(recipeId);
@@ -652,13 +699,16 @@ public final class RecipeBookGui implements InventoryHolder {
                     if (slotIndex >= 0) {
                         int index = GuiPaging.startIndex(page, Math.max(1, recipeSlots.size())) + slotIndex;
                         List<ViewableRecipe> recipes = visibleRecipes(type);
-                        if (index < recipes.size()) {
-                            ViewableRecipe clicked = recipes.get(index);
-                            if (!isLocked(discovery(), type, clicked)) {
-                                history.push(snapshot());
-                                drawDetail(type, clicked.id(), player);
-                                player.openInventory(inventory);
-                            }
+                        if (index >= recipes.size() || !displayed.matches(rawSlot, recipes.get(index).id())) {
+                            drawList(type, page);
+                            player.openInventory(inventory);
+                            return;
+                        }
+                        ViewableRecipe clicked = recipes.get(index);
+                        if (!isLocked(discovery(), type, clicked)) {
+                            history.push(snapshot());
+                            drawDetail(type, clicked.id(), player);
+                            player.openInventory(inventory);
                         }
                     }
                 }
@@ -669,7 +719,7 @@ public final class RecipeBookGui implements InventoryHolder {
                     back(player);
                 } else if (rawSlot == cfg.firstSlotByType("fill") && filler != null) {
                     ViewableRecipe recipe = type.recipe(recipeId);
-                    if (recipe != null) {
+                    if (recipe != null && !isLocked(discovery(), type, recipe)) {
                         applyFillOutcome(player, filler.fillDetailed(player, recipe, shiftClick), cfg);
                     }
                 } else {

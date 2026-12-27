@@ -160,6 +160,39 @@ class RuleRegistryTest {
     }
 
     @Test
+    void unregisterRemovesTheRuleWithTheRequestedIdWhenRulesCompareEqual() {
+        ContentId firstId = ContentId.parse("testaddon:first");
+        ContentId secondId = ContentId.parse("testaddon:second");
+        StationRule first = new EqualStationRule(firstId);
+        StationRule second = new EqualStationRule(secondId);
+
+        assertTrue(StationRules.register(first));
+        assertTrue(StationRules.register(second));
+        assertTrue(StationRules.unregister(secondId));
+
+        assertSame(first, StationRules.find(firstId).orElseThrow());
+        assertTrue(StationRules.find(secondId).isEmpty());
+        assertSame(first, StationRules.matching(anyBlock()));
+    }
+
+    private record EqualStationRule(ContentId id) implements StationRule {
+        @Override
+        public boolean matches(Block block) {
+            return true;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualStationRule;
+        }
+
+        @Override
+        public int hashCode() {
+            return 1;
+        }
+    }
+
+    @Test
     void cropRegistrationAndMatchingFollowTheSameContract() {
         CropRule rule = crop(true);
         assertTrue(CropRules.register(rule));

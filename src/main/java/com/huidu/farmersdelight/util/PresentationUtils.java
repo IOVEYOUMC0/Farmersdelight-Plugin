@@ -4,6 +4,9 @@ import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.bukkit.api.CraftEngineImages;
 import net.momirealms.craftengine.bukkit.plugin.BukkitCraftEngine;
 import net.momirealms.craftengine.core.font.Image;
+import net.momirealms.craftengine.core.plugin.context.SimpleContext;
+import net.momirealms.craftengine.core.util.AdventureHelper;
+import net.momirealms.craftengine.core.util.FormatUtils;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.entity.Player;
 
@@ -13,8 +16,11 @@ import java.util.regex.Pattern;
 
 public final class PresentationUtils {
 
-    private static final Pattern SHIFT_TAG = Pattern.compile("<shift:(-?\\d+)>");
-    private static final Pattern IMAGE_TAG = Pattern.compile("<image:([a-z0-9_./-]+:[a-z0-9_./-]+)>");
+    private static final Pattern SHIFT_TAG = Pattern.compile("<(?:shift|offset):(-?\\d+(?:\\.\\d{1,2})?)>");
+    private static final Pattern IMAGE_TAG = Pattern.compile(
+            "<(?:image|glyph):([a-z0-9_./-]+:[a-z0-9_./-]+)(?::(\\d+)(?::(\\d+))?)?>");
+    // CE expands large offsets into repeated glyphs. Bound work even for a substituted numeric placeholder.
+    private static final int MAX_SHIFT = 65535;
 
     private PresentationUtils() {
     }
@@ -46,6 +52,7 @@ public final class PresentationUtils {
     }
 
     public static String shift(int pixels) {
+        if (pixels < -MAX_SHIFT || pixels > MAX_SHIFT) return "";
         try {
             BukkitCraftEngine ce = BukkitCraftEngine.instance();
             if (ce != null) {
@@ -57,14 +64,37 @@ public final class PresentationUtils {
         return "";
     }
 
+    public static String shift(double pixels) {
+        if (!Double.isFinite(pixels) || Math.abs(pixels) > MAX_SHIFT) return "";
+        long hundredths = Math.round(Math.abs(pixels) * 100);
+        if (hundredths % 100 == 0) return shift((int) Math.round(pixels));
+        String amount = (pixels < 0 ? "-" : "") + (hundredths / 100) + "."
+                + (hundredths % 100 < 10 ? "0" : "") + (hundredths % 100);
+        try {
+            if (BukkitCraftEngine.instance() == null) return "";
+            // CE's own shift resolver knows the active font mode and the pack's glyph allocation.
+            var component = AdventureHelper.deserialize("<shift:" + amount + ">", SimpleContext.EMPTY);
+            if (component.font() != null) {
+                return FormatUtils.miniMessageFont(AdventureHelper.plainTextContent(component), component.font().asString());
+            }
+        } catch (RuntimeException | LinkageError unsupported) {
+            // Integer-only fonts cannot resolve a decimal shift.
+        }
+        return shift((int) Math.round(pixels));
+    }
+
     public static String imageGlyph(String glyphId) {
-        if (glyphId == null) {
+        return imageGlyph(glyphId, 0, 0);
+    }
+
+    public static String imageGlyph(String glyphId, int row, int column) {
+        if (glyphId == null || row < 0 || column < 0) {
             return "";
         }
         try {
             Image image = CraftEngineImages.byId(Key.of(glyphId));
             if (image != null) {
-                return image.miniMessageAt(0, 0);
+                return image.miniMessageAt(row, column);
             }
         } catch (RuntimeException | LinkageError ignored) {
             // image not loaded / API unavailable
@@ -78,7 +108,8 @@ public final class PresentationUtils {
         while (matcher.find()) {
             String replacement;
             try {
-                replacement = shift(Integer.parseInt(matcher.group(1)));
+                String amount = matcher.group(1);
+                replacement = amount.indexOf('.') < 0 ? shift(Integer.parseInt(amount)) : shift(Double.parseDouble(amount));
             } catch (NumberFormatException e) {
                 replacement = "";
             }
@@ -92,7 +123,15 @@ public final class PresentationUtils {
         Matcher matcher = IMAGE_TAG.matcher(text);
         StringBuilder buffer = new StringBuilder();
         while (matcher.find()) {
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(imageGlyph(matcher.group(1))));
+            String glyph;
+            try {
+                int row = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
+                int column = matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3));
+                glyph = imageGlyph(matcher.group(1), row, column);
+            } catch (NumberFormatException overflow) {
+                glyph = "";
+            }
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(glyph));
         }
         matcher.appendTail(buffer);
         return buffer.toString();

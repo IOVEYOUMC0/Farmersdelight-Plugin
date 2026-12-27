@@ -4,7 +4,8 @@
 A round manifest is the machine-readable half of a verification note: which binaries were exercised (their
 sha256), on which environments (server build, Java, CraftEngine build), what each check reported (PASS/SKIP/
 FAIL) and what the round does not cover (`scope` + `limitations`). This check enforces that shape so rounds stay
-comparable, but it adds no facts of its own: a round without a manifest is simply not checked.
+comparable, but it adds no facts of its own. A repository-side copy may be absent; an explicit --dir must
+contain at least one manifest.
 
 The records are operational, not source: they stay in the workspace's verification-records/ directory and the
 repository only tracks this format and the check. A repository-side copy under docs/verification/ is looked at
@@ -174,10 +175,18 @@ def main():
     targets = [(os.path.join(root, EVIDENCE), "repository")]
     targets.extend((directory, "external") for directory in extra_directories)
     found = []
-    for directory, scope in targets:
-        for relative, absolute in manifests(directory):
-            found.append((relative if scope == "repository" else absolute, absolute))
     problems = []
+    checked = set()
+    for directory, scope in targets:
+        records = manifests(directory)
+        if scope == "external" and not records:
+            problems.append("no %s found under required directory: %s" % (MANIFEST, directory))
+        for relative, absolute in records:
+            key = os.path.realpath(absolute)
+            if key in checked:
+                continue
+            checked.add(key)
+            found.append((relative if scope == "repository" else absolute, absolute))
     for label, absolute in found:
         for problem in check_manifest(absolute):
             problems.append("%s: %s" % (label, problem))

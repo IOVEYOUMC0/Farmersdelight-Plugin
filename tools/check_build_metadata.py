@@ -84,6 +84,17 @@ def verify(root: Path, number: str, debug: bool = False, pom: bool = False):
                     actual = properties(jar.read("META-INF/farmersdelight/build.properties").decode("ascii"))
                     require(actual == dict(version=version, channel=channel, build=number, commit=sha),
                             f"{filename}: inconsistent runtime metadata {actual}")
+                    bundled_sqlite = [entry for entry in jar.namelist()
+                                      if entry == "org/sqlite/" or entry.startswith(
+                                          ("org/sqlite/", "org/xerial/sqlite-jdbc/"))]
+                    driver_service = "META-INF/services/java.sql.Driver"
+                    if driver_service in jar.namelist():
+                        providers = jar.read(driver_service).decode("utf-8").splitlines()
+                        if any(provider.strip().startswith("org.sqlite.") for provider in providers):
+                            bundled_sqlite.append(driver_service)
+                    if bundled_sqlite:
+                        raise ValueError(
+                            f"{filename}: bundles server-provided sqlite-jdbc ({bundled_sqlite[0]})")
         print(f"PASS {filename} {channel} build={number} commit={sha}")
     if pom and name == "FarmersDelight":
         doc = ElementTree.parse(root / "build/publications/farmersdelightApi/pom-default.xml")

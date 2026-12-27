@@ -178,6 +178,17 @@ public final class CustomBlockUtils {
         }
     }
 
+    /** Skip workstation lookups only when CE can rule out a parked controller at this position. */
+    public static boolean hasNoLoadedBlockEntity(World world, BlockPos pos) {
+        CEWorld ceWorld = getCEWorld(world);
+        if (ceWorld == null) return false;
+        try {
+            return ceWorld.getBlockEntityAtIfLoaded(pos) == null;
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
     // Some CraftEngine builds hand back the CEWorld directly, others the platform World wrapper.
     // Accepting both keeps this working across a CE upgrade instead of throwing ClassCastException.
     private static CEWorld resolveCEWorld(BukkitWorldManager worldManager, UUID uuid) {

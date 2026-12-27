@@ -31,6 +31,7 @@ ADDON_DIRS = [
     "BrewinAndChewin",
     "CrabbersDelight",
     "EndsDelight",
+    "FruitsDelightPlugin",
     "FDAddonTemplate",
     "VillagersDelight",
 ]

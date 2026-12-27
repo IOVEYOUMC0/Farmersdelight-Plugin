@@ -42,6 +42,10 @@ Expanded Delight 仍在移植，不属于已发布附属。
 
 先安装 CraftEngine，再将 FarmersDelight 放入 `plugins/`。修改插件配置后使用 `/fd reload`，修改 CraftEngine 资源后使用 `/ce reload`。
 
+附属作者应在启用阶段用 `FarmersDelightAddons.register` 声明最低 FD API 修订与所需能力，先探测 `addon-descriptions`。注册按插件实例归属的交易或刀具掉落前检查 `owned-addon-registrations`，提供 `DebugToolExtension.metrics()` 前检查 `addon-stats-snapshot`，使用小数偏移或行列图标前检查 `font-components`。
+
+使用 CraftEngine 客户端模组并让 Jade 显示方块名时，需在 CraftEngine 的 `config.yml` 开启 `resource-pack.generate-mod-assets`；各内容包已在 `configuration/langs.yml` 提供方块名。未启用客户端模组时 Jade 显示的是借用的原版方块名。
+
 ## 文档
 
 完整的玩家指南、服主指南、附属指南和 API 文档已迁移到 [FarmersdelightPluginWiKi](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi)，该仓库可以通过 GitHub 集成连接到 GitBook。
@@ -65,6 +69,14 @@ Expanded Delight 仍在移植，不属于已发布附属。
 插件版本只在 [gradle/version.properties](gradle/version.properties) 修改。破坏兼容性升主版本，兼容新增功能升次版本，修复升修订版本。预发布仅用 `-alpha.N`、`-beta.N` 或 `-rc.N`，N 从 1 开始。FD 发布标签与完整版本一致，禁止移动旧标签。附属独立升版，以 API 修订及能力探测判断兼容性。
 
 Gradle 生成插件描述符和 Manifest 信息。`-PbuildNumber=142` 可覆盖 CI 构建号，本地默认 `local`，缺失 Git 信息时提交号显示 `unknown`。`/fd version` 查询版本，管理员可看环境诊断，`/fd stats` 查询运行状态。运行 `./gradlew clean build generatePomFileForFarmersdelightApiPublication` 后用 `python tools/check_build_metadata.py . --pom` 校验制品。
+
+## 查找配方与排查问题
+
+手持食材输入 `/fd recipe hand pot` 查厨锅用途，输入 `/fd recipe search board carrot` 查砧板配方。右键配方图标收藏，用 `/fd recipe favorites` 或 `/fd recipe recent` 找回配方。两条指令末尾加 `board` 可切换到砧板记录。
+
+从厨锅打开配方，点击向下箭头填一份，Shift + 左键填多份。缺料时只有 Shift + 右键会放入已有食材。填充前先把不符合配方的原料退回背包，放不下则整次取消。
+
+管理员或控制台用 `/fd stats doctor` 查看配方加载、解锁存储、待重启数据包与恢复文件。执行 `/fd stats profile 600 recipe_fill` 后操作厨锅填充，再看 `/fd stats details`。配方界面绘制可单独采样 `gui_refresh`。
 
 ## 致谢
 

@@ -11,6 +11,7 @@ import com.huidu.farmersdelight.listener.AchievementListener;
 import com.huidu.farmersdelight.listener.BackstabListener;
 import com.huidu.farmersdelight.listener.BlockBreakListener;
 import com.huidu.farmersdelight.listener.BlockPlaceListener;
+import com.huidu.farmersdelight.listener.AddonLifecycleListener;
 import com.huidu.farmersdelight.listener.ChunkLoadListener;
 import com.huidu.farmersdelight.listener.CraftEngineWatchdogListener;
 import com.huidu.farmersdelight.listener.CropInteractProtectionListener;
@@ -158,6 +159,7 @@ final class ListenerRegistry {
         wireSkilletSkewerExclusion();
 
         register(new PluginManagerGuard(plugin.getName()));
+        register(new AddonLifecycleListener());
         register(new StatisticsListener());
     }
 
@@ -213,9 +215,8 @@ final class ListenerRegistry {
     }
 
     /**
-     * Installs and registers the world-facing handlers, then runs the startup work they own: the enchantment
-     * and common-tag data packs are written to the primary world, and the chunk loader back-fills the chunks
-     * that are already loaded.
+     * Registers world handlers, installs the enchantment pack and back-fills loaded chunks.
+     * The tag installer waits for ServerLoadEvent so it sees every addon's tag sources.
      */
     void registerVisualAndWorldHandlers(BuffBossbarManager bars) {
         register(bars);
@@ -228,10 +229,6 @@ final class ListenerRegistry {
         backstabListener.reload(backstabSettings(), backstabEnabled());
         knifeEnchantFilter.reload(backstabSettings(), backstabEnabled());
         enchantmentDatapackInstaller.installToPrimaryWorld(plugin.getPrimaryWorld());
-        // Re-export after content setup; native tags become live at the next startup.
-        if (tagDatapackInstaller.installToPrimaryWorld(plugin.getPrimaryWorld())) {
-            plugin.queueDatapackReload(I18n.formatConsole("plugin.datapack_reason_apply_tag_changes"));
-        }
         chunkLoadListener.loadAlreadyLoadedChunks();
         cropSeasons.start(plugin);
     }

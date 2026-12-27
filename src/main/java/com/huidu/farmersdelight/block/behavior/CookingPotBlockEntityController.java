@@ -21,6 +21,7 @@ import net.momirealms.craftengine.core.plugin.config.Config;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.util.VersionHelper;
 import net.momirealms.craftengine.core.world.WorldPosition;
+import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.libraries.nbt.ListTag;
@@ -90,6 +91,23 @@ public final class CookingPotBlockEntityController extends BlockEntityController
 
     boolean acceptsLayout(CookingPotLayout candidate) {
         return layout.equals(candidate);
+    }
+
+    // Called under the entity lock. An unflushed hopper edit must never be overwritten by a refill.
+    boolean acceptsRecipeFill(CookingPotBlockEntity entity, ItemStack[] next) {
+        if (pendingData.get() != null || applyingPendingLoad.get() || hasDirtySlots()
+                || !acceptsLayout(entity.getLayout()) || next.length != items.length
+                || (shadowOwner != null && shadowOwner != entity)) return false;
+        ItemStack[] current = entity.getInventoryInternal();
+        for (int i = 0; i < next.length; i++) {
+            if (shadowOwner != null && !itemStacksEqual(toBukkitPreserving(i), entityBaseline[i])) return false;
+            if (isEmpty(next[i]) || itemStacksEqual(current[i], next[i])) continue;
+            Item candidate = CeItemInterop.normalize(BukkitItemManager.instance().wrap(next[i].clone()));
+            Direction face = layout.isInputSlot(i) ? Direction.UP : Direction.NORTH;
+            if (candidate.isEmpty() || !canPlaceItemThroughFace(i, candidate, face)
+                    || next[i].getAmount() > Math.min(maxStackSize, candidate.maxStackSize())) return false;
+        }
+        return true;
     }
 
     public Object container() {
@@ -488,13 +506,14 @@ public final class CookingPotBlockEntityController extends BlockEntityController
     private int findLeastFilledSlot(int[] slots, ItemStack stack, Direction direction) {
         int target = -1;
         int amount = Integer.MAX_VALUE;
+        Item candidate = CeItemInterop.normalize(BukkitItemManager.instance().wrap(stack));
         for (int slot : slots) {
-            if (!isValidSlot(slot) || !canPlaceItemThroughFace(slot,
-                    CeItemInterop.normalize(BukkitItemManager.instance().wrap(stack)), direction)) {
+            if (!isValidSlot(slot) || !canPlaceItemThroughFace(slot, candidate, direction)) {
                 continue;
             }
             ItemStack existing = toBukkitPreserving(slot);
-            if (!isEmpty(existing) && !existing.isSimilar(stack)) {
+            if (!isEmpty(existing) && (!existing.isSimilar(stack)
+                    || existing.getAmount() >= Math.min(maxStackSize, existing.getMaxStackSize()))) {
                 continue;
             }
             int count = isEmpty(existing) ? 0 : existing.getAmount();
@@ -734,7 +753,11 @@ public final class CookingPotBlockEntityController extends BlockEntityController
                 || item.hasComponent(DataComponentKeys.BUNDLE_CONTENTS);
     }
 
-    @Override
+    // CE 26.12 narrows the destination from Object to Container. Both descriptors must enforce the same policy.
+    public boolean canTakeItem(Container into, int slot, Item item) {
+        return canTakeItem((Object) into, slot, item);
+    }
+
     public boolean canTakeItem(Object into, int slot, Item item) {
         return layout.isOutputSlot(slot) && !reserved(slot);
     }

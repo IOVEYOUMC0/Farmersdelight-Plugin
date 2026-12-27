@@ -220,10 +220,12 @@ recipes:
 
 # Global performance budget. Per-block tick budgets live in each block's config; this keeps cross-feature maintenance tasks.
 performance:
-  # Total budget in milliseconds for the best-effort persistence steps of a shutdown (recipe discovery,
-  # player buffs, block data, draining the async pool). ONE deadline shared by all of them, not a wait
-  # each: when it runs out the remaining steps are skipped with a warning so the server can finish
-  # stopping. Structural teardown is never skipped. Minimum 200.
+  # Total budget in milliseconds for best-effort shutdown persistence (recipe discovery, player buffs,
+  # block data and asynchronous work). ONE deadline is shared across these steps, not a wait each.
+  # Statistics stop accepting new counts at shutdown start and write in the background while these saves run.
+  # FD waits for the statistics writer at the end, using only the time left. If the deadline expires, remaining
+  # waits are skipped with a warning so the server can finish stopping. Structural teardown is never skipped.
+  # Minimum 200.
   shutdown-wait-millis: 5000
   
   # Console performance warnings. Logs only, never blocks blocks from working.

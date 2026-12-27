@@ -14,9 +14,11 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -212,17 +214,24 @@ final class BuffSubCommand extends SubCommand {
         if (token == null) {
             return null;
         }
-        String normalized = token.toLowerCase(Locale.ROOT);
+        String normalized = normalize(token);
         CustomBuff exact = CustomBuffRegistry.byId(normalized);
         if (exact != null) {
             return exact;
         }
+        CustomBuff shortMatch = null;
         for (CustomBuff buff : CustomBuffRegistry.all()) {
-            if (shortId(buff.id()).equals(normalized)) {
+            if (buff.id().equalsIgnoreCase(normalized)) {
                 return buff;
             }
+            if (shortId(buff.id()).equalsIgnoreCase(normalized)) {
+                if (shortMatch != null) {
+                    return null;
+                }
+                shortMatch = buff;
+            }
         }
-        return null;
+        return shortMatch;
     }
 
     private static String shortId(String id) {
@@ -287,10 +296,11 @@ final class BuffSubCommand extends SubCommand {
     }
 
     private List<String> buffSuffixes() {
-        List<String> ids = new ArrayList<>();
+        TreeSet<String> ids = new TreeSet<>(Comparator.comparing((String value) -> value.toLowerCase(Locale.ROOT))
+                .thenComparing(Comparator.naturalOrder()));
         for (CustomBuff buff : CustomBuffRegistry.all()) {
-            ids.add(shortId(buff.id()));
+            ids.add(buff.id());
         }
-        return ids;
+        return new ArrayList<>(ids);
     }
 }

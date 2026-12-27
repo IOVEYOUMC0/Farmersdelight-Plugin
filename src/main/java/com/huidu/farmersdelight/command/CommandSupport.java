@@ -95,6 +95,11 @@ final class CommandSupport {
         else sender.sendMessage(plain(message));
     }
 
+    static boolean canReceiveAdminReport(CommandSender sender) {
+        return (!(sender instanceof Player player) || player.isOnline())
+                && sender.hasPermission(BASE_PERMISSION) && sender.hasPermission(ADMIN_PERMISSION);
+    }
+
     static Component button(CommandSender sender, String key, String command, boolean suggest) {
         if (!(sender instanceof Player)) return Component.text(command);
         return Component.empty().append(action(sender, key).hoverEvent(Component.text(command))

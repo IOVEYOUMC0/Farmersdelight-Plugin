@@ -64,6 +64,10 @@ final class DebugStatusReport {
             line(sender, "<gray>display:</gray> unavailable");
         }
 
+        var storage = plugin.getRecipeDiscoveryManager().storageStatus();
+        line(sender, "<gray>discovery:</gray> enabled=" + storage.enabled() + " ready=" + storage.ready()
+                + " failed=" + storage.failed() + " queued=" + storage.pending() + " dirty=" + storage.dirty()
+                + " datapack-restart=" + plugin.isDatapackRestartPending());
         AsyncSnapshot pool = plugin.scheduler().asyncSnapshot();
         line(sender, "<gray>async:</gray> submitted=" + pool.submitted() + " completed=" + pool.completed()
                 + " rejected=" + pool.rejected() + " in-flight=" + pool.inFlight()

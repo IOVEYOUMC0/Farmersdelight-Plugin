@@ -313,7 +313,7 @@ final class DebugReadOnlyCommands {
         int total = potRecipes.size() + boardRecipes.size() + addonChecks.size();
         // One loaded recipe per slice, so the runner walks the set over several ticks instead of one pass; the
         // report is sent after the last slice, when the issue list can no longer grow.
-        if (!batches.start(player, total, index -> {
+        batches.start(player, total, index -> {
             if (index < potRecipes.size()) {
                 checkPotRecipe(potManager, potRecipes.get(index), issues);
             } else if (index < potRecipes.size() + boardRecipes.size()) {
@@ -332,9 +332,7 @@ final class DebugReadOnlyCommands {
                 player.sendMessage(MINI_MESSAGE.deserialize("<yellow>" + issues.size()
                         + " issue(s). Recipes that failed to PARSE at load are logged separately as 'recipe.load_failed'.</yellow>"));
             }
-        })) {
-            player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
-        }
+        });
     }
 
     private void checkPotRecipe(CookingPotRecipeManager tagResolver, CookingPotRecipe recipe, List<String> issues) {

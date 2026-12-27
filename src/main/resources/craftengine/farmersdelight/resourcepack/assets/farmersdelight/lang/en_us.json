@@ -466,5 +466,16 @@
   "block.farmersdelight.wild_carrots": "Wild Carrot",
   "block.farmersdelight.wild_potatoes": "Wild Potato",
   "block.farmersdelight.wild_beetroots": "Sea Beet",
-  "block.farmersdelight.sandy_shrub": "Sandy Shrub"
+  "block.farmersdelight.sandy_shrub": "Sandy Shrub",
+  "block.farmersdelight.attached_melon_stem": "Attached Melon Stem",
+  "block.farmersdelight.attached_pumpkin_stem": "Attached Pumpkin Stem",
+  "block.farmersdelight.beetroots": "Beetroots",
+  "block.farmersdelight.brown_mushroom": "Brown Mushroom",
+  "block.farmersdelight.carrots": "Carrots",
+  "block.farmersdelight.crimson_fence": "Crimson Fence",
+  "block.farmersdelight.melon_stem": "Melon Stem",
+  "block.farmersdelight.potatoes": "Potatoes",
+  "block.farmersdelight.pumpkin_stem": "Pumpkin Stem",
+  "block.farmersdelight.red_mushroom": "Red Mushroom",
+  "block.farmersdelight.wheat": "Wheat"
 }

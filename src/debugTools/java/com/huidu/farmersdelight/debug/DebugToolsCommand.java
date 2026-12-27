@@ -52,6 +52,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
@@ -65,6 +66,7 @@ import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.logging.Level;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntConsumer;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
@@ -86,7 +88,7 @@ public final class DebugToolsCommand {
     private static final int DEFAULT_MAX_PLACE_COUNT = 4096;
     // Optional debug-only limit; release config intentionally omits it.
     private static final String CONFIG_MAX_PLACE_COUNT = "debug-tools.max-place-count";
-    private static final List<String> ACTIONS = List.of("status", "test", "profile", "place", "activate", "undo",
+    private static final List<String> ACTIONS = List.of("status", "test", "scenario", "profile", "place", "activate", "undo",
             "stop", "inspect", "item", "recipe", "i18n");
     static final List<String> PROFILE_FEATURES = Stream.concat(Stream.of("all"),
             Arrays.stream(PerformanceMonitor.Feature.values()).map(PerformanceMonitor.Feature::id)).toList();
@@ -139,6 +141,7 @@ public final class DebugToolsCommand {
         switch (normalize(args[1])) {
             case "status" -> DebugStatusReport.print(plugin, player);
             case "test" -> test(player, args);
+            case "scenario" -> scenario(player, args);
             case "profile" -> profile(player, args);
             case "place" -> place(player, args);
             case "activate" -> activate(player, args);
@@ -160,6 +163,7 @@ public final class DebugToolsCommand {
             return switch (action) {
                 case "place" -> complete(withAll(placementTargets()), args[2]);
                 case "test" -> complete(withAll(testTargets()), args[2]);
+                case "scenario" -> complete(withAll(testTargets()), args[2]);
                 case "activate" -> complete(withAll(activationTargets()), args[2]);
                 case "recipe" -> complete(List.of("place", "random", "validate"), args[2]);
                 case "profile" -> complete(PROFILE_FEATURES, args[2]);
@@ -183,12 +187,15 @@ public final class DebugToolsCommand {
             }
             return List.of();
         }
-        if (args.length == 4 && (("test".equals(action) && withAll(testTargets()).contains(normalize(args[2])))
-                || ("place".equals(action) && withAll(placementTargets()).contains(normalize(args[2]))))) {
+        if (args.length == 4 && "place".equals(action) && withAll(placementTargets()).contains(normalize(args[2]))) {
             return complete(List.of("16", "64", "128", "512", "1024"), args[3]);
         }
-        if (args.length == 5 && "test".equals(action) && withAll(testTargets()).contains(normalize(args[2]))) {
-            return complete(List.of("100", "200", "600", "1200"), args[4]);
+        if (("test".equals(action) || "scenario".equals(action)) && withAll(testTargets()).contains(normalize(args[2]))) {
+            if (args.length == 4) return complete(List.of("16", "64", "128", "512", "1024"), args[3]);
+            if (args.length == 5) return complete(List.of("100", "200", "600", "1200"), args[4]);
+            if (args.length == 6 && "scenario".equals(action)) {
+                return complete(List.of("0", "100", "200", "600"), args[5]);
+            }
         }
         return List.of();
     }
@@ -269,7 +276,7 @@ public final class DebugToolsCommand {
             return;
         }
         if ("handheld".equals(normalize(args[2]))) {
-            testHandheld(player, Math.min(4096, Math.min(getMaxPlaceCount(), count)), ticks);
+            testHandheld(player, Math.min(4096, Math.min(getMaxPlaceCount(), count)), ticks, 0);
             return;
         }
         if (plugin.getTickManager().getPerformanceSnapshot().statsEnabled()) {
@@ -277,13 +284,55 @@ public final class DebugToolsCommand {
             return;
         }
         place(player, new String[]{args[0], "place", normalize(args[2]), count.toString(), "1", "1"}, true,
-                () -> {
+                activated -> {
+                    if (activated == 0) return;
                     player.sendMessage(I18n.getComponent("command.debug_test_metrics", player));
                     profiles.start(player, ticks, "stove_blocked".equals(normalize(args[2])) ? "stove" : normalize(args[2]));
                 });
     }
 
-    private void testHandheld(Player player, int count, int ticks) {
+    private void scenario(Player player, String[] args) {
+        Integer count = parseOptionalInt(args, 3, 64);
+        Integer ticks = parseOptionalInt(args, 4, 700);
+        Integer warmup = parseOptionalInt(args, 5, 0);
+        if (args.length < 3 || args.length > 6 || !withAll(testTargets()).contains(normalize(args[2]))
+                || count == null || count <= 0 || ticks == null || ticks < 20 || ticks > 12000
+                || warmup == null || warmup < 0 || warmup > 12000) {
+            player.sendMessage(I18n.getComponent("command.debug_scenario_usage", player));
+            return;
+        }
+        String target = normalize(args[2]);
+        if ("handheld".equals(target)) {
+            testHandheld(player, Math.min(4096, Math.min(getMaxPlaceCount(), count)), ticks, warmup);
+            return;
+        }
+        if (plugin.getTickManager().getPerformanceSnapshot().statsEnabled()) {
+            player.sendMessage(I18n.getComponent("command.stats_profile_busy", player));
+            return;
+        }
+        place(player, new String[]{args[0], "place", target, count.toString(), "1", "1"}, true, activated -> {
+            if (activated == 0) {
+                player.sendMessage(I18n.getComponent("command.debug_scenario_no_load", player));
+                return;
+            }
+            String label = MINI_MESSAGE.escapeTags(target);
+            Runnable sample = () -> {
+                if (profiles.start(player, ticks, "stove_blocked".equals(target) ? "stove" : target)) {
+                    player.sendMessage(I18n.getComponent("command.debug_scenario_sampling", player,
+                            Map.of("target", label, "ticks", String.valueOf(ticks))));
+                    player.sendMessage(I18n.getComponent("command.debug_test_metrics", player));
+                }
+            };
+            if (warmup == 0) {
+                sample.run();
+            } else if (batches.startAfter(player, warmup, sample)) {
+                player.sendMessage(I18n.getComponent("command.debug_scenario_warmup", player,
+                        Map.of("ticks", String.valueOf(warmup))));
+            }
+        });
+    }
+
+    private void testHandheld(Player player, int count, int ticks, int warmup) {
         SkilletManager manager = plugin.getSkilletManager();
         ItemStack pan = ItemUtils.createItem(Constants.BLOCK_SKILLET);
         ItemStack ingredient = new ItemStack(Material.BEEF);
@@ -297,7 +346,7 @@ public final class DebugToolsCommand {
                 plugin.getConfigBoolean(true, "skillet.handheld.progress-display.enabled",
                         "skillet.handheld-progress-display.enabled"),
                 item -> manager.campfireRecipes().find(item) == recipe, recipe::getResult);
-        HandheldTest job = new HandheldTest(simulation);
+        HandheldTest job = new HandheldTest(simulation, warmup);
         if (handheldTests.putIfAbsent(player.getUniqueId(), job) != null) {
             player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
             return;
@@ -314,8 +363,12 @@ public final class DebugToolsCommand {
                                 return;
                             }
                             simulation.tick();
+                            if (job.warmupRemaining > 0) {
+                                if (--job.warmupRemaining == 0) simulation.resetMeasurement();
+                                return;
+                            }
                             if (simulation.snapshot().ticks() >= ticks) finishHandheldTest(player, job);
-                        } catch (RuntimeException e) {
+                        } catch (RuntimeException | LinkageError e) {
                             discardHandheldTest(player.getUniqueId(), job);
                             plugin.getLogger().log(Level.WARNING, "Handheld simulation failed", e);
                             player.sendMessage(I18n.getComponent("command.debug_batch_failed", player,
@@ -324,15 +377,24 @@ public final class DebugToolsCommand {
                             job.scheduled.set(false);
                         }
                     }, () -> discardHandheldTest(player.getUniqueId(), job));
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | LinkageError e) {
                     discardHandheldTest(player.getUniqueId(), job);
                     plugin.getLogger().log(Level.WARNING, "Handheld simulation scheduling failed", e);
                 }
             }, 1L, 1L);
+            if (job.task == PluginTask.NOOP) {
+                discardHandheldTest(player.getUniqueId(), job);
+                player.sendMessage(I18n.getComponent("command.stats_profile_refused", player));
+                return;
+            }
             if (handheldTests.get(player.getUniqueId()) != job) job.task.cancel();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             discardHandheldTest(player.getUniqueId(), job);
             throw e;
+        }
+        if (warmup > 0) {
+            player.sendMessage(I18n.getComponent("command.debug_scenario_warmup", player,
+                    Map.of("ticks", String.valueOf(warmup))));
         }
         player.sendMessage(I18n.getComponent("command.debug_test_handheld_started", player,
                 Map.of("count", String.valueOf(count), "ticks", String.valueOf(ticks))));
@@ -346,6 +408,7 @@ public final class DebugToolsCommand {
 
     private void finishHandheldTest(Player player, HandheldTest job) {
         if (!discardHandheldTest(player.getUniqueId(), job)) return;
+        if (job.warmupRemaining > 0) return;
         var result = job.simulation.snapshot();
         player.sendMessage(I18n.getComponent("command.debug_test_handheld_result", player, Map.of(
                 "count", String.valueOf(result.sessions()), "ticks", String.valueOf(result.ticks()),
@@ -373,17 +436,19 @@ public final class DebugToolsCommand {
         final HandheldSimulation simulation;
         final AtomicBoolean scheduled = new AtomicBoolean();
         volatile PluginTask task;
+        volatile int warmupRemaining;
 
-        HandheldTest(HandheldSimulation simulation) {
+        HandheldTest(HandheldSimulation simulation, int warmup) {
             this.simulation = simulation;
+            this.warmupRemaining = warmup;
         }
     }
 
     private void place(Player player, String[] args) {
-        place(player, args, false, () -> { });
+        place(player, args, false, ignored -> { });
     }
 
-    private void place(Player player, String[] args, boolean activate, Runnable finished) {
+    private void place(Player player, String[] args, boolean activate, IntConsumer finished) {
         if (args.length < 3 || args.length > 6) {
             sendUsage(player);
             return;
@@ -421,7 +486,7 @@ public final class DebugToolsCommand {
             return;
         }
         player.sendMessage(I18n.getComponent("command.debug_scope", player,
-                Map.of("targets", String.join(", ", selected), "count", String.valueOf(total))));
+                Map.of("targets", MINI_MESSAGE.escapeTags(String.join(", ", selected)), "count", String.valueOf(total))));
         int grid = Math.max(1, (int) Math.ceil(Math.sqrt(count)));
         boolean started = batches.start(player, total, index -> {
             int layerIndex = index % count;
@@ -453,11 +518,9 @@ public final class DebugToolsCommand {
                             "failed", String.valueOf(batch.failed), "skipped", String.valueOf(batch.skipped))));
             trimUndoHistory();
             if (activate) {
-                activateBatch(player, batch, "all", () -> {
-                    if (batch.placed > 0) finished.run();
-                });
+                activateBatch(player, batch, "all", finished);
             } else {
-                finished.run();
+                finished.accept(0);
             }
         });
         if (started) {
@@ -465,8 +528,6 @@ public final class DebugToolsCommand {
             trimUndoHistory();
             player.sendMessage(I18n.getComponent("command.debug_batch_started", player,
                     Map.of("count", String.valueOf(total))));
-        } else {
-            player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
         }
     }
 
@@ -656,10 +717,7 @@ public final class DebugToolsCommand {
                 return;
             }
             fillRecipeSetups(player, type, loaded, live, skipped[0], batch);
-        })) {
-            player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
-            return 0;
-        }
+        })) return 0;
         rememberBatch(batch);
         trimUndoHistory();
         player.sendMessage(MINI_MESSAGE.deserialize("<green>Recipe setup</green> <gray>station=" + type
@@ -673,7 +731,7 @@ public final class DebugToolsCommand {
     private void fillRecipeSetups(Player player, String type, int loaded, List<RecipeSetup> setups, int skipped, PlacementBatch batch) {
         List<RecipeSetup> filled = new ArrayList<>();
         Map<BlockKey, List<UndoEntry>> entriesByPosition = indexEntries(batch.entries);
-        if (!batches.start(player, setups.size(), index -> {
+        batches.start(player, setups.size(), index -> {
             RecipeSetup setup = setups.get(index);
             if (!canEdit(player, setup.location())) return;
             List<UndoEntry> entries = entriesByPosition.get(BlockKey.of(setup.location()));
@@ -685,9 +743,7 @@ public final class DebugToolsCommand {
         }, () -> {
             trimUndoHistory();
             reportRecipeSummary(player, type, loaded, filled, skipped + setups.size() - filled.size());
-        })) {
-            player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
-        }
+        });
     }
 
     // Cap per-station diagnostics; always include aggregate totals.
@@ -728,7 +784,7 @@ public final class DebugToolsCommand {
             return;
         }
         PlacementBatch batch = lastBatch(player);
-        if (batch != null) activateBatch(player, batch, target, () -> { });
+        if (batch != null) activateBatch(player, batch, target, ignored -> { });
     }
 
     private void undo(Player player) {
@@ -736,7 +792,7 @@ public final class DebugToolsCommand {
         if (batch == null) return;
         int[] restored = {0};
         int[] skipped = {0};
-        if (!batches.start(player, batch.entries.size(), index -> {
+        batches.start(player, batch.entries.size(), index -> {
             int entryIndex = batch.entries.size() - 1 - index;
             UndoEntry entry = batch.entries.get(entryIndex);
             if (entry == null || !canEdit(player, entry.location())) return;
@@ -756,7 +812,7 @@ public final class DebugToolsCommand {
                     Map.of("count", String.valueOf(restored[0]), "remaining", String.valueOf(batch.entries.size()))));
             if (skipped[0] > 0) player.sendMessage(I18n.getComponent("command.debug_undo_skipped", player,
                     Map.of("count", String.valueOf(skipped[0]))));
-        })) player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
+        });
     }
 
     private void rememberBatch(PlacementBatch batch) {
@@ -789,7 +845,9 @@ public final class DebugToolsCommand {
     }
 
     private static int undoEntryCount(PlacementBatch batch) {
-        return (int) batch.entries.stream().filter(Objects::nonNull).count();
+        synchronized (batch.entries) {
+            return (int) batch.entries.stream().filter(Objects::nonNull).count();
+        }
     }
 
     private void removeEmptyBatches(UUID owner) {
@@ -797,7 +855,7 @@ public final class DebugToolsCommand {
             Deque<PlacementBatch> history = undoHistory.get(owner);
             if (history == null) return;
             // Active undo slices retain their indices until completion.
-            history.removeIf(batch -> batch.entries.stream().allMatch(Objects::isNull));
+            history.removeIf(batch -> undoEntryCount(batch) == 0);
             if (history.isEmpty()) undoHistory.remove(owner);
         }
     }
@@ -812,10 +870,10 @@ public final class DebugToolsCommand {
         return null;
     }
 
-    private void activateBatch(Player player, PlacementBatch batch, String target, Runnable finished) {
+    private void activateBatch(Player player, PlacementBatch batch, String target, IntConsumer finished) {
         ActivationCounts counts = new ActivationCounts();
         Map<BlockKey, List<UndoEntry>> entriesByPosition = indexEntries(batch.entries);
-        if (!batches.start(player, batch.activations.size(), index -> {
+        batches.start(player, batch.activations.size(), index -> {
             PendingActivation activation = batch.activations.get(index);
             if (!("all".equals(target) || target.equals(activation.target()))) return;
             if (!canEdit(player, activation.location())) {
@@ -834,9 +892,14 @@ public final class DebugToolsCommand {
                     counts.skipped++;
                     return;
                 }
-                owned.generatedEntity = activation.location().getWorld().dropItem(
+                var spawned = activation.location().getWorld().dropItem(
                         activation.location().clone().add(0.5, 0.5, 0.5), new ItemStack(Material.WHEAT_SEEDS, 16));
-                counts.activated++;
+                if (spawned != null && spawned.isValid()) {
+                    owned.generatedEntity = spawned;
+                    counts.activated++;
+                } else {
+                    counts.failed++;
+                }
             } else if (isBuiltInTarget(activation.target())) {
                 // Count only a verified activation: the counter must move after the station actually changed
                 // state, or a failed reflection write reads as a success.
@@ -874,13 +937,13 @@ public final class DebugToolsCommand {
             player.sendMessage(I18n.getComponent("command.debug_batch_activated", player, Map.of(
                     "count", String.valueOf(counts.activated), "failed", String.valueOf(counts.failed),
                     "skipped", String.valueOf(counts.skipped), "addonFailed", String.valueOf(counts.addonFailed))));
-            finished.run();
-        })) player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
+            finished.accept(counts.activated);
+        });
     }
 
     private static Map<BlockKey, List<UndoEntry>> indexEntries(List<UndoEntry> entries) {
         Map<BlockKey, List<UndoEntry>> indexed = new HashMap<>();
-        for (UndoEntry entry : entries) {
+        for (UndoEntry entry : new ArrayList<>(entries)) {
             if (entry == null || entry.location() == null || entry.location().getWorld() == null) continue;
             indexed.computeIfAbsent(BlockKey.of(entry.location()), ignored -> new ArrayList<>()).add(entry);
         }
@@ -1683,7 +1746,7 @@ public final class DebugToolsCommand {
     }
 
     private void sendUsage(CommandSender sender) {
-        for (String topic : List.of("status", "test", "profile", "place", "place_recipe", "place_random", "activate",
+        for (String topic : List.of("status", "test", "scenario", "profile", "place", "place_recipe", "place_random", "activate",
                 "undo", "stop", "inspect", "item", "recipe", "i18n")) {
             sender.sendMessage(I18n.getComponent("command.debug_usage_" + topic));
         }
@@ -1732,7 +1795,7 @@ public final class DebugToolsCommand {
 
     private static final class PlacementBatch {
         private final UUID owner;
-        private final List<UndoEntry> entries = new ArrayList<>();
+        private final List<UndoEntry> entries = Collections.synchronizedList(new ArrayList<>());
         private final List<PendingActivation> activations = new ArrayList<>();
         private int placed;
         private int failed;

@@ -6,6 +6,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -67,6 +68,14 @@ public interface DebugToolExtension {
 
     default List<String> status(Player player) {
         return List.of();
+    }
+
+    /**
+     * Returns global, read-only counters for console output and external integrations.
+     * Values must not depend on a player or a region-owned world object.
+     */
+    default Map<String, Long> metrics() {
+        return Map.of();
     }
 
     default void cleanupBeforeUndo(Location location) {

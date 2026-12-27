@@ -62,11 +62,25 @@ public final class FarmersDelightText {
     }
 
     public static Component glyph(String glyphId) {
-        return Text.deserialize(PresentationUtils.imageGlyph(glyphId));
+        return glyph(glyphId, 0, 0);
+    }
+
+    /** Selects a zero-based cell of a CraftEngine image. Missing cells produce an empty component. */
+    public static Component glyph(String glyphId, int row, int column) {
+        return Text.deserialize(PresentationUtils.imageGlyph(glyphId, row, column));
     }
 
     public static String shift(int pixels) {
         return PresentationUtils.shift(pixels);
+    }
+
+    /** MiniMessage offset in hundredths of a pixel where supported, rounded to pixels on integer fonts. */
+    public static String shift(double pixels) {
+        return PresentationUtils.shift(pixels);
+    }
+
+    public static Component offset(double pixels) {
+        return Text.deserialize(shift(pixels));
     }
 
     public static String serverText(String key) {

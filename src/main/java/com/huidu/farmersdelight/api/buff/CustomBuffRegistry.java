@@ -20,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class CustomBuffRegistry {
 
     private static final List<CustomBuff> ENTRIES = new CopyOnWriteArrayList<>();
+    private static final Object REGISTRATION_LOCK = new Object();
     // Index buffs by ID for frequent placeholder lookups without scanning the registration list.
     // Registration and removal update both stores during the plugin lifecycle.
     private static final Map<String, CustomBuff> BY_ID = new ConcurrentHashMap<>();
@@ -59,22 +60,32 @@ public final class CustomBuffRegistry {
 
     public static void register(CustomBuff buff) {
         Objects.requireNonNull(buff, "buff");
-        Objects.requireNonNull(buff.id(), "buff.id()");
-        ENTRIES.removeIf(existing -> existing.id().equals(buff.id()));
-        ENTRIES.add(buff);
-        BY_ID.put(buff.id(), buff);
+        String id = Objects.requireNonNull(buff.id(), "buff.id()");
+        synchronized (REGISTRATION_LOCK) {
+            ENTRIES.removeIf(existing -> existing.id().equals(id));
+            ENTRIES.add(buff);
+            BY_ID.put(id, buff);
+        }
     }
 
+    /** Removes the buff only when it is the currently registered instance for its id. */
     public static void unregister(CustomBuff buff) {
-        if (buff == null || buff.id() == null) return;
-        ENTRIES.removeIf(existing -> existing.id().equals(buff.id()));
-        BY_ID.remove(buff.id());
+        if (buff == null) return;
+        String id = buff.id();
+        synchronized (REGISTRATION_LOCK) {
+            if (id == null || BY_ID.get(id) != buff) return;
+            ENTRIES.removeIf(existing -> existing == buff);
+            BY_ID.remove(id);
+        }
     }
 
+    /** Removes the current registration for the id, regardless of which instance holds it. */
     public static void unregister(String id) {
         if (id == null) return;
-        ENTRIES.removeIf(existing -> existing.id().equals(id));
-        BY_ID.remove(id);
+        synchronized (REGISTRATION_LOCK) {
+            ENTRIES.removeIf(existing -> existing.id().equals(id));
+            BY_ID.remove(id);
+        }
     }
 
     public static List<CustomBuff> all() {

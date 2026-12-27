@@ -36,7 +36,7 @@ final class RecipeViewCache {
         }
     }
 
-    /** Built list display items, keyed by recipe type, group, preview count, recipe id and locale. */
+    /** Built list display items, keyed by recipe type, group, preview count, recipe id, locale and bookmark hint. */
     static Map<String, ItemStack> displayCache() {
         return recipeListDisplayCache;
     }

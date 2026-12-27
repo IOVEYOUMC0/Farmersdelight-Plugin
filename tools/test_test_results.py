@@ -22,3 +22,11 @@ class TestResultGateTest(unittest.TestCase):
             self.assertIsNotNone(check(directory))
             result.write_text('<testsuite tests="2" failures="0" errors="0" skipped="0"/>', encoding="utf-8")
             self.assertIsNone(check(directory))
+
+    def test_an_empty_suite_cannot_hide_behind_a_nonempty_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            results = Path(directory) / "build/test-results/test"
+            results.mkdir(parents=True)
+            (results / "TEST-good.xml").write_text('<testsuite tests="2"/>', encoding="utf-8")
+            (results / "TEST-empty.xml").write_text('<testsuite tests="0"/>', encoding="utf-8")
+            self.assertIsNotNone(check(directory))

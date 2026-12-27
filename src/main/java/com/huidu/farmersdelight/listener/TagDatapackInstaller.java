@@ -14,10 +14,10 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServerLoadEvent;
 
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.io.IOException;
 import java.nio.file.Files;
 
@@ -28,7 +28,6 @@ public final class TagDatapackInstaller implements Listener {
     private static final String PACK_DESCRIPTION = "FarmersDelight common-item tags (vanilla members)";
 
     private final FarmersDelightPlugin plugin;
-    private final DatapackStartupNotice startupNotice = new DatapackStartupNotice();
 
     public TagDatapackInstaller(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
@@ -42,16 +41,10 @@ public final class TagDatapackInstaller implements Listener {
         return plugin == null || plugin.getConfig().getBoolean("datapacks.tags-enabled", true);
     }
 
-    // Addons register their tag sources on their own enable, which happens after FD's. Exporting only
-    // during FD's enable would therefore drop every addon-contributed vanilla member. Re-export once the
-    // whole server has loaded; CraftEngine absorbs the written members on the next start.
+    // Bootstrap reads the previous export. Preserve it until addons have registered their sources.
     @EventHandler(priority = EventPriority.MONITOR)
     public void onServerLoad(ServerLoadEvent event) {
-        boolean changed = installToPrimaryWorld(plugin.getPrimaryWorld());
-        if (startupNotice.finish(changed)) {
-            announceInstalled();
-        }
-        if (changed) {
+        if (installToPrimaryWorld(plugin.getPrimaryWorld())) {
             plugin.queueDatapackReload(
                     I18n.formatConsole("plugin.datapack_reason_apply_tag_changes"));
         }
@@ -66,13 +59,8 @@ public final class TagDatapackInstaller implements Listener {
         try {
             DatapackSupport.migrateLegacyPack(primaryWorld,
                     plugin.getDataFolder().toPath(), DATAPACK_DIRECTORY);
-            YamlConfiguration sources = new YamlConfiguration();
-            Map<String, List<String>> saved = new LinkedHashMap<>();
-            CommonTagResolver.externalTagSnapshot().forEach((tag, members) ->
-                    saved.put(tag, members.stream().sorted().toList()));
-            sources.set("tags", saved);
             DatapackSupport.writeIfChanged(plugin.getDataFolder().toPath().resolve("datapacks/tag-sources.yml"),
-                    sources.saveToString());
+                    renderSources(CommonTagResolver.externalTagSnapshot()));
         } catch (IOException | IllegalStateException failure) {
             plugin.getLogger().warning("Could not preserve legacy tag data pack: " + failure.getMessage());
             return false;
@@ -86,7 +74,7 @@ public final class TagDatapackInstaller implements Listener {
         }
         try {
             boolean changed = writePack(datapackDir, tags, Bukkit.getBukkitVersion());
-            if (startupNotice.record(changed)) {
+            if (changed) {
                 announceInstalled();
             }
             return changed;
@@ -94,6 +82,14 @@ public final class TagDatapackInstaller implements Listener {
             plugin.getLogger().warning("Failed to install common-item tag data pack: " + exception.getMessage());
             return false;
         }
+    }
+
+    static String renderSources(Map<String, Set<String>> snapshot) {
+        YamlConfiguration sources = new YamlConfiguration();
+        Map<String, List<String>> saved = new TreeMap<>();
+        snapshot.forEach((tag, members) -> saved.put(tag, members.stream().sorted().toList()));
+        sources.set("tags", saved);
+        return sources.saveToString();
     }
 
     public static boolean writePack(Path root, Map<String, Set<String>> snapshot, String version) throws IOException {

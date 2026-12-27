@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.statistics;
 
 import com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics;
+import com.huidu.farmersdelight.api.util.ShutdownBudget;
 import com.huidu.farmersdelight.i18n.I18n;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.plugin.Plugin;
@@ -8,6 +9,7 @@ import org.bukkit.plugin.Plugin;
 /** A single writer survives config reloads so that a disabled source can drain before reuse. */
 public final class StatisticsLifecycle implements AutoCloseable {
     private StatisticsService writer;
+    private StatisticsService closingWriter;
     private int interval;
     private boolean closed;
 
@@ -39,8 +41,8 @@ public final class StatisticsLifecycle implements AutoCloseable {
         GameplayCounters.configure(writer);
     }
 
-    @Override
-    public void close() {
+    /** Stops new increments and starts draining SQLite while the remaining shutdown steps run. */
+    public void beginShutdown() {
         StatisticsService retiring;
         synchronized (this) {
             if (closed) return;
@@ -49,7 +51,32 @@ public final class StatisticsLifecycle implements AutoCloseable {
             FarmersDelightStatistics.get().unregisterAll(null);
             retiring = writer;
             writer = null;
+            closingWriter = retiring;
+            if (retiring != null) retiring.beginClose();
         }
-        if (retiring != null) retiring.close();
+    }
+
+    /** Waits for the final SQLite drain using only the time left after other plugin saves. */
+    public void finishShutdown(ShutdownBudget budget) {
+        beginShutdown();
+        StatisticsService retiring;
+        synchronized (this) {
+            retiring = closingWriter;
+            closingWriter = null;
+        }
+        if (retiring != null) {
+            retiring.awaitClose(budget == null ? 0L : budget.remainingMillis());
+        }
+    }
+
+    @Override
+    public void close() {
+        beginShutdown();
+        StatisticsService retiring;
+        synchronized (this) {
+            retiring = closingWriter;
+            closingWriter = null;
+        }
+        if (retiring != null) retiring.awaitClose(10_000L);
     }
 }

@@ -82,6 +82,17 @@ class ConfigRollbackTest {
         assertTrue(plugin.contains("configAssembly.applyWithRollback()"), "loadConfigs must use the rollback path");
     }
 
+    @Test
+    void experienceConfigIsPublishedOnlyAfterItHasBeenParsed() throws IOException {
+        String assembly = read("src/main/java/com/huidu/farmersdelight/PluginConfigAssembly.java");
+        int construction = assembly.indexOf("CookingPotExperienceRewardConfig newExperienceRewardConfig");
+        int load = assembly.indexOf("newExperienceRewardConfig.loadFromConfig", construction);
+        int publish = assembly.indexOf("cookingPotExperienceRewardConfig = newExperienceRewardConfig", load);
+        assertTrue(construction >= 0, "the reload creates an isolated experience config");
+        assertTrue(load > construction, "the isolated experience config is parsed");
+        assertTrue(publish > load, "the parsed config is published after parsing");
+    }
+
     private static String read(String relative) throws IOException {
         for (String prefix : new String[]{"", "FarmersDelight/", ".."}) {
             Path path = Path.of(prefix, relative);

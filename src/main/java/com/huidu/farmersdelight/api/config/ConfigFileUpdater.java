@@ -66,13 +66,14 @@ public final class ConfigFileUpdater {
                                              ConfigUpdatePolicy policy) {
         int fromVersion = deployedVersion(existing);
         int toVersion = bundledVersion(bundled);
+        if (fromVersion > toVersion) {
+            return new ConfigUpdateReport(List.of(), List.of(), 0, null, fromVersion, toVersion);
+        }
         List<ConfigKeyRename> migrated = applyMigrations(existing, policy.migrations());
         List<String> retired = removeKeys(existing, policy.retiredKeys());
         int added = copyMissingKeys(bundled, existing, policy.registrySections());
         // Stamp last, so the file only claims the new generation once every other step succeeded.
-        // A downgrade is recorded but NOT stamped: rewriting a newer file's version backwards would
-        // hide the mismatch from the next startup.
-        if (existing != null && toVersion >= fromVersion) {
+        if (existing != null) {
             existing.set(CONFIG_VERSION_KEY, toVersion);
         }
         return new ConfigUpdateReport(migrated, retired, added, null, fromVersion, toVersion);

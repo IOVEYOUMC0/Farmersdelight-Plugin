@@ -15,6 +15,61 @@ class PumpkinSlicePackMigrationTest {
     @TempDir Path folder;
 
     @Test
+    void eggTagsOnlyChangeInUnmodifiedLegacyRecipes() throws Exception {
+        Path file = folder.resolve("items.yml");
+        String custom = """
+                items:
+                  custom:local_item:
+                    settings:
+                      tags:
+                        - "#c:eggs"
+                # "#minecraft:eggs"
+                recipes:
+                """;
+        String fried = """
+                  farmersdelight:fried_egg:
+                    type: smelting
+                    experience: 0.35
+                    category: food
+                    time: 200
+                    ingredient: '#minecraft:eggs'
+                    result:
+                      id: farmersdelight:fried_egg
+                      count: 1
+                """;
+        String changed = fried.replace("time: 200", "time: 210").replace("'", "\"");
+        Files.writeString(file, custom + changed);
+        assertEquals(0, ResourceInstaller.migrateItemsEggTag(file));
+        assertEquals(custom + changed, Files.readString(file));
+        Files.writeString(file, custom + fried);
+        assertEquals(1, ResourceInstaller.migrateItemsEggTag(file));
+        assertEquals(custom + fried.replace("#minecraft:eggs", "#eggs"), Files.readString(file));
+        assertEquals(0, ResourceInstaller.migrateItemsEggTag(file));
+        try (var files = Files.list(folder)) {
+            assertEquals(custom + fried, Files.readString(files.filter(p -> p.toString().endsWith(".bak"))
+                    .findFirst().orElseThrow()));
+        }
+    }
+
+    @Test
+    void migratesAllSevenCompleteRecipesWithoutChangingNeighboursOrLineEndings() throws Exception {
+        Path file = folder.resolve("items.yml");
+        String source = Files.readString(Path.of("src/main/resources/craftengine/farmersdelight/configuration/recipes.yml"))
+                .replace("\r\n", "\n");
+        StringBuilder recipes = new StringBuilder("recipes:\n");
+        for (String entry : source.split("(?m)(?=^  farmersdelight:)")) {
+            if (entry.contains("#minecraft:eggs")) recipes.append(entry.stripTrailing()).append("\n\n  # next\n");
+        }
+        String other = "  local:other:\n    ingredient: \"#c:eggs\"\n";
+        String text = recipes.toString().replace("#minecraft:eggs", "#c:eggs").replace("\n", "\r\n");
+        assertEquals(7, text.lines().filter(line -> line.contains("#c:eggs")).count());
+        Files.writeString(file, text + other);
+        assertEquals(1, ResourceInstaller.migrateItemsEggTag(file));
+        assertEquals(text.replace("#c:eggs", "#eggs") + other, Files.readString(file));
+        assertEquals(0, ResourceInstaller.migrateItemsEggTag(file));
+    }
+
+    @Test
     void removesOnlyTheOldDefaultDuplicateFromInstalledPacks() throws Exception {
         Path source = Path.of("src/main/resources/craftengine/farmersdelight/configuration/items.yml");
         var bundled = ConfigFileUpdater.readYamlFile(source);

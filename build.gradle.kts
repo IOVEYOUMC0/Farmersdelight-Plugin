@@ -106,7 +106,7 @@ dependencies {
         compileOnly("net.momirealms:craft-engine-bukkit:$ceVersion")
         compileOnly("net.momirealms:craft-engine-core:$ceVersion")
         // The proxy classes ship as a separate artifact for every supported version, so it follows ceVersion
-        // rather than being pinned: see the version policy in "If you are AI, read me.txt".
+        // rather than being pinned: see the version policy in the workspace's "docs/项目维护说明.md".
         compileOnly("net.momirealms:craft-engine-bukkit-proxy:$ceVersion")
     }
 
@@ -114,8 +114,10 @@ dependencies {
     // bStats metrics (Maven Central). Relocated for the same reason, which is also what bStats itself
     // requires of every plugin that bundles it.
     implementation("org.bstats:bstats-bukkit:3.1.0")
-    // Bundle the SQLite driver with its native resources. The JNI classes keep their upstream package.
-    implementation("org.xerial:sqlite-jdbc:3.49.1.0") { isTransitive = false }
+    // Paper, Folia and Purpur expose the SQLite driver as a server library. Keep it off the shaded JAR so
+    // its Java classes and every platform's native library are not duplicated in the plugin distribution.
+    compileOnly("org.xerial:sqlite-jdbc:3.49.1.0") { isTransitive = false }
+    testImplementation("org.xerial:sqlite-jdbc:3.49.1.0") { isTransitive = false }
     // UltimateAdvancementAPI: separate server plugin; vendored only for offline compile against its API.
     // The file name is deliberately version-neutral: the jar is the local fork's build (its plugin.yml reports
     // the upstream version it backports, plus Folia support and the automatic advancement-layout overload),

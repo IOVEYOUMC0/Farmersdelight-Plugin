@@ -15,8 +15,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.plugin.Plugin;
 
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,7 +32,9 @@ public class KnifeDropHandler implements Listener {
     private final FarmersDelightPlugin plugin;
     // Registered while the server runs (an addon's onEnable) and read on arbitrary Folia region threads
     // (a mob can die anywhere), so the map is concurrent and never rebuilt wholesale.
-    private final Map<String, KnifeDropRule> externalRules = new ConcurrentHashMap<>();
+    private final Map<String, Registration> externalRules = new ConcurrentHashMap<>();
+
+    private record Registration(Plugin owner, KnifeDropRule rule) {}
 
     public KnifeDropHandler(FarmersDelightPlugin plugin) {
         this.plugin = plugin;
@@ -58,7 +61,8 @@ public class KnifeDropHandler implements Listener {
         }
 
         String entityKey = entity.getType().name().toLowerCase(Locale.ROOT);
-        KnifeDropRule rule = externalRules.get(entityKey);
+        Registration registration = externalRules.get(entityKey);
+        KnifeDropRule rule = registration == null ? null : registration.rule();
         if (rule == null) return;
 
         ItemStack mainHand = killer.getInventory().getItemInMainHand();
@@ -162,21 +166,46 @@ public class KnifeDropHandler implements Listener {
     }
 
     public void registerExternalDropRule(String entityType, KnifeDropRule rule) {
+        registerExternalDropRule(null, entityType, rule);
+    }
+
+    public synchronized boolean registerExternalDropRule(Plugin owner, String entityType, KnifeDropRule rule) {
         if (entityType == null || rule == null) {
-            return;
+            return false;
         }
-        externalRules.put(entityType.toLowerCase(Locale.ROOT), rule);
+        String key = entityType.toLowerCase(Locale.ROOT);
+        Registration existing = externalRules.get(key);
+        if (existing != null && existing.owner() != owner) {
+            return false;
+        }
+        externalRules.put(key, new Registration(owner, rule));
+        return true;
     }
 
     public boolean unregisterExternalDropRule(String entityType) {
+        return unregisterExternalDropRule(null, entityType);
+    }
+
+    public synchronized boolean unregisterExternalDropRule(Plugin owner, String entityType) {
         if (entityType == null) {
             return false;
         }
         String key = entityType.toLowerCase(Locale.ROOT);
-        return externalRules.remove(key) != null;
+        Registration existing = externalRules.get(key);
+        if (existing == null || existing.owner() != owner) {
+            return false;
+        }
+        externalRules.remove(key);
+        return true;
     }
 
     public Map<String, KnifeDropRule> getDropRules() {
-        return Collections.unmodifiableMap(externalRules);
+        Map<String, KnifeDropRule> rules = new HashMap<>();
+        externalRules.forEach((key, registration) -> rules.put(key, registration.rule()));
+        return Map.copyOf(rules);
+    }
+
+    public boolean hasDropRule(String entityType) {
+        return externalRules.containsKey(entityType);
     }
 }

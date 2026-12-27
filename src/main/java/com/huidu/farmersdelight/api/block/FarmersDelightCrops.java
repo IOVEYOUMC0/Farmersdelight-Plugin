@@ -14,6 +14,7 @@ import net.momirealms.craftengine.core.block.property.Property;
 import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.block.Block;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 // Read-only crop gating queries for addons that hook custom crop logic: whether a block (or a block id)
 // is one of FarmersDelight's managed crops, whether it is mature enough to harvest right now, and the
@@ -33,6 +34,7 @@ public final class FarmersDelightCrops {
         return isCropBlockId(blockKey(block)) || CropRules.matching(block) != null;
     }
 
+    @ApiStatus.Internal
     public static boolean isCropBlockId(Key blockId) {
         if (blockId == null) {
             return false;

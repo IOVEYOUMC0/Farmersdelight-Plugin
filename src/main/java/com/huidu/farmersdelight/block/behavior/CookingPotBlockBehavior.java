@@ -49,6 +49,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.util.Transformation;
 import org.joml.AxisAngle4f;
 import org.joml.Vector3f;
@@ -674,6 +675,23 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         }
         Block block = world.getBlockAt(posKey.x(), posKey.y(), posKey.z());
         return CustomBlockUtils.hasBehavior(block, CookingPotBlockBehavior.class);
+    }
+
+    public boolean commitRecipeFill(CookingPotBlockEntity entity, long version, ItemStack[] pot,
+                                    PlayerInventory inventory, ItemStack[] before, ItemStack[] after) {
+        World world = entity.getWorld();
+        BlockPosKey key = entity.getPosKey();
+        if (world == null || getBlockEntity(world, key) != entity || getBlockBehavior(key.toLocation(world)) != this
+                || before.length != inventory.getStorageContents().length) return false;
+        CookingPotBlockEntityController[] loaded = new CookingPotBlockEntityController[1];
+        if (!CustomBlockUtils.notifyControllerChanged(world, key, CookingPotBlockEntityController.class,
+                controllerId, controller -> loaded[0] = controller)) return false;
+        synchronized (entity.getLock()) {
+            if (entity.getInventoryVersion() != version || entity.hasOutputReservation()
+                    || !loaded[0].acceptsRecipeFill(entity, pot)) return false;
+            return CookingPotTransfer.commit(entity, version, pot, before, after, inventory.getMaxStackSize(),
+                    inventory::getItem, inventory::setItem);
+        }
     }
 
     // Recipe filling distributes single-item inserts to the least-filled compatible input slot.

@@ -48,7 +48,7 @@ final class RecipeSubCommand extends SubCommand {
     // type whose short name collides with any of these is only reachable by its full prefixed id.
     private static final Set<String> RESERVED_SUBCOMMANDS = Set.of(
             "book", "addon", "addons", "recipebook", "special", "special_recipes",
-            "edit", "discovery", "cooking_pot", "cutting_board");
+            "edit", "discovery", "cooking_pot", "cutting_board", "search", "hand", "favorites", "recent");
 
     private final FarmersDelightPlugin plugin;
     private final Map<UUID, CompletableFuture<Void>> discoveryCommands = new HashMap<>();
@@ -74,6 +74,38 @@ final class RecipeSubCommand extends SubCommand {
 
         if (args.length >= 2 && normalize(args[1]).equals("edit")) {
             executeRecipeEdit(player, args);
+            return;
+        }
+
+        if (args.length >= 2 && Set.of("favorites", "recent").contains(normalize(args[1]))) {
+            String station = args.length > 2 ? normalize(args[2]) : "pot";
+            if (args.length > 3 || !Set.of("board", "pot").contains(station)) {
+                send(player, message(player, "command.recipe_bookmarks_usage"));
+                return;
+            }
+            new RecipeViewGui(plugin, player).openBookmarks(player, station.equals("pot"), normalize(args[1]).equals("recent"));
+            return;
+        }
+
+        if (args.length >= 2 && (normalize(args[1]).equals("search") || normalize(args[1]).equals("hand"))) {
+            boolean hand = normalize(args[1]).equals("hand");
+            String station = args.length > 2 ? normalize(args[2]) : "";
+            boolean board = RecipeStationType.isCuttingBoard(station) || RecipeDiscoveryManager.TYPE_CUTTING_BOARD.equals(station);
+            boolean pot = RecipeStationType.isCookingPot(station) || RecipeDiscoveryManager.TYPE_COOKING_POT.equals(station);
+            RecipeType addon = station.contains(":") ? FarmersDelightApi.get().recipeType(station) : null;
+            int first = addon != null || board || pot ? 3 : 2;
+            if (hand ? args.length != first : args.length <= first) {
+                send(player, message(player, "command.recipe_search_usage"));
+                return;
+            }
+            var item = hand ? player.getInventory().getItemInMainHand() : null;
+            if (hand && item.isEmpty()) {
+                send(player, message(player, "command.recipe_empty_hand"));
+                return;
+            }
+            String query = hand ? "" : String.join(" ", Arrays.copyOfRange(args, first, args.length));
+            if (addon != null) RecipeBookGui.openSearch(player, addon, query, item);
+            else new RecipeViewGui(plugin, player).openSearch(player, !board, query, item);
             return;
         }
 
@@ -527,7 +559,7 @@ final class RecipeSubCommand extends SubCommand {
             String partial = normalize(args[1]);
             List<String> base = new ArrayList<>(List.of(
                     "farmersdelight:cooking_pot", "cooking_pot",
-                    "farmersdelight:cutting_board", "cutting_board", "book", "special"));
+                    "farmersdelight:cutting_board", "cutting_board", "book", "special", "search", "hand", "favorites", "recent"));
             List<RecipeType> types = FarmersDelightApi.get().recipeTypes();
             Map<String, Integer> shortCount = new HashMap<>();
             for (RecipeType type : types) {
@@ -563,6 +595,13 @@ final class RecipeSubCommand extends SubCommand {
             return completeRecipeDiscovery(args);
         }
 
+        if (args.length == 3 && Set.of("search", "hand", "favorites", "recent").contains(normalize(args[1]))) {
+            List<String> choices = new ArrayList<>(List.of("pot", "board"));
+            if (Set.of("search", "hand").contains(normalize(args[1]))) {
+                for (RecipeType type : FarmersDelightApi.get().recipeTypes()) choices.add(type.id());
+            }
+            return prefixFilter(normalize(args[2]), choices);
+        }
         if (admin && args.length >= 3 && normalize(args[1]).equals("edit")) {
             if (args.length == 3) {
                 return prefixFilter(normalize(args[2]), List.of("pot", "board"));

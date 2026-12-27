@@ -316,8 +316,18 @@ public class BlockBreakListener implements Listener {
                                 BreakDrops creativeGatedDrops, boolean shouldDropItems, boolean explosion) {
         World world = block.getWorld();
         Location blockLocation = block.getLocation();
-        Location dropLocation = blockLocation.clone().add(0.5, 0.5, 0.5);
         BlockPos pos = new BlockPos(block.getX(), block.getY(), block.getZ());
+        // The carrier can already be gone. Keep both orphaned runtime data and parked CE controllers
+        // on the full cleanup path, but avoid three independent controller queries for ordinary blocks.
+        if ((state == null || state.isEmpty())
+                && CookingPotBlockBehavior.getBlockEntity(world, pos) == null
+                && CuttingBoardBlockBehavior.getBlockEntity(world, pos) == null
+                && !plugin.getSkilletManager().hasTrackedSkilletAt(blockLocation)
+                && !plugin.getStoveManager().hasTrackedStoveAt(blockLocation)
+                && CustomBlockUtils.hasNoLoadedBlockEntity(world, pos)) {
+            return;
+        }
+        Location dropLocation = blockLocation.clone().add(0.5, 0.5, 0.5);
 
         if (isCookingPotBlock(state)) {
             cleanupCookingPot(pos, world, dropLocation, state, preserveCookingPotContents, creativeGatedDrops, explosion);
@@ -538,7 +548,7 @@ public class BlockBreakListener implements Listener {
         if (drops.capturing()) {
             // Mirror breakSkillet's drops — the stored food and the skillet item itself — before the manager
             // removes its tracked data; the captured sink settles them on the block's region later.
-            SkilletSnapshot snapshot = plugin.getSkilletManager().snapshot(blockLocation);
+            SkilletSnapshot snapshot = plugin.getSkilletManager().snapshotForBreak(blockLocation);
             if (snapshot != null) {
                 ItemStack storedItem = snapshot.storedItem();
                 if (storedItem != null && !storedItem.getType().isAir()) {

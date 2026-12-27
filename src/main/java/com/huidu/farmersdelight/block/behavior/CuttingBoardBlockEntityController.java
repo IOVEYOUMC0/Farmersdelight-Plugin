@@ -16,6 +16,7 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.world.WorldPosition;
+import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.libraries.nbt.Tag;
@@ -415,7 +416,11 @@ public final class CuttingBoardBlockEntityController extends BlockEntityControll
                 Math.min(this.maxStackSize, stored.getMaxStackSize())));
     }
 
-    @Override
+    // CE 26.12 narrows the destination from Object to Container. Both descriptors must enforce the same policy.
+    public boolean canTakeItem(Container into, int slot, Item item) {
+        return canTakeItem((Object) into, slot, item);
+    }
+
     public boolean canTakeItem(Object into, int slot, Item item) {
         return slot == 0;
     }

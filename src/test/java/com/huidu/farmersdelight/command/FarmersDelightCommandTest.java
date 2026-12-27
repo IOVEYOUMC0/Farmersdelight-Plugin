@@ -15,6 +15,9 @@ import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FarmersDelightCommandTest {
 
@@ -42,15 +45,21 @@ class FarmersDelightCommandTest {
     }
 
     @Test
-    void perfAliasCompletesFeatureProfilesWithoutDebugTools() {
+    void statsCompletesOnlyCanonicalActionsWithoutDebugTools() {
         FarmersDelightCommand command = new FarmersDelightCommand(new StatsSubCommand(null));
         CommandSender admin = sender("farmersdelight.command", "farmersdelight.admin");
-        assertEquals(List.of("profile"), command.onTabComplete(admin, null, "fd",
-                new String[]{"perf", "pro"}));
-        assertEquals(List.of("handheld", "handheld_display"), command.onTabComplete(admin, null, "fd",
-                new String[]{"perf", "profile", "200", "HAND"}));
-        assertEquals(List.of("cooking_pot"), command.onTabComplete(admin, null, "fd",
-                new String[]{"stats", "profile", "200", "cooking"}));
+        for (String root : List.of("fd", "farmersdelight")) {
+            assertEquals(List.of("profile", "details", "addon", "doctor"), command.onTabComplete(
+                    admin, null, root, new String[]{"stats", ""}));
+            assertEquals(List.of("profile"), command.onTabComplete(admin, null, root, new String[]{"STATS", "pro"}));
+            assertEquals(List.of("handheld", "handheld_display"), command.onTabComplete(admin, null, root,
+                    new String[]{"stats", "profile", "200", "HAND"}));
+            assertEquals(List.of("cooking_pot"), command.onTabComplete(admin, null, root,
+                    new String[]{"stats", "profile", "200", "cooking"}));
+            assertEquals(List.of(), command.onTabComplete(admin, null, root, new String[]{"perf", ""}));
+            assertEquals(List.of(), command.onTabComplete(admin, null, root, new String[]{"perf", "profile", ""}));
+            assertEquals(List.of(), command.onTabComplete(admin, null, root, new String[]{"stats", "sample", ""}));
+        }
     }
 
     @Test
@@ -71,6 +80,45 @@ class FarmersDelightCommandTest {
         assertEquals(List.of("recipe"), command.onTabComplete(player, null, "fd", new String[0]));
         assertEquals(List.of(), command.onTabComplete(player, null, "fd", new String[]{"reload", ""}));
         assertEquals(List.of(), command.onTabComplete(sender(), null, "fd", new String[0]));
+    }
+
+    @Test
+    void buffCompletionOffersCanonicalIdsWhileAcceptingUniqueShortIds() throws Exception {
+        var sharedOne = new BuffCommandBatchTest.TestBuff("shared");
+        var sharedTwo = new com.huidu.farmersdelight.api.buff.CustomBuff() {
+            @Override public String id() { return "other:shared"; }
+            @Override public boolean isActive(org.bukkit.entity.Player player) { return false; }
+            @Override public void remove(org.bukkit.entity.Player player) { }
+        };
+        var unique = new com.huidu.farmersdelight.api.buff.CustomBuff() {
+            @Override public String id() { return "test_command:unique"; }
+            @Override public boolean isActive(org.bukkit.entity.Player player) { return false; }
+            @Override public void remove(org.bukkit.entity.Player player) { }
+        };
+        com.huidu.farmersdelight.api.buff.CustomBuffRegistry.register(sharedOne);
+        com.huidu.farmersdelight.api.buff.CustomBuffRegistry.register(sharedTwo);
+        com.huidu.farmersdelight.api.buff.CustomBuffRegistry.register(unique);
+        try {
+            var command = new BuffSubCommand(null);
+            var all = command.tabComplete(sender(), new String[]{"buff", "give", "Steve", ""});
+            assertTrue(all.containsAll(List.of("other:shared", "test_command:shared", "test_command:unique")));
+            assertTrue(!all.contains("unique"));
+            assertTrue(!all.contains("shared"));
+            assertEquals(List.of("test_command:shared", "test_command:unique"),
+                    command.tabComplete(sender(), new String[]{"buff", "give", "Steve", "test_command:"}));
+            assertEquals(List.of(), command.tabComplete(sender(), new String[]{"buff", "give", "Steve", "uni"}));
+            assertEquals(List.of(),
+                    command.tabComplete(sender(), new String[]{"buff", "give", "Steve", "sha"}));
+            var resolve = BuffSubCommand.class.getDeclaredMethod("resolveBuff", String.class);
+            resolve.setAccessible(true);
+            assertSame(sharedOne, resolve.invoke(command, "test_command:shared"));
+            assertSame(unique, resolve.invoke(command, "unique"));
+            assertNull(resolve.invoke(command, "shared"));
+        } finally {
+            com.huidu.farmersdelight.api.buff.CustomBuffRegistry.unregister(sharedOne);
+            com.huidu.farmersdelight.api.buff.CustomBuffRegistry.unregister(sharedTwo);
+            com.huidu.farmersdelight.api.buff.CustomBuffRegistry.unregister(unique);
+        }
     }
 
     private static CommandSender sender(String... permissions) {

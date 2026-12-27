@@ -31,6 +31,8 @@ public final class FarmersDelightRecipeDiscovery {
                 || manager.isUnlocked(player.getUniqueId(), typeId, recipeId);
     }
 
+    /** Returns true for a confirmed change. Before the initial asynchronous load the request
+     * is queued and returns false. Observe the discovery event for confirmed transitions. */
     public static boolean unlock(Player player, String typeId, String recipeId) {
         RecipeDiscoveryManager manager = manager();
         return manager != null && player != null
@@ -44,6 +46,7 @@ public final class FarmersDelightRecipeDiscovery {
         }
     }
 
+    /** Counts immediately confirmed changes only, excluding requests awaiting the initial load. */
     public static int unlockAll(Player player) {
         RecipeDiscoveryManager manager = manager();
         return manager != null && player != null ? manager.unlockAll(player.getUniqueId()) : 0;

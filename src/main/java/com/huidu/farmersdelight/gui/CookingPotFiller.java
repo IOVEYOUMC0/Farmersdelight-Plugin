@@ -1,6 +1,9 @@
 package com.huidu.farmersdelight.gui;
 
 import com.huidu.farmersdelight.FarmersDelightPlugin;
+import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
+import com.huidu.farmersdelight.config.DebugCategory;
+import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import com.huidu.farmersdelight.i18n.I18n;
@@ -8,139 +11,134 @@ import com.huidu.farmersdelight.manager.TickManager;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import com.huidu.farmersdelight.util.ItemUtils;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import com.huidu.farmersdelight.config.DebugCategory;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
-// Transfers ingredients from a player inventory into a cooking pot for the selected recipe.
-// The caller supplies the player, pot location and recipe group; no GUI state is retained.
+// One recipe view is bound to the pot instance from which it was opened.
 final class CookingPotFiller {
 
     private final FarmersDelightPlugin plugin;
     private final Location cookingPotLocation;
     private final String recipeGroupId;
+    private final CookingPotBlockEntity origin;
 
-    CookingPotFiller(FarmersDelightPlugin plugin, Location cookingPotLocation, String recipeGroupId) {
+    CookingPotFiller(FarmersDelightPlugin plugin, Location cookingPotLocation, String recipeGroupId,
+                     CookingPotBlockEntity origin) {
         this.plugin = plugin;
         this.cookingPotLocation = cookingPotLocation;
         this.recipeGroupId = recipeGroupId;
+        this.origin = origin;
     }
 
-    FillResult fillFromInventory(Player player, boolean fillAll, String selectedRecipeId) {
-        if (cookingPotLocation == null || selectedRecipeId == null) {
-            return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
+    FillResult fillFromInventory(Player player, PotFillPlan.Mode mode, CookingPotRecipe recipe, BooleanSupplier active) {
+        TickManager manager = plugin.getTickManager();
+        var timing = manager == null ? null : manager.recipeFillTiming();
+        if (timing == null) return fill(player, mode, recipe, active);
+        long start = System.nanoTime();
+        try {
+            return fill(player, mode, recipe, active);
+        } finally {
+            timing.record(System.nanoTime() - start);
         }
-        // This runs on the player's Folia region thread (inventory click). All the pot-side work below
-        // (getBlockEntity, hopper inserts, markActive/checkHeatSource/saveBlockEntityData) touches the
-        // cooking-pot block entity, which must happen on the pot's own region. If the pot is in a
-        // different region (player teleported while the GUI stayed open), touching it here is a
-        // cross-region access -- skip safely rather than throw. Always owned on Paper.
-        if (!plugin.scheduler().isOwnedByCurrentRegion(cookingPotLocation)) {
-            return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
+    }
+
+    private boolean valid(Player player, CookingPotRecipe recipe) {
+        return origin != null && recipe != null && cookingPotLocation != null && player.isOnline()
+                && plugin.scheduler().isOwnedByCurrentRegion(cookingPotLocation)
+                && player.getWorld() == cookingPotLocation.getWorld()
+                && player.getLocation().distanceSquared(cookingPotLocation) <= 64
+                && CookingPotBlockBehavior.getBlockEntity(cookingPotLocation) == origin
+                && Objects.equals(recipeGroupId, origin.getRecipeGroupId())
+                && plugin.getCookingPotRecipes().getRecipe(recipeGroupId, recipe.getId()) == recipe
+                && plugin.getRecipeDiscoveryManager().isUnlocked(player.getUniqueId(),
+                        RecipeDiscoveryManager.TYPE_COOKING_POT, recipe.getId());
+    }
+
+    private FillResult fill(Player player, PotFillPlan.Mode mode, CookingPotRecipe recipe, BooleanSupplier active) {
+        if (!valid(player, recipe)) return unavailable(player);
+        var behavior = CookingPotBlockBehavior.getBlockBehavior(cookingPotLocation);
+        if (behavior == null || !behavior.canPlayerOpen(player, cookingPotLocation.getBlock())) return unavailable(player);
+        debug(() -> "start recipe=" + recipe.getId() + ", mode=" + mode + ", before=" + summarizePot(origin));
+
+        long version = origin.getInventoryVersion();
+        var layout = origin.getLayout();
+        ItemStack[] pot = origin.getInventory();
+        var inventory = player.getInventory();
+        ItemStack[] before = inventory.getStorageContents();
+        for (int i = 0; i < before.length; i++) {
+            if (before[i] != null) before[i] = before[i].clone();
         }
-        CookingPotRecipe recipe = plugin.getCookingPotRecipes().getRecipe(recipeGroupId, selectedRecipeId);
-        var entity = CookingPotBlockBehavior.getBlockEntity(cookingPotLocation);
-        if (recipe == null || entity == null) {
-            return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
+        var matches = IngredientMatchMemo.<ItemStack, RecipeIngredient>of(
+                plugin.getCookingPotRecipes()::matchesIngredient, RecipeIngredient::stableKey);
+        ItemStack container = recipe.getContainer();
+        var plan = PotFillPlan.create(mode, recipe.getIngredients(), matches,
+                recipe.needsContainer() ? item -> sameRecipeItem(container, item) : null,
+                layout, pot, before, inventory.getMaxStackSize());
+        switch (plan.status()) {
+            case MISSING -> { return missing(player, plan); }
+            case INVENTORY_FULL -> {
+                Component message = I18n.getComponent("gui.recipe.inventory_full", player);
+                player.sendActionBar(message);
+                return new FillResult(false, FillButtonState.INVENTORY_FULL, message);
+            }
+            case POT_FULL -> { return notice(player, I18n.getComponent("gui.recipe.input_full", player)); }
+            case READY -> { }
         }
 
-        debug(() -> "start recipe=" + recipe.getId() + ", fillAll=" + fillAll
-                + ", before=" + summarizePot(entity));
-
-        List<InventorySelection> selected = selectRecipeItemsFromInventory(player, recipe, entity, fillAll);
-        boolean hasRequiredContainer = !recipe.needsContainer() || sameRecipeItem(recipe.getContainer(), entity.getContainerItem());
-        InventorySelection selectedContainer = !hasRequiredContainer && entity.getLayout().containerSlots().length > 0
-                ? selectRecipeContainerFromInventory(player, recipe, selected)
-                : null;
-
-        if (selected.isEmpty() && selectedContainer == null) {
-            if (missingIngredients(recipe, getCurrentInputItems(entity)).isEmpty() && hasRequiredContainer) {
-                activateAfterFill(entity);
-                debug(() -> "already matched recipe=" + recipe.getId() + ", after=" + summarizePot(entity));
-                return FillResult.returnToPot(FillButtonState.FILLED);
-            }
-            debug(() -> "missing recipe=" + recipe.getId() + ", selected=0, hasContainer=" + hasRequiredContainer
-                    + ", current=" + summarizePot(entity));
-            return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
-        }
-
-        int movedCount = 0;
-
-        for (InventorySelection selection : selected) {
-            ItemStack source = player.getInventory().getItem(selection.slot());
-            if (source == null || source.getType().isAir()) {
-                continue;
-            }
-            ItemStack moved = source.clone();
-            moved.setAmount(1);
-            ItemStack leftover = CookingPotBlockBehavior.insertIngredientSpreadLikeHopper(cookingPotLocation, moved);
-            if (leftover != null && !leftover.getType().isAir()) {
-                debug(() -> "rollback ingredient leftover=" + summarizeItem(leftover)
-                        + ", recipe=" + recipe.getId() + ", after=" + summarizePot(entity));
-                player.updateInventory();
-                return FillResult.stay(FillButtonState.INVENTORY_FULL);
-            }
-            debitInventorySlot(player, selection.slot());
-            movedCount++;
-        }
-        if (selectedContainer != null) {
-            ItemStack source = player.getInventory().getItem(selectedContainer.slot());
-            if (source == null || source.getType().isAir()) {
-                debug(() -> "rollback missing container source recipe=" + recipe.getId()
-                        + ", after=" + summarizePot(entity));
-                player.updateInventory();
-                return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
-            }
-            ItemStack container = source.clone();
-            container.setAmount(1);
-            ItemStack leftover = CookingPotBlockBehavior.insertContainerLikeHopper(cookingPotLocation, container);
-            if (leftover != null && !leftover.getType().isAir()) {
-                debug(() -> "rollback container leftover=" + summarizeItem(leftover)
-                        + ", recipe=" + recipe.getId() + ", after=" + summarizePot(entity));
-                player.updateInventory();
-                return FillResult.stay(FillButtonState.INVENTORY_FULL);
-            }
-            debitInventorySlot(player, selectedContainer.slot());
-            movedCount++;
-        }
-        boolean complete = missingIngredients(recipe, getCurrentInputItems(entity)).isEmpty()
-                && (!recipe.needsContainer() || sameRecipeItem(recipe.getContainer(), entity.getContainerItem()));
-        // The debug suppliers below need the moved count as an effectively-final value; the loop above increments it.
-        int moved = movedCount;
-        if (!complete) {
-            debug(() -> "partial recipe=" + recipe.getId() + ", moved=" + moved
-                    + ", after=" + summarizePot(entity));
+        if (!valid(player, recipe) || !active.getAsBoolean()
+                || !behavior.commitRecipeFill(origin, version, plan.pot(), inventory, before, plan.storage())) {
             player.updateInventory();
-            return FillResult.stay(FillButtonState.MISSING_INGREDIENTS);
+            return notice(player, I18n.getComponent("gui.recipe.fill_check", player));
         }
-        activateAfterFill(entity);
-        debug(() -> "filled recipe=" + recipe.getId() + ", moved=" + moved
-                + ", after=" + summarizePot(entity));
+        try {
+            origin.tryMovePendingToOutput();
+            activateAfterFill(origin);
+        } finally {
+            CookingPotBlockBehavior.saveBlockEntityData(origin.getWorld(), origin.getPosKey());
+        }
+        debug(() -> "filled recipe=" + recipe.getId() + ", moved=" + plan.moved()
+                + ", returned=" + plan.returned() + ", after=" + summarizePot(origin));
+        if (!plan.missing().isEmpty()) return missing(player, plan);
+        if (plan.returned() > 0) player.sendActionBar(returned(player, plan.returned()));
+        if (recipe.needsContainer() && Arrays.stream(layout.containerSlots())
+                .noneMatch(slot -> sameRecipeItem(container, origin.getInventorySlot(slot)))) {
+            player.sendMessage(I18n.getComponent("gui.recipe.need_container", player)
+                    .replaceText(builder -> builder.matchLiteral("{item}")
+                            .replacement(ItemUtils.getTranslatableDisplayComponent(container))));
+        }
         player.updateInventory();
-        return FillResult.returnToPot(FillButtonState.FILLED);
+        return new FillResult(true, FillButtonState.FILLED, null);
     }
 
-    private void debitInventorySlot(Player player, int slot) {
-        ItemStack source = player.getInventory().getItem(slot);
-        if (source == null || source.getType().isAir()) {
-            return;
-        }
-        int remaining = source.getAmount() - 1;
-        if (remaining <= 0) {
-            player.getInventory().setItem(slot, null);
-            return;
-        }
-        source.setAmount(remaining);
-        player.getInventory().setItem(slot, source);
+    private Component returned(Player player, int count) {
+        return I18n.getComponent("gui.recipe.returned", player, Map.of("count", String.valueOf(count)));
+    }
+
+    private FillResult missing(Player player, PotFillPlan<RecipeIngredient> plan) {
+        var names = plan.missing().stream().map(this::ingredientLabel)
+                .collect(Collectors.groupingBy(name -> name, LinkedHashMap::new, Collectors.counting()))
+                .entrySet().stream().map(e -> e.getKey().append(Component.text(" ×" + e.getValue()))).toList();
+        Component summary = Component.join(JoinConfiguration.separator(Component.text(", ")), names);
+        Component notice = I18n.getComponent(plan.moved() == 0 ? "gui.recipe.not_filled" : "gui.recipe.partial_fill",
+                        player, Map.of("moved", String.valueOf(plan.moved())))
+                .replaceText(builder -> builder.matchLiteral("{missing}").replacement(summary));
+        if (plan.returned() > 0) notice = returned(player, plan.returned()).append(Component.space()).append(notice);
+        player.sendActionBar(notice);
+        return new FillResult(false, FillButtonState.MISSING_INGREDIENTS, notice);
     }
 
     private void activateAfterFill(CookingPotBlockEntity entity) {
@@ -155,13 +153,6 @@ final class CookingPotFiller {
         CookingPotBlockBehavior behavior = CookingPotBlockBehavior.getBlockBehavior(cookingPotLocation);
         if (behavior != null) {
             entity.setHasHeatSource(behavior.checkHeatSource(entity.getPos(), world));
-        }
-        CookingPotBlockBehavior.saveBlockEntityData(world, entity.getPosKey());
-    }
-
-    private void debug(String message) {
-        if (plugin.isDebugEnabled(DebugCategory.COOKING_POT)) {
-            plugin.getLogger().info(I18n.formatConsole("debug.cooking_pot_fill", "message", message));
         }
     }
 
@@ -212,212 +203,32 @@ final class CookingPotFiller {
         return id + "x" + item.getAmount();
     }
 
-    private List<ItemStack> getCurrentInputItems(CookingPotBlockEntity entity) {
-        if (entity == null) {
-            return List.of();
+    private Component ingredientLabel(RecipeIngredient ingredient) {
+        var separator = JoinConfiguration.separator(Component.text(" / "));
+        if (ingredient instanceof RecipeIngredient.Tag tag) {
+            var examples = RecipeIngredientIcons.resolveTagIngredientOptionsPreview(tag, 2);
+            if (examples.isEmpty()) return Component.text("#" + tag.key());
+            Component label = Component.join(separator, examples.stream()
+                    .map(ItemUtils::getTranslatableDisplayComponent).toList());
+            return RecipeIngredientIcons.resolveTagIngredientOptionsSize(tag) > 2
+                    ? label.append(Component.text("…")) : label;
         }
-        List<ItemStack> items = new ArrayList<>();
-        for (int slot : entity.getLayout().inputSlots()) {
-            ItemStack item = entity.getInventorySlot(slot);
-            if (item != null && !item.getType().isAir()) {
-                items.add(item);
-            }
+        if (ingredient instanceof RecipeIngredient.Item item) {
+            var icon = item.createStack();
+            return icon == null || icon.isEmpty() ? Component.text(item.key().toString())
+                    : ItemUtils.getTranslatableDisplayComponent(icon);
         }
-        return items;
+        return Component.join(separator, ((RecipeIngredient.Choice) ingredient).options().stream().limit(2)
+                .map(this::ingredientLabel).toList());
     }
 
-    private List<RecipeIngredient> missingIngredients(CookingPotRecipe recipe, List<ItemStack> currentItems) {
-        if (recipe == null) {
-            return List.of();
-        }
-        List<ItemStack> available = new ArrayList<>();
-        if (currentItems != null) {
-            for (ItemStack item : currentItems) {
-                if (item != null && !item.getType().isAir()) {
-                    available.add(item.clone());
-                }
-            }
-        }
-
-        List<RecipeIngredient> missing = new ArrayList<>();
-        for (RecipeIngredient ingredient : recipe.getIngredients()) {
-            int matchIndex = findMatchingAvailableStack(available, ingredient);
-            if (matchIndex < 0) {
-                missing.add(ingredient);
-                continue;
-            }
-            ItemStack matched = available.get(matchIndex);
-            matched.setAmount(matched.getAmount() - 1);
-            if (matched.getAmount() <= 0) {
-                available.remove(matchIndex);
-            }
-        }
-        return missing;
+    private FillResult unavailable(Player player) {
+        return notice(player, I18n.getComponent("gui.recipe.pot_unavailable", player));
     }
 
-    private int findMatchingAvailableStack(List<ItemStack> available, RecipeIngredient ingredient) {
-        for (int i = 0; i < available.size(); i++) {
-            ItemStack item = available.get(i);
-            if (item != null && item.getAmount() > 0 && plugin.getCookingPotRecipes().matchesIngredient(item, ingredient)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private List<InventorySelection> selectRecipeItemsFromInventory(Player player, CookingPotRecipe recipe,
-                                                                    CookingPotBlockEntity entity, boolean fillAll) {
-        List<InventorySelection> available = new ArrayList<>();
-        ItemStack[] contents = player.getInventory().getStorageContents();
-        for (int slot = 0; slot < contents.length; slot++) {
-            ItemStack item = contents[slot];
-            if (item == null || item.getType().isAir()) {
-                continue;
-            }
-            for (int amount = 0; amount < item.getAmount(); amount++) {
-                ItemStack one = item.clone();
-                one.setAmount(1);
-                available.add(new InventorySelection(slot, one));
-            }
-        }
-
-        List<InventorySelection> selected = new ArrayList<>();
-        List<RecipeIngredient> ingredients = recipe.getIngredients();
-        if (ingredients.isEmpty() || entity == null) {
-            return selected;
-        }
-
-        ItemStack[] simulatedSlots = createInputSlotSimulation(entity);
-        boolean firstPass = true;
-        do {
-            int selectedBefore = selected.size();
-            List<RecipeIngredient> needed = firstPass
-                    ? missingIngredients(recipe, Arrays.asList(simulatedSlots))
-                    : ingredients;
-            if (needed.isEmpty()) {
-                if (!fillAll) {
-                    break;
-                }
-                needed = ingredients;
-            }
-
-            for (RecipeIngredient ingredient : needed) {
-                int matchIndex = findMatchingAvailableIngredient(available, ingredient, simulatedSlots);
-                if (matchIndex < 0) {
-                    return selected;
-                }
-                InventorySelection selection = available.remove(matchIndex);
-                insertIntoSimulatedSlots(simulatedSlots, selection.item());
-                selected.add(selection);
-            }
-
-            firstPass = false;
-            if (!fillAll || selected.size() == selectedBefore) {
-                break;
-            }
-        } while (true);
-        return selected;
-    }
-
-    private ItemStack[] createInputSlotSimulation(CookingPotBlockEntity entity) {
-        int[] inputSlots = entity.getLayout().inputSlots();
-        ItemStack[] simulated = new ItemStack[inputSlots.length];
-        for (int i = 0; i < inputSlots.length; i++) {
-            simulated[i] = entity.getInventorySlot(inputSlots[i]);
-        }
-        return simulated;
-    }
-
-    private int findMatchingAvailableIngredient(List<InventorySelection> available, RecipeIngredient ingredient,
-                                                ItemStack[] simulatedSlots) {
-        for (int i = 0; i < available.size(); i++) {
-            ItemStack item = available.get(i).item();
-            if (plugin.getCookingPotRecipes().matchesIngredient(item, ingredient) && canInsertIntoSimulatedSlots(simulatedSlots, item)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private boolean canInsertIntoSimulatedSlots(ItemStack[] slots, ItemStack item) {
-        if (slots == null || item == null || item.getType().isAir()) {
-            return false;
-        }
-        for (ItemStack slotItem : slots) {
-            if (slotItem != null && !slotItem.getType().isAir() && slotItem.isSimilar(item)
-                    && slotItem.getAmount() < slotItem.getMaxStackSize()) {
-                return true;
-            }
-        }
-        for (ItemStack slotItem : slots) {
-            if (slotItem == null || slotItem.getType().isAir()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void insertIntoSimulatedSlots(ItemStack[] slots, ItemStack item) {
-        if (slots == null || item == null || item.getType().isAir()) {
-            return;
-        }
-        int target = -1;
-        int amount = Integer.MAX_VALUE;
-        for (int i = 0; i < slots.length; i++) {
-            ItemStack slotItem = slots[i];
-            if (slotItem != null && !slotItem.getType().isAir()
-                    && (!slotItem.isSimilar(item) || slotItem.getAmount() >= slotItem.getMaxStackSize())) {
-                continue;
-            }
-            int count = slotItem == null || slotItem.getType().isAir() ? 0 : slotItem.getAmount();
-            if (count < amount) {
-                amount = count;
-                target = i;
-            }
-        }
-        if (target >= 0) {
-            ItemStack slotItem = slots[target];
-            if (slotItem == null || slotItem.getType().isAir()) {
-                slotItem = item.clone();
-                slotItem.setAmount(1);
-                slots[target] = slotItem;
-            } else {
-                slotItem.setAmount(slotItem.getAmount() + 1);
-            }
-        }
-    }
-
-    private InventorySelection selectRecipeContainerFromInventory(Player player, CookingPotRecipe recipe,
-                                                                  List<InventorySelection> reservedItems) {
-        if (recipe == null || !recipe.needsContainer()) {
-            return null;
-        }
-        ItemStack required = recipe.getContainer();
-        if (required == null || required.getType().isAir()) {
-            return null;
-        }
-        Map<Integer, Integer> reservedBySlot = new HashMap<>();
-        if (reservedItems != null) {
-            for (InventorySelection selection : reservedItems) {
-                reservedBySlot.merge(selection.slot(), 1, Integer::sum);
-            }
-        }
-        ItemStack[] contents = player.getInventory().getStorageContents();
-        for (int slot = 0; slot < contents.length; slot++) {
-            ItemStack item = contents[slot];
-            if (item == null || item.getType().isAir()) {
-                continue;
-            }
-            if (item.getAmount() <= reservedBySlot.getOrDefault(slot, 0)) {
-                continue;
-            }
-            if (sameRecipeItem(required, item)) {
-                ItemStack selected = item.clone();
-                selected.setAmount(1);
-                return new InventorySelection(slot, selected);
-            }
-        }
-        return null;
+    private FillResult notice(Player player, Component message) {
+        player.sendActionBar(message);
+        return new FillResult(false, FillButtonState.CHECK, message);
     }
 
     private boolean sameRecipeItem(ItemStack expected, ItemStack actual) {
@@ -432,13 +243,12 @@ final class CookingPotFiller {
         return expected.getType() == actual.getType();
     }
 
-    record InventorySelection(int slot, ItemStack item) {}
-
     enum FillButtonState {
+        CHECK("fill", "gui.recipe.fill_check"),
         READY("fill", "gui.recipe.fill_ready"),
         FILLED("fill-success", "gui.recipe.ingredients_filled"),
-        MISSING_INGREDIENTS("fill-missing", "gui.recipe.missing_ingredients"),
-        INVENTORY_FULL("fill-inventory-full", "gui.recipe.inventory_full");
+        INVENTORY_FULL("fill-inventory-full", "gui.recipe.inventory_full"),
+        MISSING_INGREDIENTS("fill-missing", "gui.recipe.missing_ingredients");
 
         private final String itemKey;
         private final String messageKey;
@@ -457,13 +267,5 @@ final class CookingPotFiller {
         }
     }
 
-    record FillResult(boolean returnToPot, FillButtonState buttonState) {
-        static FillResult returnToPot(FillButtonState buttonState) {
-            return new FillResult(true, buttonState);
-        }
-
-        static FillResult stay(FillButtonState buttonState) {
-            return new FillResult(false, buttonState);
-        }
-    }
+    record FillResult(boolean returnToPot, FillButtonState buttonState, Component notice) {}
 }

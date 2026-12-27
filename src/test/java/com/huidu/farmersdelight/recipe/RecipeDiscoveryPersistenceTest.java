@@ -8,6 +8,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Source;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Queue;
@@ -25,6 +28,138 @@ class RecipeDiscoveryPersistenceTest {
     private final YamlConfiguration config = new YamlConfiguration();
     private final Queue<Runnable> tasks = new ArrayDeque<>();
     @TempDir Path temp;
+
+    @Test
+    void refusedSecondBatchCompletesObserversOutsideManagerLock() {
+        var dispatch = new AtomicInteger();
+        var manager = new RecipeDiscoveryManager(null, store(), () -> config,
+                task -> dispatch.incrementAndGet() == 1 && tasks.offer(task), ignored -> {});
+        for (int i = 0; i < 64; i++) manager.prepareCommand(new UUID(0, i));
+        var last = new UUID(0, 64);
+        var result = manager.prepareCommand(last).thenApply(ok -> {
+            assertFalse(Thread.holdsLock(manager));
+            manager.releaseCommand(last);
+            return ok;
+        });
+        drain();
+        assertFalse(result.join());
+        assertEquals(0, manager.storageStatus().pending());
+        assertEquals(2, dispatch.get());
+    }
+
+    @Test
+    void successfulWriteDoesNotConcealAnOutstandingReadFailure() {
+        var storage = new RecipeDiscoveryStore(database(), legacy()) {
+            boolean reject;
+            @Override
+            Map<UUID, Set<String>> loadBatch(List<UUID> ids) throws IOException, SQLException {
+                if (reject) throw new SQLException("read failure");
+                return super.loadBatch(ids);
+            }
+        };
+        var manager = enabledManager(storage);
+        var first = UUID.randomUUID();
+        manager.join(first);
+        drain();
+        manager.unlock(first, TYPE, "stew");
+        storage.reject = true;
+        manager.join(UUID.randomUUID());
+        drain();
+        manager.save();
+        assertEquals(0, manager.storageStatus().dirty());
+        assertTrue(manager.storageStatus().failed());
+        storage.reject = false;
+        manager.join(UUID.randomUUID());
+        drain();
+        assertFalse(manager.storageStatus().failed());
+    }
+
+    @Test
+    void delayedLoadOnlyPublishesRealDiscoveriesOnce() throws Exception {
+        UUID player = UUID.randomUUID();
+        var db = store();
+        db.write(Map.of(player, Map.of(TYPE + " soup", true)));
+        var events = new ArrayList<String>();
+        config.set("enabled", true);
+        var manager = new RecipeDiscoveryManager(null, db, () -> config, tasks::offer,
+                event -> events.add(event.getRecipeId()));
+        manager.load();
+        manager.join(player);
+        var obtain = Source.OBTAIN;
+        assertFalse(manager.unlock(player, TYPE, "soup", obtain));
+        manager.unlock(player, TYPE, "stew", obtain);
+        manager.unlock(player, TYPE, "stew", obtain);
+        assertTrue(events.isEmpty());
+        manager.quit(player);
+        drain();
+        manager.save();
+        assertEquals(List.of("stew"), events);
+        assertEquals(Set.of(TYPE + " soup", TYPE + " stew"), db.load(player));
+        assertEquals(0, cacheSize(manager));
+    }
+
+    @Test
+    void earlyFlushAndQueuedWorkerShareOneBaselineAndOnlyPublishNetChanges() throws Exception {
+        UUID player = UUID.randomUUID();
+        var attempts = new AtomicInteger();
+        var storage = new RecipeDiscoveryStore(database(), legacy()) {
+            @Override
+            Map<UUID, Set<String>> loadBatch(List<UUID> ids) throws IOException, SQLException {
+                attempts.incrementAndGet();
+                return super.loadBatch(ids);
+            }
+        };
+        config.set("enabled", true);
+        var events = new ArrayList<String>();
+        var manager = new RecipeDiscoveryManager(null, storage, () -> config, tasks::offer,
+                event -> events.add(event.getRecipeId()));
+        manager.load();
+        manager.join(player);
+        var view = manager.pendingView(player);
+        manager.unlock(player, TYPE, "stew", Source.OBTAIN);
+        manager.lock(player, TYPE, "stew");
+        manager.unlock(player, TYPE, "soup");
+        manager.save();
+        assertTrue(view.join());
+        assertNull(manager.pendingView(player));
+        drain();
+        assertEquals(1, attempts.get());
+        assertEquals(List.of("soup"), events);
+        assertEquals(Set.of(TYPE + " soup"), store().load(player));
+        assertEquals(0, manager.storageStatus().dirty());
+    }
+
+    @Test
+    void failedBaselineRemainsDirtyUntilRepairedAndStaleWorkerCannotRetry() throws Exception {
+        UUID player = UUID.randomUUID();
+        var manager = enabledManager(store());
+        Files.writeString(legacy(), "invalid: ['bad']");
+        manager.join(player);
+        var pending = manager.pendingView(player);
+        manager.unlock(player, TYPE, "soup");
+        manager.save();
+        assertFalse(pending.join());
+        assertTrue(manager.storageStatus().failed());
+        assertEquals(1, manager.storageStatus().dirty());
+        Files.writeString(legacy(), player + ": ['" + TYPE + " fish']");
+        drain();
+        assertEquals(1, manager.storageStatus().dirty());
+        manager.save();
+        assertFalse(manager.storageStatus().failed());
+        assertEquals(Set.of(TYPE + " soup", TYPE + " fish"), store().load(player));
+    }
+
+    @Test
+    void refusedLoadReleasesCommandAndExplicitSaveStillFlushes() throws Exception {
+        UUID player = UUID.randomUUID();
+        var manager = new RecipeDiscoveryManager(null, store(), () -> config, ignored -> false, ignored -> {});
+        assertFalse(manager.prepareCommand(player).get(1, TimeUnit.SECONDS));
+        manager.unlock(player, TYPE, "soup");
+        manager.releaseCommand(player);
+        manager.save();
+        assertEquals(Set.of(TYPE + " soup"), store().load(player));
+        assertEquals(0, cacheSize(manager));
+    }
 
     @Test
     void importsLegacyOnceAndDoesNotResurrectADeletedUnlock() throws Exception {
@@ -189,8 +324,31 @@ class RecipeDiscoveryPersistenceTest {
     }
 
     @Test
+    void batchKeepsPlayerBaselinesAndDeferredChangesSeparate() throws Exception {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        var store = store();
+        store.write(Map.of(a, Map.of(TYPE + " soup", true), b, Map.of(TYPE + " fish", true)));
+        var manager = enabledManager(store);
+        manager.join(a);
+        manager.join(b);
+        manager.lock(a, TYPE, "soup");
+        manager.unlock(b, TYPE, "stew");
+        drain();
+        assertEquals(Set.of(), manager.unlockedOf(a, TYPE));
+        assertEquals(Set.of("fish", "stew"), manager.unlockedOf(b, TYPE));
+    }
+
+    @Test
     void aLoginBurstSharesOneLoadWorker() throws Exception {
-        var manager = enabledManager(store());
+        var batches = new ArrayList<Integer>();
+        var manager = enabledManager(new RecipeDiscoveryStore(database(), legacy()) {
+            @Override
+            Map<UUID, Set<String>> loadBatch(List<UUID> ids) throws IOException, SQLException {
+                batches.add(ids.size());
+                return super.loadBatch(ids);
+            }
+        });
         drain();
         for (int i = 0; i < 600; i++) {
             manager.join(new UUID(0, i));
@@ -200,6 +358,10 @@ class RecipeDiscoveryPersistenceTest {
         assertTrue(manager.prepareCommand(new UUID(0, 599)).isDone());
         manager.releaseCommand(new UUID(0, 599));
         assertEquals(600, cacheSize(manager));
+        assertEquals(10, batches.size());
+        assertEquals(24, batches.getLast());
+        assertEquals(600, batches.stream().mapToInt(Integer::intValue).sum());
+        assertTrue(batches.stream().allMatch(size -> size <= 64));
     }
 
     private RecipeDiscoveryManager enabledManager(RecipeDiscoveryStore store) {

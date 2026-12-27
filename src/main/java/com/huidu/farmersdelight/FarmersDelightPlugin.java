@@ -3,6 +3,7 @@ package com.huidu.farmersdelight;
 import com.huidu.farmersdelight.advancement.AddonAdvancementRegistry;
 import com.huidu.farmersdelight.advancement.AdvancementManager;
 import com.huidu.farmersdelight.advancement.AdvancementSystem;
+import com.huidu.farmersdelight.api.addon.FarmersDelightAddons;
 import com.huidu.farmersdelight.api.recipe.AddonRecipeFiles;
 import com.huidu.farmersdelight.api.rule.CropRules;
 import com.huidu.farmersdelight.api.rule.RecipeConditions;
@@ -464,6 +465,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        FarmersDelightAddons.clear();
         enabled = false;
         // The other plugin's runtime registries outlive this plugin: drop the tag source and the knives this
         // plugin contributed before its listeners and tasks are torn down.
@@ -498,7 +500,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // Order inside ListenerRegistry#stop: event delivery is detached before any listener state is torn
         // down, then the listeners' own tasks stop, then the world/chunk handlers detach.
         runDisableStep("plugin.disable_step_unregister_listeners", listeners::stop);
-        runDisableStep("plugin.disable_step_shutdown_statistics", gameplayStatistics::close);
+        runDisableStep("plugin.disable_step_begin_statistics_shutdown", gameplayStatistics::beginShutdown);
         runDisableStep("plugin.disable_step_clear_viewer_tracker", InventoryViewerTracker::clear);
         runDisableStep("plugin.disable_step_clear_burning_tracker", BurningDeathTracker::clear);
 
@@ -614,6 +616,11 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
             }
         });
 
+        // Statistics stopped accepting new increments at the start of shutdown. Give recipe, player and block
+        // persistence first use of the shared deadline, then wait for SQLite only with whatever remains.
+        runDisableStep("plugin.disable_step_shutdown_statistics",
+                () -> gameplayStatistics.finishShutdown(disableBudget()));
+
         // The pool drained above, so an editor save still counted here is one that budget could not finish:
         // report it rather than let it disappear with the plugin.
         int pendingEditorWrites = RecipeEditorView.pendingEditorWrites();
@@ -710,6 +717,10 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
     private void saveWorldBlockData(World world) {
         WorldDataPersistence.saveWorldBlockData(this, world);
+    }
+
+    public boolean isDatapackRestartPending() {
+        return datapackCoordinator != null && datapackCoordinator.restartPending();
     }
 
     public void queueDatapackReload(String reason) {
@@ -1111,7 +1122,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // Re-read the c: members declared by CraftEngine item settings; they are not part of common-tags.yml.
         CraftEngineTagBridge.refresh(this);
         refreshTagDependentRecipes();
-        // Refresh the exported vanilla-member tag data pack; Bukkit/Paper reloads it automatically.
+        // Paper discovers changed vanilla tag members on the next server start.
         listeners.refreshTagDatapack();
         logReloadEvent("plugin.tags_reloaded");
     }

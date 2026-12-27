@@ -1,0 +1,1245 @@
+lang#blocks:
+  en_us:
+    block_name:farmersdelight:acacia_cabinet: Acacia Cabinet
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Apple Pie
+    block_name:farmersdelight:attached_melon_stem: Attached Melon Stem
+    block_name:farmersdelight:attached_pumpkin_stem: Attached Pumpkin Stem
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Bamboo Cabinet
+    block_name:farmersdelight:basket: Basket
+    block_name:farmersdelight:beetroot_crate: Beetroot Crate
+    block_name:farmersdelight:beetroots: Beetroots
+    block_name:farmersdelight:birch_cabinet: Birch Cabinet
+    block_name:farmersdelight:brown_mushroom: Brown Mushroom
+    block_name:farmersdelight:brown_mushroom_colony: Brown Mushroom Colony
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:budding_tomatoes: Budding Tomato Vine
+    block_name:farmersdelight:cabbage_crate: Cabbage Crate
+    block_name:farmersdelight:cabbages: Cabbage
+    block_name:farmersdelight:canvas_rug: Canvas Rug
+    block_name:farmersdelight:carrot_crate: Carrot Crate
+    block_name:farmersdelight:carrots: Carrots
+    block_name:farmersdelight:cherry_cabinet: Cherry Cabinet
+    block_name:farmersdelight:chocolate_pie: Chocolate Pie
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Cooking Pot
+    block_name:farmersdelight:crimson_cabinet: Crimson Cabinet
+    block_name:farmersdelight:crimson_fence: Crimson Fence
+    block_name:farmersdelight:cutting_board: Cutting Board
+    block_name:farmersdelight:dark_oak_cabinet: Dark Oak Cabinet
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Full Tatami Mat
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Half Tatami Mat
+    block_name:farmersdelight:honey_glazed_ham_block: Honey Glazed Ham
+    block_name:farmersdelight:jungle_cabinet: Jungle Cabinet
+    block_name:farmersdelight:mangrove_cabinet: Mangrove Cabinet
+    block_name:farmersdelight:melon_stem: Melon Stem
+    block_name:farmersdelight:oak_cabinet: Oak Cabinet
+    block_name:farmersdelight:onion_crate: Onion Crate
+    block_name:farmersdelight:onions: Onions
+    block_name:farmersdelight:organic_compost: Organic Compost
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Potato Crate
+    block_name:farmersdelight:potatoes: Potatoes
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:pumpkin_stem: Pumpkin Stem
+    block_name:farmersdelight:red_mushroom: Red Mushroom
+    block_name:farmersdelight:red_mushroom_colony: Red Mushroom Colony
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice: Rice Crops
+    block_name:farmersdelight:rice_bag: Bag of Rice
+    block_name:farmersdelight:rice_bale: Rice Bale
+    block_name:farmersdelight:rice_roll_medley_block: Rice Roll Medley
+    block_name:farmersdelight:rich_soil: Rich Soil
+    block_name:farmersdelight:rich_soil_farmland: Rich Soil Farmland
+    block_name:farmersdelight:roast_chicken_block: Roast Chicken
+    block_name:farmersdelight:rope: Rope
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Safety Net
+    block_name:farmersdelight:sandy_shrub: Sandy Shrub
+    block_name:farmersdelight:shepherds_pie_block: Shepherd's Pie
+    block_name:farmersdelight:skillet: Skillet
+    block_name:farmersdelight:spruce_cabinet: Spruce Cabinet
+    block_name:farmersdelight:stove: Stove
+    block_name:farmersdelight:straw_bale: Straw Bale
+    block_name:farmersdelight:stuffed_pumpkin_block: Stuffed Pumpkin
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Sweet Berry Cheesecake
+    block_name:farmersdelight:tatami: Tatami Block
+    block_name:farmersdelight:tomato_crate: Tomato Crate
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:tomatoes: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Warped Cabinet
+    block_name:farmersdelight:wheat: Wheat
+    block_name:farmersdelight:wild_beetroots: Sea Beet
+    block_name:farmersdelight:wild_cabbages: Wild Cabbage
+    block_name:farmersdelight:wild_carrots: Wild Carrot
+    block_name:farmersdelight:wild_onions: Wild Onion
+    block_name:farmersdelight:wild_potatoes: Wild Potato
+    block_name:farmersdelight:wild_rice: Wild Rice
+    block_name:farmersdelight:wild_tomatoes: Tomato Shrub
+    block_name:farmersdelight:wooden_basket: Basket
+  zh_cn:
+    block_name:farmersdelight:acacia_cabinet: 金合欢木橱柜
+    block_name:farmersdelight:apple_crate: 箱装苹果
+    block_name:farmersdelight:apple_pie: 苹果派
+    block_name:farmersdelight:attached_melon_stem: 结果的西瓜茎
+    block_name:farmersdelight:attached_pumpkin_stem: 结果的南瓜茎
+    block_name:farmersdelight:bamboo_basket: 竹篮
+    block_name:farmersdelight:bamboo_cabinet: 竹橱柜
+    block_name:farmersdelight:basket: 篮子
+    block_name:farmersdelight:beetroot_crate: 箱装甜菜根
+    block_name:farmersdelight:beetroots: 甜菜根
+    block_name:farmersdelight:birch_cabinet: 白桦木橱柜
+    block_name:farmersdelight:brown_mushroom: 棕色蘑菇
+    block_name:farmersdelight:brown_mushroom_colony: 棕色蘑菇菌落
+    block_name:farmersdelight:brown_mushroom_crate: 箱装棕色蘑菇
+    block_name:farmersdelight:budding_tomatoes: 萌芽的番茄藤蔓
+    block_name:farmersdelight:cabbage_crate: 箱装卷心菜
+    block_name:farmersdelight:cabbages: 卷心菜
+    block_name:farmersdelight:canvas_rug: 粗布毯
+    block_name:farmersdelight:carrot_crate: 箱装胡萝卜
+    block_name:farmersdelight:carrots: 胡萝卜
+    block_name:farmersdelight:cherry_cabinet: 樱花木橱柜
+    block_name:farmersdelight:chocolate_pie: 巧克力派
+    block_name:farmersdelight:chorus_fruit_crate: 箱装紫颂果
+    block_name:farmersdelight:cocoa_beans_bag: 袋装可可豆
+    block_name:farmersdelight:cooking_pot: 厨锅
+    block_name:farmersdelight:crimson_cabinet: 绯红木橱柜
+    block_name:farmersdelight:crimson_fence: 绯红木栅栏
+    block_name:farmersdelight:cutting_board: 砧板
+    block_name:farmersdelight:dark_oak_cabinet: 深色橡木橱柜
+    block_name:farmersdelight:egg_carton: 蛋盒
+    block_name:farmersdelight:full_tatami_mat: 长榻榻米垫
+    block_name:farmersdelight:gleaming_salad_block: 闪亮沙拉
+    block_name:farmersdelight:glow_berries_bag: 袋装发光浆果
+    block_name:farmersdelight:golden_apple_crate: 箱装金苹果
+    block_name:farmersdelight:golden_carrot_crate: 箱装金胡萝卜
+    block_name:farmersdelight:half_tatami_mat: 短榻榻米垫
+    block_name:farmersdelight:honey_glazed_ham_block: 蜜汁火腿
+    block_name:farmersdelight:jungle_cabinet: 丛林木橱柜
+    block_name:farmersdelight:mangrove_cabinet: 红树木橱柜
+    block_name:farmersdelight:melon_stem: 西瓜茎
+    block_name:farmersdelight:oak_cabinet: 橡木橱柜
+    block_name:farmersdelight:onion_crate: 箱装洋葱
+    block_name:farmersdelight:onions: 洋葱
+    block_name:farmersdelight:organic_compost: 有机堆肥
+    block_name:farmersdelight:pale_oak_cabinet: 苍白橡木厨柜
+    block_name:farmersdelight:potato_crate: 箱装马铃薯
+    block_name:farmersdelight:potatoes: 马铃薯
+    block_name:farmersdelight:pumpkin_pie: 南瓜派
+    block_name:farmersdelight:pumpkin_stem: 南瓜茎
+    block_name:farmersdelight:red_mushroom: 红色蘑菇
+    block_name:farmersdelight:red_mushroom_colony: 红色蘑菇菌落
+    block_name:farmersdelight:red_mushroom_crate: 箱装红色蘑菇
+    block_name:farmersdelight:rice: 稻米
+    block_name:farmersdelight:rice_bag: 袋装稻米
+    block_name:farmersdelight:rice_bale: 稻穗捆
+    block_name:farmersdelight:rice_roll_medley_block: 寿司拼盘
+    block_name:farmersdelight:rich_soil: 沃土
+    block_name:farmersdelight:rich_soil_farmland: 沃土耕地
+    block_name:farmersdelight:roast_chicken_block: 烤鸡
+    block_name:farmersdelight:rope: 绳子
+    block_name:farmersdelight:rope_fence: 绳栅栏
+    block_name:farmersdelight:rope_fence_gate: 绳栅栏门
+    block_name:farmersdelight:safety_net: 安全网
+    block_name:farmersdelight:sandy_shrub: 沙生灌木
+    block_name:farmersdelight:shepherds_pie_block: 牧羊人派
+    block_name:farmersdelight:skillet: 煎锅
+    block_name:farmersdelight:spruce_cabinet: 云杉木橱柜
+    block_name:farmersdelight:stove: 炉灶
+    block_name:farmersdelight:straw_bale: 草捆
+    block_name:farmersdelight:stuffed_pumpkin_block: 填馅南瓜
+    block_name:farmersdelight:sweet_berries_bag: 袋装甜浆果
+    block_name:farmersdelight:sweet_berry_cheesecake: 甜浆果芝士派
+    block_name:farmersdelight:tatami: 榻榻米方块
+    block_name:farmersdelight:tomato_crate: 箱装番茄
+    block_name:farmersdelight:tomato_crop_on_rope: 番茄爬藤
+    block_name:farmersdelight:tomatoes: 番茄藤蔓
+    block_name:farmersdelight:warped_cabinet: 诡异木橱柜
+    block_name:farmersdelight:wheat: 小麦
+    block_name:farmersdelight:wild_beetroots: 海甜菜
+    block_name:farmersdelight:wild_cabbages: 野生卷心菜
+    block_name:farmersdelight:wild_carrots: 野生胡萝卜
+    block_name:farmersdelight:wild_onions: 野生洋葱
+    block_name:farmersdelight:wild_potatoes: 野生马铃薯
+    block_name:farmersdelight:wild_rice: 野生稻米
+    block_name:farmersdelight:wild_tomatoes: 番茄灌木
+    block_name:farmersdelight:wooden_basket: 木篮
+  de_de:
+    block_name:farmersdelight:acacia_cabinet: Akazienholzküchenschrank
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Apfelkuchen
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Bambusküchenschrank
+    block_name:farmersdelight:basket: Korb
+    block_name:farmersdelight:beetroot_crate: Rote-Beete-Kiste
+    block_name:farmersdelight:birch_cabinet: Birkenholzküchenschrank
+    block_name:farmersdelight:brown_mushroom_colony: Braune Pilzkolonie
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Weißkohlkiste
+    block_name:farmersdelight:canvas_rug: Leinen Teppich
+    block_name:farmersdelight:carrot_crate: Karrotenkiste
+    block_name:farmersdelight:cherry_cabinet: Kirschholzküchenschrank
+    block_name:farmersdelight:chocolate_pie: Schokokuchen
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Kochtopf
+    block_name:farmersdelight:crimson_cabinet: Karmesinholzküchenschrank
+    block_name:farmersdelight:cutting_board: Schneidebrett
+    block_name:farmersdelight:dark_oak_cabinet: Schwarzeichenholzküchenschrank
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Volle Tatamimatte
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Halbe Tatamimatte
+    block_name:farmersdelight:honey_glazed_ham_block: Honigglasierter Schinken
+    block_name:farmersdelight:jungle_cabinet: Tropenholzküchenschrank
+    block_name:farmersdelight:mangrove_cabinet: Mangrovenholzküchenschrank
+    block_name:farmersdelight:oak_cabinet: Eichenholzküchenschrank
+    block_name:farmersdelight:onion_crate: Zwiebelkiste
+    block_name:farmersdelight:organic_compost: Organischer Kompost
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Kartoffelkiste
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Rote Pilzkolonie
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Reissack
+    block_name:farmersdelight:rice_bale: Reisbündel
+    block_name:farmersdelight:rice_roll_medley_block: Gemischte Reisrollen
+    block_name:farmersdelight:rich_soil: Reichhaltige Erde
+    block_name:farmersdelight:rich_soil_farmland: Reichhaltiger Ackerboden
+    block_name:farmersdelight:roast_chicken_block: Backhähnchen
+    block_name:farmersdelight:rope: Strohseil
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Sicherheitsnetz
+    block_name:farmersdelight:sandy_shrub: Sandstrauch
+    block_name:farmersdelight:shepherds_pie_block: Hirtenkuchen
+    block_name:farmersdelight:skillet: Bratpfanne
+    block_name:farmersdelight:spruce_cabinet: Fichtenholzküchenschrank
+    block_name:farmersdelight:stove: Herd
+    block_name:farmersdelight:straw_bale: Strohbündel
+    block_name:farmersdelight:stuffed_pumpkin_block: Gefüllter Kürbis
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Süßbeerenkäsekuchen
+    block_name:farmersdelight:tatami: Tatamiblock
+    block_name:farmersdelight:tomato_crate: Tomatenkiste
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Wirrholzküchenschrank
+    block_name:farmersdelight:wild_beetroots: Wildrüben
+    block_name:farmersdelight:wild_cabbages: Wildweißkohl
+    block_name:farmersdelight:wild_carrots: Wildkarotten
+    block_name:farmersdelight:wild_onions: Wildzwiebel
+    block_name:farmersdelight:wild_potatoes: Wildkartoffeln
+    block_name:farmersdelight:wild_rice: Wildreis
+    block_name:farmersdelight:wild_tomatoes: Tomatenstrauch
+    block_name:farmersdelight:wooden_basket: Korb
+  es_es:
+    block_name:farmersdelight:acacia_cabinet: Despensa de acacia
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Tarta de manzana
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Despensa de bambú
+    block_name:farmersdelight:basket: Cesta
+    block_name:farmersdelight:beetroot_crate: Cajón de remolacha
+    block_name:farmersdelight:birch_cabinet: Despensa de abedul
+    block_name:farmersdelight:brown_mushroom_colony: Colonia de champiñones marrones
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Cajón de coles
+    block_name:farmersdelight:canvas_rug: Alfombra de tela
+    block_name:farmersdelight:carrot_crate: Cajón de zanahorias
+    block_name:farmersdelight:cherry_cabinet: Despensa de cerezo
+    block_name:farmersdelight:chocolate_pie: Pastel de chocolate
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Olla
+    block_name:farmersdelight:crimson_cabinet: Despensa carmesí
+    block_name:farmersdelight:cutting_board: Tabla de picar
+    block_name:farmersdelight:dark_oak_cabinet: Despensa de roble oscuro
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Tatami completo
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Medio tatami
+    block_name:farmersdelight:honey_glazed_ham_block: Jamón glaseado con miel
+    block_name:farmersdelight:jungle_cabinet: Despensa de jungla
+    block_name:farmersdelight:mangrove_cabinet: Despensa de mangle
+    block_name:farmersdelight:oak_cabinet: Despensa de roble
+    block_name:farmersdelight:onion_crate: Cajón de cebollas
+    block_name:farmersdelight:organic_compost: Abono orgánico
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Cajón de patatas
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Colonia de champiñones rojos
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Saco de arroz
+    block_name:farmersdelight:rice_bale: Paca de arroz
+    block_name:farmersdelight:rice_roll_medley_block: Rollos de arroz
+    block_name:farmersdelight:rich_soil: Suelo rico
+    block_name:farmersdelight:rich_soil_farmland: Tierras de cultivo de suelo rico
+    block_name:farmersdelight:roast_chicken_block: Pollo asado
+    block_name:farmersdelight:rope: Cuerda
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Red de seguridad
+    block_name:farmersdelight:sandy_shrub: Arbusto arenoso
+    block_name:farmersdelight:shepherds_pie_block: Pastel de pastor
+    block_name:farmersdelight:skillet: Sartén
+    block_name:farmersdelight:spruce_cabinet: Despensa de abeto
+    block_name:farmersdelight:stove: Parrilla
+    block_name:farmersdelight:straw_bale: Paca de paja
+    block_name:farmersdelight:stuffed_pumpkin_block: Calabaza rellena
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Tarta de bayas dulces
+    block_name:farmersdelight:tatami: Tatami
+    block_name:farmersdelight:tomato_crate: Cajón de tomates
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Despensa distorsionada
+    block_name:farmersdelight:wild_beetroots: Remolacha de mar silvestre
+    block_name:farmersdelight:wild_cabbages: Col silvestre
+    block_name:farmersdelight:wild_carrots: Zanahoria silvestre
+    block_name:farmersdelight:wild_onions: Cebolla silvestre
+    block_name:farmersdelight:wild_potatoes: Patata silvestre
+    block_name:farmersdelight:wild_rice: Arroz silvestre
+    block_name:farmersdelight:wild_tomatoes: Vides de tomate silvestre
+    block_name:farmersdelight:wooden_basket: Cesta
+  es_mx:
+    block_name:farmersdelight:acacia_cabinet: Gabinete de acacia
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Pastel de manzana
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Gabinete de bambú
+    block_name:farmersdelight:basket: Canasta
+    block_name:farmersdelight:beetroot_crate: Caja de betabeles
+    block_name:farmersdelight:birch_cabinet: Gabinete de abedul
+    block_name:farmersdelight:brown_mushroom_colony: Colonia de hongos cafés
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Caja de repollos
+    block_name:farmersdelight:canvas_rug: Alfombra de lienzo
+    block_name:farmersdelight:carrot_crate: Caja de zanahorias
+    block_name:farmersdelight:cherry_cabinet: Gabinete de cerezo
+    block_name:farmersdelight:chocolate_pie: Pastel de chocolate
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Olla para cocer
+    block_name:farmersdelight:crimson_cabinet: Gabinete carmesí
+    block_name:farmersdelight:cutting_board: Tabla para cortar
+    block_name:farmersdelight:dark_oak_cabinet: Gabinete de roble oscuro
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Tatami completo
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Medio tatami
+    block_name:farmersdelight:honey_glazed_ham_block: Jamón ahumado con miel
+    block_name:farmersdelight:jungle_cabinet: Gabinete de jungla
+    block_name:farmersdelight:mangrove_cabinet: Gabinete de mangle
+    block_name:farmersdelight:oak_cabinet: Gabinete de roble
+    block_name:farmersdelight:onion_crate: Caja de cebollas
+    block_name:farmersdelight:organic_compost: Abono orgánico
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Caja de papas
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Colonia de hongos rojos
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Bolsa de arroz
+    block_name:farmersdelight:rice_bale: Paca de arroz
+    block_name:farmersdelight:rice_roll_medley_block: Mezcla de rollos de arroz
+    block_name:farmersdelight:rich_soil: Tierra enriquecida
+    block_name:farmersdelight:rich_soil_farmland: Tierra para sembrar enriquecida
+    block_name:farmersdelight:roast_chicken_block: Pollo asado
+    block_name:farmersdelight:rope: Cuerda
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Red de seguridad
+    block_name:farmersdelight:sandy_shrub: Arbusto arenoso
+    block_name:farmersdelight:shepherds_pie_block: Pastel al pastor
+    block_name:farmersdelight:skillet: Sartén
+    block_name:farmersdelight:spruce_cabinet: Gabinete de abeto
+    block_name:farmersdelight:stove: Parrilla
+    block_name:farmersdelight:straw_bale: Paca de paja
+    block_name:farmersdelight:stuffed_pumpkin_block: Calabaza rellena
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Pastel de bayas dulces
+    block_name:farmersdelight:tatami: Bloque tatami
+    block_name:farmersdelight:tomato_crate: Caja de tomates
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Gabinete retorcido
+    block_name:farmersdelight:wild_beetroots: Betabel silvestre
+    block_name:farmersdelight:wild_cabbages: Repollo silvestre
+    block_name:farmersdelight:wild_carrots: Zanahoria silvestre
+    block_name:farmersdelight:wild_onions: Cebolla silvestre
+    block_name:farmersdelight:wild_potatoes: Papa silvestre
+    block_name:farmersdelight:wild_rice: Arroz silvestre
+    block_name:farmersdelight:wild_tomatoes: Planta de tomate silvestre
+    block_name:farmersdelight:wooden_basket: Canasta
+  fr_fr:
+    block_name:farmersdelight:acacia_cabinet: Armoire en acacia
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Tarte aux pommes
+    block_name:farmersdelight:bamboo_basket: Panier de bambou
+    block_name:farmersdelight:bamboo_cabinet: Armoire en bambou
+    block_name:farmersdelight:basket: Panier
+    block_name:farmersdelight:beetroot_crate: Caisse de betteraves
+    block_name:farmersdelight:birch_cabinet: Armoire en boulot
+    block_name:farmersdelight:brown_mushroom_colony: Colonie de champignons bruns
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Caisse de choux
+    block_name:farmersdelight:canvas_rug: Tapis en toile
+    block_name:farmersdelight:carrot_crate: Caisse de carottes
+    block_name:farmersdelight:cherry_cabinet: Armoire en cerisier
+    block_name:farmersdelight:chocolate_pie: Tarte au chocolat
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Marmite
+    block_name:farmersdelight:crimson_cabinet: Armoire en carmin
+    block_name:farmersdelight:cutting_board: Planche à découper
+    block_name:farmersdelight:dark_oak_cabinet: Armoire en chêne noir
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Tatami
+    block_name:farmersdelight:gleaming_salad_block: Salade luisante
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Demi Tatami
+    block_name:farmersdelight:honey_glazed_ham_block: Jambon laqué au miel
+    block_name:farmersdelight:jungle_cabinet: Armoire en acajou
+    block_name:farmersdelight:mangrove_cabinet: Armoire en palétuvier
+    block_name:farmersdelight:oak_cabinet: Armoire en chêne
+    block_name:farmersdelight:onion_crate: Caisse d'oignons
+    block_name:farmersdelight:organic_compost: Composte organique
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Caisse de pommes de terre
+    block_name:farmersdelight:pumpkin_pie: Tarte à la citrouille
+    block_name:farmersdelight:red_mushroom_colony: Colonie de champignons rouges
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Sac de riz
+    block_name:farmersdelight:rice_bale: Ballot de riz
+    block_name:farmersdelight:rice_roll_medley_block: Assortiment de rouleaux de riz
+    block_name:farmersdelight:rich_soil: Terre fertile
+    block_name:farmersdelight:rich_soil_farmland: Terre fertile labourée
+    block_name:farmersdelight:roast_chicken_block: Poulet rôti
+    block_name:farmersdelight:rope: Corde
+    block_name:farmersdelight:rope_fence: Barrière de corde
+    block_name:farmersdelight:rope_fence_gate: Portillon de corde
+    block_name:farmersdelight:safety_net: Filet
+    block_name:farmersdelight:sandy_shrub: Arbuste sablonneux
+    block_name:farmersdelight:shepherds_pie_block: Pâté chinois
+    block_name:farmersdelight:skillet: Poêle à frire
+    block_name:farmersdelight:spruce_cabinet: Armoire en sapin
+    block_name:farmersdelight:stove: Four
+    block_name:farmersdelight:straw_bale: Botte de paille
+    block_name:farmersdelight:stuffed_pumpkin_block: Citrouille farcie
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Cheesecake aux fruits rouges
+    block_name:farmersdelight:tatami: Bloc de tatami
+    block_name:farmersdelight:tomato_crate: Caisse de tomates
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Armoire en biscornu
+    block_name:farmersdelight:wild_beetroots: Betterave sauvage
+    block_name:farmersdelight:wild_cabbages: Chou sauvage
+    block_name:farmersdelight:wild_carrots: Carotte sauvage
+    block_name:farmersdelight:wild_onions: Oignon sauvage
+    block_name:farmersdelight:wild_potatoes: Pomme de terre sauvage
+    block_name:farmersdelight:wild_rice: Riz sauvage
+    block_name:farmersdelight:wild_tomatoes: Tomate sauvage
+    block_name:farmersdelight:wooden_basket: Panier
+  it_it:
+    block_name:farmersdelight:acacia_cabinet: Dispensa di acacia
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Torta di mele
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Dispensa di bambù
+    block_name:farmersdelight:basket: Cesto
+    block_name:farmersdelight:beetroot_crate: Cassa di barbabietole
+    block_name:farmersdelight:birch_cabinet: Dispensa di betulla
+    block_name:farmersdelight:brown_mushroom_colony: Colonia di funghi marroni
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Cassa di cavoli
+    block_name:farmersdelight:canvas_rug: Tappeto di tela
+    block_name:farmersdelight:carrot_crate: Cassa di carote
+    block_name:farmersdelight:cherry_cabinet: Dispensa di ciliegio
+    block_name:farmersdelight:chocolate_pie: Torta di cioccolato
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Pentola
+    block_name:farmersdelight:crimson_cabinet: Dispensa cremisi
+    block_name:farmersdelight:cutting_board: Tagliere
+    block_name:farmersdelight:dark_oak_cabinet: Dispensa di quercia scura
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Tappeto tatami intero
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Tappeto tatami a metà
+    block_name:farmersdelight:honey_glazed_ham_block: Prosciutto glassato al miele
+    block_name:farmersdelight:jungle_cabinet: Dispensa della giungla
+    block_name:farmersdelight:mangrove_cabinet: Dispensa di mangrovie
+    block_name:farmersdelight:oak_cabinet: Dispensa di quercia
+    block_name:farmersdelight:onion_crate: Cassa di cipolle
+    block_name:farmersdelight:organic_compost: Composto organico
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Cassa di patate
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Colonia di funghi rossi
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Sacco di riso
+    block_name:farmersdelight:rice_bale: Balla di riso
+    block_name:farmersdelight:rice_roll_medley_block: Rotoli di riso misti
+    block_name:farmersdelight:rich_soil: Terra fertile
+    block_name:farmersdelight:rich_soil_farmland: Terra fertile zappata
+    block_name:farmersdelight:roast_chicken_block: Pollo arrosto
+    block_name:farmersdelight:rope: Corda
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Rete di sicurezza
+    block_name:farmersdelight:sandy_shrub: Arbusto sabbioso
+    block_name:farmersdelight:shepherds_pie_block: Pasticcio di patate
+    block_name:farmersdelight:skillet: Padella
+    block_name:farmersdelight:spruce_cabinet: Dispensa di abete
+    block_name:farmersdelight:stove: Fornello
+    block_name:farmersdelight:straw_bale: Balla di paglia
+    block_name:farmersdelight:stuffed_pumpkin_block: Zucca ripiena
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Cheesecake di bacche dolci
+    block_name:farmersdelight:tatami: Blocco di tatami
+    block_name:farmersdelight:tomato_crate: Cassa di pomodori
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Dispensa distorta
+    block_name:farmersdelight:wild_beetroots: Barbabietola di mare
+    block_name:farmersdelight:wild_cabbages: Cavolo selvatico
+    block_name:farmersdelight:wild_carrots: Carote selvatiche
+    block_name:farmersdelight:wild_onions: Cipolle selvatiche
+    block_name:farmersdelight:wild_potatoes: Patate selvatiche
+    block_name:farmersdelight:wild_rice: Riso selvatico
+    block_name:farmersdelight:wild_tomatoes: Arbusto di pomodoro
+    block_name:farmersdelight:wooden_basket: Cesto
+  ja_jp:
+    block_name:farmersdelight:acacia_cabinet: アカシアの戸棚
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: アップルパイ
+    block_name:farmersdelight:bamboo_basket: 竹のかご
+    block_name:farmersdelight:bamboo_cabinet: 竹の戸棚
+    block_name:farmersdelight:basket: かご
+    block_name:farmersdelight:beetroot_crate: ビートルート入り木箱
+    block_name:farmersdelight:birch_cabinet: シラカバの戸棚
+    block_name:farmersdelight:brown_mushroom_colony: 群生した茶色のキノコ
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: キャベツ入り木箱
+    block_name:farmersdelight:canvas_rug: キャンバスのカーペット
+    block_name:farmersdelight:carrot_crate: ニンジン入り木箱
+    block_name:farmersdelight:cherry_cabinet: サクラの戸棚
+    block_name:farmersdelight:chocolate_pie: チョコレートパイ
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: 鍋
+    block_name:farmersdelight:crimson_cabinet: 真紅の戸棚
+    block_name:farmersdelight:cutting_board: まな板
+    block_name:farmersdelight:dark_oak_cabinet: ダークオークの戸棚
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: 畳
+    block_name:farmersdelight:gleaming_salad_block: キラキラサラダ
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: 半畳
+    block_name:farmersdelight:honey_glazed_ham_block: ハニーグレイズドハム
+    block_name:farmersdelight:jungle_cabinet: ジャングルの戸棚
+    block_name:farmersdelight:mangrove_cabinet: マングローブの戸棚
+    block_name:farmersdelight:oak_cabinet: オークの戸棚
+    block_name:farmersdelight:onion_crate: タマネギ入り木箱
+    block_name:farmersdelight:organic_compost: 有機コンポスト
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: ジャガイモ入り木箱
+    block_name:farmersdelight:pumpkin_pie: パンプキンパイ
+    block_name:farmersdelight:red_mushroom_colony: 群生した赤色のキノコ
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: 米袋
+    block_name:farmersdelight:rice_bale: 稲の俵
+    block_name:farmersdelight:rice_roll_medley_block: 寿司の盛り合わせ
+    block_name:farmersdelight:rich_soil: 肥沃な土
+    block_name:farmersdelight:rich_soil_farmland: 肥沃な耕地
+    block_name:farmersdelight:roast_chicken_block: ローストチキン
+    block_name:farmersdelight:rope: ロープ
+    block_name:farmersdelight:rope_fence: ロープのフェンス
+    block_name:farmersdelight:rope_fence_gate: ロープのフェンスゲート
+    block_name:farmersdelight:safety_net: 安全ネット
+    block_name:farmersdelight:sandy_shrub: 砂地の草
+    block_name:farmersdelight:shepherds_pie_block: シェパーズパイ
+    block_name:farmersdelight:skillet: フライパン
+    block_name:farmersdelight:spruce_cabinet: トウヒの戸棚
+    block_name:farmersdelight:stove: コンロ
+    block_name:farmersdelight:straw_bale: 藁の俵
+    block_name:farmersdelight:stuffed_pumpkin_block: スタッフドパンプキン
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: スイートベリーチーズケーキ
+    block_name:farmersdelight:tatami: 畳ブロック
+    block_name:farmersdelight:tomato_crate: トマト入り木箱
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: 歪んだ戸棚
+    block_name:farmersdelight:wild_beetroots: シービート
+    block_name:farmersdelight:wild_cabbages: 野生のキャベツ
+    block_name:farmersdelight:wild_carrots: 野生のニンジン
+    block_name:farmersdelight:wild_onions: 野生のタマネギ
+    block_name:farmersdelight:wild_potatoes: 野生のジャガイモ
+    block_name:farmersdelight:wild_rice: 野生の稲
+    block_name:farmersdelight:wild_tomatoes: トマトの低木
+    block_name:farmersdelight:wooden_basket: かご
+  ko_kr:
+    block_name:farmersdelight:acacia_cabinet: 아카시아나무 식료품 선반
+    block_name:farmersdelight:apple_crate: 사과 상자
+    block_name:farmersdelight:apple_pie: 사과 파이
+    block_name:farmersdelight:bamboo_basket: 대나무 바구니
+    block_name:farmersdelight:bamboo_cabinet: 대나무 식료품 선반
+    block_name:farmersdelight:basket: 바구니
+    block_name:farmersdelight:beetroot_crate: 비트 상자
+    block_name:farmersdelight:birch_cabinet: 자작나무 식료품 선반
+    block_name:farmersdelight:brown_mushroom_colony: 갈색 버섯 군집
+    block_name:farmersdelight:brown_mushroom_crate: 갈색 버섯 상자
+    block_name:farmersdelight:budding_tomatoes: 토마토 꽃
+    block_name:farmersdelight:cabbage_crate: 양배추 상자
+    block_name:farmersdelight:cabbages: 양배추
+    block_name:farmersdelight:canvas_rug: 천 깔개
+    block_name:farmersdelight:carrot_crate: 당근 상자
+    block_name:farmersdelight:cherry_cabinet: 벚나무 식료품 선반
+    block_name:farmersdelight:chocolate_pie: 초콜릿 파이
+    block_name:farmersdelight:chorus_fruit_crate: 후렴과 상자
+    block_name:farmersdelight:cocoa_beans_bag: 코코아 콩 자루
+    block_name:farmersdelight:cooking_pot: 조리용 냄비
+    block_name:farmersdelight:crimson_cabinet: 진홍빛 식료품 선반
+    block_name:farmersdelight:cutting_board: 도마
+    block_name:farmersdelight:dark_oak_cabinet: 짙은 참나무 식료품 선반
+    block_name:farmersdelight:egg_carton: 계란 판
+    block_name:farmersdelight:full_tatami_mat: 다다미 매트
+    block_name:farmersdelight:gleaming_salad_block: 빛나는 샐러드
+    block_name:farmersdelight:glow_berries_bag: 발광 열매 자루
+    block_name:farmersdelight:golden_apple_crate: 황금 사과 상자
+    block_name:farmersdelight:golden_carrot_crate: 황금 당근 상자
+    block_name:farmersdelight:half_tatami_mat: 다다미 반 매트
+    block_name:farmersdelight:honey_glazed_ham_block: 꿀 바른 햄
+    block_name:farmersdelight:jungle_cabinet: 정글나무 식료품 선반
+    block_name:farmersdelight:mangrove_cabinet: 맹그로브나무 식료품 선반
+    block_name:farmersdelight:oak_cabinet: 참나무 식료품 선반
+    block_name:farmersdelight:onion_crate: 양파 상자
+    block_name:farmersdelight:onions: 양파
+    block_name:farmersdelight:organic_compost: 유기농 퇴비
+    block_name:farmersdelight:pale_oak_cabinet: 옅은 참나무 식료품 선반
+    block_name:farmersdelight:potato_crate: 감자 상자
+    block_name:farmersdelight:pumpkin_pie: 호박 파이
+    block_name:farmersdelight:red_mushroom_colony: 빨간색 버섯 군집
+    block_name:farmersdelight:red_mushroom_crate: 빨간 버섯 상자
+    block_name:farmersdelight:rice: 벼
+    block_name:farmersdelight:rice_bag: 쌀 자루
+    block_name:farmersdelight:rice_bale: 볏짚 더미
+    block_name:farmersdelight:rice_roll_medley_block: 모듬 초밥
+    block_name:farmersdelight:rich_soil: 기름진 흙
+    block_name:farmersdelight:rich_soil_farmland: 기름진 경작지
+    block_name:farmersdelight:roast_chicken_block: 로스트 치킨
+    block_name:farmersdelight:rope: 밧줄
+    block_name:farmersdelight:rope_fence: 밧줄 울타리
+    block_name:farmersdelight:rope_fence_gate: 밧줄 울타리 문
+    block_name:farmersdelight:safety_net: 안전 망
+    block_name:farmersdelight:sandy_shrub: 거친 관목
+    block_name:farmersdelight:shepherds_pie_block: 셰퍼드 파이
+    block_name:farmersdelight:skillet: 프라이팬
+    block_name:farmersdelight:spruce_cabinet: 가문비나무 식료품 선반
+    block_name:farmersdelight:stove: 난로
+    block_name:farmersdelight:straw_bale: 지푸라기 묶음
+    block_name:farmersdelight:stuffed_pumpkin_block: 속 채운 호박
+    block_name:farmersdelight:sweet_berries_bag: 달콤한 열매 자루
+    block_name:farmersdelight:sweet_berry_cheesecake: 달콤한 열매 치즈케이크
+    block_name:farmersdelight:tatami: 다다미 블록
+    block_name:farmersdelight:tomato_crate: 토마토 상자
+    block_name:farmersdelight:tomato_crop_on_rope: 줄에 매달린 토마토 덩굴
+    block_name:farmersdelight:tomatoes: 토마토
+    block_name:farmersdelight:warped_cabinet: 뒤틀린 식료품 선반
+    block_name:farmersdelight:wild_beetroots: 야생 비트
+    block_name:farmersdelight:wild_cabbages: 야생 양배추
+    block_name:farmersdelight:wild_carrots: 야생 당근
+    block_name:farmersdelight:wild_onions: 야생 양파
+    block_name:farmersdelight:wild_potatoes: 야생 감자
+    block_name:farmersdelight:wild_rice: 야생 벼
+    block_name:farmersdelight:wild_tomatoes: 야생 토마토
+    block_name:farmersdelight:wooden_basket: 나무 바구니
+  nl_nl:
+    block_name:farmersdelight:acacia_cabinet: Acacia Kastje
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Appeltaart
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Bamboo Cabinet
+    block_name:farmersdelight:basket: Mand
+    block_name:farmersdelight:beetroot_crate: Bietenkrat
+    block_name:farmersdelight:birch_cabinet: Berken Kastje
+    block_name:farmersdelight:brown_mushroom_colony: Bruine Paddenstoelenkolonie
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Kolenkrat
+    block_name:farmersdelight:canvas_rug: Canvas Tapijt
+    block_name:farmersdelight:carrot_crate: Wortelenkrat
+    block_name:farmersdelight:cherry_cabinet: Cherry Cabinet
+    block_name:farmersdelight:chocolate_pie: Chocoladetaart
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Kookpot
+    block_name:farmersdelight:crimson_cabinet: Karmijnrode Kastje
+    block_name:farmersdelight:cutting_board: Snijplank
+    block_name:farmersdelight:dark_oak_cabinet: Donkereiken Kastje
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Volledige Tatami Mat
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Halve Tatami Mat
+    block_name:farmersdelight:honey_glazed_ham_block: Honing Geglazuurde Ham
+    block_name:farmersdelight:jungle_cabinet: Junglehouten Kastje
+    block_name:farmersdelight:mangrove_cabinet: Mangrove Cabinet
+    block_name:farmersdelight:oak_cabinet: Eiken Kastje
+    block_name:farmersdelight:onion_crate: Uienkrat
+    block_name:farmersdelight:organic_compost: Organisch Compost
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Aardappelenkrat
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Rode Paddenstoelenkolonie
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Zak Rijst
+    block_name:farmersdelight:rice_bale: Rijstbaal
+    block_name:farmersdelight:rice_roll_medley_block: Rice Roll Medley
+    block_name:farmersdelight:rich_soil: Rijke Bodem
+    block_name:farmersdelight:rich_soil_farmland: Rijke Bodem Landbouwgrond
+    block_name:farmersdelight:roast_chicken_block: Gebraden Kip
+    block_name:farmersdelight:rope: Touw
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Veiligheidsnet
+    block_name:farmersdelight:sandy_shrub: Sandy Shrub
+    block_name:farmersdelight:shepherds_pie_block: Gehakt met Puree
+    block_name:farmersdelight:skillet: Koekenpan
+    block_name:farmersdelight:spruce_cabinet: Sparren Kastje
+    block_name:farmersdelight:stove: Fornuis
+    block_name:farmersdelight:straw_bale: Strobaal
+    block_name:farmersdelight:stuffed_pumpkin_block: Gevulde Pompoen
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Zoetbes Cheesecake
+    block_name:farmersdelight:tatami: Tatami Blok
+    block_name:farmersdelight:tomato_crate: Tomatenkrat
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Warblauwe Kastje
+    block_name:farmersdelight:wild_beetroots: Strandbiet
+    block_name:farmersdelight:wild_cabbages: Wilde Kolen
+    block_name:farmersdelight:wild_carrots: Wilde Wortels
+    block_name:farmersdelight:wild_onions: Wilde Uien
+    block_name:farmersdelight:wild_potatoes: Wilde Aardappelen
+    block_name:farmersdelight:wild_rice: Wilde Rijst
+    block_name:farmersdelight:wild_tomatoes: Tomaten Wijnstok
+    block_name:farmersdelight:wooden_basket: Mand
+  pl_pl:
+    block_name:farmersdelight:acacia_cabinet: Akacjowa szafka
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Szarlotka
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Bambusowa szafka
+    block_name:farmersdelight:basket: Koszyk
+    block_name:farmersdelight:beetroot_crate: Skrzynka buraków
+    block_name:farmersdelight:birch_cabinet: Brzozowa szafka
+    block_name:farmersdelight:brown_mushroom_colony: Kolonia borowików
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Skrzynka kapusty
+    block_name:farmersdelight:canvas_rug: Słomiana wykładzina
+    block_name:farmersdelight:carrot_crate: Skrzynka marchewek
+    block_name:farmersdelight:cherry_cabinet: Wiśniowa szafka
+    block_name:farmersdelight:chocolate_pie: Placek czekoladowy
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Garnek
+    block_name:farmersdelight:crimson_cabinet: Szkarłatna szafka
+    block_name:farmersdelight:cutting_board: Deska do krojenia
+    block_name:farmersdelight:dark_oak_cabinet: Ciemnodębowa szafka
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Mata tatami
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Połowa maty tatami
+    block_name:farmersdelight:honey_glazed_ham_block: Szynka w miodzie
+    block_name:farmersdelight:jungle_cabinet: Tropikalna szafka
+    block_name:farmersdelight:mangrove_cabinet: Namorzynowa szafka
+    block_name:farmersdelight:oak_cabinet: Dębowa szafka
+    block_name:farmersdelight:onion_crate: Skrzynka cebuli
+    block_name:farmersdelight:organic_compost: Kompost
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Skrzynka ziemniaków
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Kolonia muchomorów
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Torba ryżu
+    block_name:farmersdelight:rice_bale: Bela ryżu
+    block_name:farmersdelight:rice_roll_medley_block: Mieszanka rolek ryżowych
+    block_name:farmersdelight:rich_soil: Żyzna gleba
+    block_name:farmersdelight:rich_soil_farmland: Żyzne pole uprawne
+    block_name:farmersdelight:roast_chicken_block: Pieczony kurczak z warzywami
+    block_name:farmersdelight:rope: Lina
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Siatka bezpieczeństwa
+    block_name:farmersdelight:sandy_shrub: Piaszczysty krzew
+    block_name:farmersdelight:shepherds_pie_block: Zapiekanka pasterska
+    block_name:farmersdelight:skillet: Patelnia
+    block_name:farmersdelight:spruce_cabinet: Świerkowa szafka
+    block_name:farmersdelight:stove: Kuchenka
+    block_name:farmersdelight:straw_bale: Bela słomy
+    block_name:farmersdelight:stuffed_pumpkin_block: Nadziewana dynia
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Sernik ze słodkimi jagodami
+    block_name:farmersdelight:tatami: Blok tatami
+    block_name:farmersdelight:tomato_crate: Skrzynka pomidorów
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Spaczona szafka
+    block_name:farmersdelight:wild_beetroots: Dzikie buraki
+    block_name:farmersdelight:wild_cabbages: Dzika kapusta
+    block_name:farmersdelight:wild_carrots: Dzika marchew
+    block_name:farmersdelight:wild_onions: Dzika cebula
+    block_name:farmersdelight:wild_potatoes: Dzikie ziemniaki
+    block_name:farmersdelight:wild_rice: Dziki ryż
+    block_name:farmersdelight:wild_tomatoes: Dziki pomidor
+    block_name:farmersdelight:wooden_basket: Koszyk
+  pt_br:
+    block_name:farmersdelight:acacia_cabinet: Armário de acácia
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Torta de maçã
+    block_name:farmersdelight:bamboo_basket: Cesto de bambu
+    block_name:farmersdelight:bamboo_cabinet: Armário de bambu
+    block_name:farmersdelight:basket: Cesto
+    block_name:farmersdelight:beetroot_crate: Caixote de beterrabas
+    block_name:farmersdelight:birch_cabinet: Armário de bétula
+    block_name:farmersdelight:brown_mushroom_colony: Colônia de cogumelos marrons
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Caixote de repolhos
+    block_name:farmersdelight:canvas_rug: Tapete de lona
+    block_name:farmersdelight:carrot_crate: Caixote de cenouras
+    block_name:farmersdelight:cherry_cabinet: Armário de cerejeira
+    block_name:farmersdelight:chocolate_pie: Torta de chocolate
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Panela
+    block_name:farmersdelight:crimson_cabinet: Armário carmesim
+    block_name:farmersdelight:cutting_board: Tábua de corte
+    block_name:farmersdelight:dark_oak_cabinet: Armário de carvalho escuro
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Esteira de tatame
+    block_name:farmersdelight:gleaming_salad_block: Salada brilhante
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Meia esteira de tatame
+    block_name:farmersdelight:honey_glazed_ham_block: Presunto caramelado
+    block_name:farmersdelight:jungle_cabinet: Armário de madeira da selva
+    block_name:farmersdelight:mangrove_cabinet: Armário de mangue
+    block_name:farmersdelight:oak_cabinet: Armário de carvalho
+    block_name:farmersdelight:onion_crate: Caixote de cebolas
+    block_name:farmersdelight:organic_compost: Composto orgânico
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Caixote de batatas
+    block_name:farmersdelight:pumpkin_pie: Torta de abóbora
+    block_name:farmersdelight:red_mushroom_colony: Colônia de cogumelos vermelhos
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Saco de arroz
+    block_name:farmersdelight:rice_bale: Fardo de arroz
+    block_name:farmersdelight:rice_roll_medley_block: Seleção de rolinhos de arroz
+    block_name:farmersdelight:rich_soil: Solo rico
+    block_name:farmersdelight:rich_soil_farmland: Solo rico arado
+    block_name:farmersdelight:roast_chicken_block: Frango recheado
+    block_name:farmersdelight:rope: Corda
+    block_name:farmersdelight:rope_fence: Cerca de corda
+    block_name:farmersdelight:rope_fence_gate: Portão de corda
+    block_name:farmersdelight:safety_net: Rede de segurança
+    block_name:farmersdelight:sandy_shrub: Arbusto arenoso
+    block_name:farmersdelight:shepherds_pie_block: Escondidinho de cordeiro
+    block_name:farmersdelight:skillet: Frigideira
+    block_name:farmersdelight:spruce_cabinet: Armário de pinheiro
+    block_name:farmersdelight:stove: Fogão
+    block_name:farmersdelight:straw_bale: Fardo de palha
+    block_name:farmersdelight:stuffed_pumpkin_block: Abóbora recheada
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Cheesecake de bagas doces
+    block_name:farmersdelight:tatami: Bloco de tatame
+    block_name:farmersdelight:tomato_crate: Caixote de tomates
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Armário distorcida
+    block_name:farmersdelight:wild_beetroots: Beterraba marítima
+    block_name:farmersdelight:wild_cabbages: Couve silvestre
+    block_name:farmersdelight:wild_carrots: Cenoura silvestre
+    block_name:farmersdelight:wild_onions: Cebola silvestre
+    block_name:farmersdelight:wild_potatoes: Batata silvestre
+    block_name:farmersdelight:wild_rice: Arroz silvestre
+    block_name:farmersdelight:wild_tomatoes: Tomates rasteiros
+    block_name:farmersdelight:wooden_basket: Cesto
+  ru_ru:
+    block_name:farmersdelight:acacia_cabinet: Акациевая кладовая
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Яблочный пирог
+    block_name:farmersdelight:bamboo_basket: Бамбуковая корзина
+    block_name:farmersdelight:bamboo_cabinet: Бамбуковая кладовая
+    block_name:farmersdelight:basket: Корзина
+    block_name:farmersdelight:beetroot_crate: Ящик со свёклой
+    block_name:farmersdelight:birch_cabinet: Берёзовая кладовая
+    block_name:farmersdelight:brown_mushroom_colony: Колония коричневых грибов
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Ящик с капустой
+    block_name:farmersdelight:canvas_rug: Холщовый коврик
+    block_name:farmersdelight:carrot_crate: Ящик с морковью
+    block_name:farmersdelight:cherry_cabinet: Вишнёвая кладовая
+    block_name:farmersdelight:chocolate_pie: Шоколадный пирог
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Кухонный котёл
+    block_name:farmersdelight:crimson_cabinet: Багровая кладовая
+    block_name:farmersdelight:cutting_board: Разделочная доска
+    block_name:farmersdelight:dark_oak_cabinet: Кладовая из тёмного дуба
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Целый мат татами
+    block_name:farmersdelight:gleaming_salad_block: Блестящий салат
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Половина мата татами
+    block_name:farmersdelight:honey_glazed_ham_block: Ветчина в медовой глазури
+    block_name:farmersdelight:jungle_cabinet: Кладовая из тропического дерева
+    block_name:farmersdelight:mangrove_cabinet: Мангровая кладовая
+    block_name:farmersdelight:oak_cabinet: Дубовая кладовая
+    block_name:farmersdelight:onion_crate: Ящик с луком
+    block_name:farmersdelight:organic_compost: Органический компост
+    block_name:farmersdelight:pale_oak_cabinet: Кладовая из бледного дуба
+    block_name:farmersdelight:potato_crate: Ящик с картофелем
+    block_name:farmersdelight:pumpkin_pie: Тыквенный пирог
+    block_name:farmersdelight:red_mushroom_colony: Колония красных грибов
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Мешок риса
+    block_name:farmersdelight:rice_bale: Рисовый тюк
+    block_name:farmersdelight:rice_roll_medley_block: Ассорти из роллов
+    block_name:farmersdelight:rich_soil: Плодородная почва
+    block_name:farmersdelight:rich_soil_farmland: Плодородная пашня
+    block_name:farmersdelight:roast_chicken_block: Обжареная курица
+    block_name:farmersdelight:rope: Верёвка
+    block_name:farmersdelight:rope_fence: Верёвочный забор
+    block_name:farmersdelight:rope_fence_gate: Верёвочная калитка
+    block_name:farmersdelight:safety_net: Страховочная сеть
+    block_name:farmersdelight:sandy_shrub: Песчаный куст
+    block_name:farmersdelight:shepherds_pie_block: Пастуший пирог
+    block_name:farmersdelight:skillet: Сковорода
+    block_name:farmersdelight:spruce_cabinet: Еловая кладовая
+    block_name:farmersdelight:stove: Кухонная плита
+    block_name:farmersdelight:straw_bale: Тюк соломы
+    block_name:farmersdelight:stuffed_pumpkin_block: Фаршированная тыква
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Чизкейк со сладкими ягодами
+    block_name:farmersdelight:tatami: Блок татами
+    block_name:farmersdelight:tomato_crate: Ящик с томатами
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Искажённая кладовая
+    block_name:farmersdelight:wild_beetroots: Морская свёкла
+    block_name:farmersdelight:wild_cabbages: Дикая капуста
+    block_name:farmersdelight:wild_carrots: Дикая морковь
+    block_name:farmersdelight:wild_onions: Дикий лук
+    block_name:farmersdelight:wild_potatoes: Дикий картофель
+    block_name:farmersdelight:wild_rice: Дикий рис
+    block_name:farmersdelight:wild_tomatoes: Томатный куст
+    block_name:farmersdelight:wooden_basket: Корзина
+  tr_tr:
+    block_name:farmersdelight:acacia_cabinet: Akasya Kiler
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Elmalı Turta
+    block_name:farmersdelight:bamboo_basket: Bamboo Basket
+    block_name:farmersdelight:bamboo_cabinet: Bamboo Cabinet
+    block_name:farmersdelight:basket: Sepet
+    block_name:farmersdelight:beetroot_crate: Pancar Kasası
+    block_name:farmersdelight:birch_cabinet: Huş Kiler
+    block_name:farmersdelight:brown_mushroom_colony: Kahverengi Mantar Kolonisi
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Lahana Kasası
+    block_name:farmersdelight:canvas_rug: Kanvas Kilim
+    block_name:farmersdelight:carrot_crate: Havuç Kasası
+    block_name:farmersdelight:cherry_cabinet: Cherry Cabinet
+    block_name:farmersdelight:chocolate_pie: Çikolatalı Turta
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Tencere
+    block_name:farmersdelight:crimson_cabinet: Kızıl Kiler
+    block_name:farmersdelight:cutting_board: Kesme Tahtası
+    block_name:farmersdelight:dark_oak_cabinet: Koyu Meşe Kiler
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Tam Tatami Paspası
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Yarım Tatami Paspası
+    block_name:farmersdelight:honey_glazed_ham_block: Bal Kaplı Jambon
+    block_name:farmersdelight:jungle_cabinet: Orman Ağacı Kiler
+    block_name:farmersdelight:mangrove_cabinet: Mangrove Cabinet
+    block_name:farmersdelight:oak_cabinet: Meşe Kiler
+    block_name:farmersdelight:onion_crate: Soğan Kasası
+    block_name:farmersdelight:organic_compost: Organik Gübre
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Patates Kasası
+    block_name:farmersdelight:pumpkin_pie: Pumpkin Pie
+    block_name:farmersdelight:red_mushroom_colony: Kırmızı Mantar Kolonisi
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Pirinç Çuvalı
+    block_name:farmersdelight:rice_bale: Pirinç Balyası
+    block_name:farmersdelight:rice_roll_medley_block: Karışık Pirinç Sarmaları
+    block_name:farmersdelight:rich_soil: Zengin Toprak
+    block_name:farmersdelight:rich_soil_farmland: Zengin Toprak Tarım Arazisi
+    block_name:farmersdelight:roast_chicken_block: Kızarmış Tavuk
+    block_name:farmersdelight:rope: Halat
+    block_name:farmersdelight:rope_fence: Rope Fence
+    block_name:farmersdelight:rope_fence_gate: Rope Fence Gate
+    block_name:farmersdelight:safety_net: Emniyet Halatı
+    block_name:farmersdelight:sandy_shrub: Kumlu Çalı
+    block_name:farmersdelight:shepherds_pie_block: Çoban Turtası
+    block_name:farmersdelight:skillet: Tava
+    block_name:farmersdelight:spruce_cabinet: Ladin Kiler
+    block_name:farmersdelight:stove: Ocak
+    block_name:farmersdelight:straw_bale: Hasır Balyası
+    block_name:farmersdelight:stuffed_pumpkin_block: Balkabağı Dolması
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Tatlı Orman Meyveli Çizkek
+    block_name:farmersdelight:tatami: Tatami Bloğu
+    block_name:farmersdelight:tomato_crate: Domates Kasası
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Çarpık Kiler
+    block_name:farmersdelight:wild_beetroots: Deniz Pancarı
+    block_name:farmersdelight:wild_cabbages: Yabani Lahana
+    block_name:farmersdelight:wild_carrots: Yabani Havuç
+    block_name:farmersdelight:wild_onions: Yabani Soğan
+    block_name:farmersdelight:wild_potatoes: Yabani Patates
+    block_name:farmersdelight:wild_rice: Yabani Pirinç
+    block_name:farmersdelight:wild_tomatoes: Domates Çalısı
+    block_name:farmersdelight:wooden_basket: Sepet
+  uk_ua:
+    block_name:farmersdelight:acacia_cabinet: Акацієва шафка
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: Яблучний пиріг
+    block_name:farmersdelight:bamboo_basket: Бамбуковий кошик
+    block_name:farmersdelight:bamboo_cabinet: Бамбукова шафка
+    block_name:farmersdelight:basket: Кошик
+    block_name:farmersdelight:beetroot_crate: Ящик буряка
+    block_name:farmersdelight:birch_cabinet: Березова шафка
+    block_name:farmersdelight:brown_mushroom_colony: Колонія коричневих грибів
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: Ящик капусти
+    block_name:farmersdelight:canvas_rug: Брезентовий килим
+    block_name:farmersdelight:carrot_crate: Ящик моркви
+    block_name:farmersdelight:cherry_cabinet: Вишнева шафка
+    block_name:farmersdelight:chocolate_pie: Шоколадний пиріг
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: Каструля
+    block_name:farmersdelight:crimson_cabinet: Багряна шафка
+    block_name:farmersdelight:cutting_board: Нарізна дошка
+    block_name:farmersdelight:dark_oak_cabinet: Темно-дубова шафка
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: Цілий мат татамі
+    block_name:farmersdelight:gleaming_salad_block: Блискучий салат
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: Половина мату татамі
+    block_name:farmersdelight:honey_glazed_ham_block: Шинка в медовій глазурі
+    block_name:farmersdelight:jungle_cabinet: Тропічна шафка
+    block_name:farmersdelight:mangrove_cabinet: Мангрова шафка
+    block_name:farmersdelight:oak_cabinet: Дубова шафка
+    block_name:farmersdelight:onion_crate: Ящик цибулі
+    block_name:farmersdelight:organic_compost: Органічний компост
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: Ящик картоплі
+    block_name:farmersdelight:pumpkin_pie: Гарбузовий пиріг
+    block_name:farmersdelight:red_mushroom_colony: Колонія червоних грибів
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: Мішок рису
+    block_name:farmersdelight:rice_bale: Копиця рису
+    block_name:farmersdelight:rice_roll_medley_block: Мішанка рисових ролів
+    block_name:farmersdelight:rich_soil: Родючий ґрунт
+    block_name:farmersdelight:rich_soil_farmland: Родюча рілля
+    block_name:farmersdelight:roast_chicken_block: Запечена курятина
+    block_name:farmersdelight:rope: Мотузка
+    block_name:farmersdelight:rope_fence: Мотузковий паркан
+    block_name:farmersdelight:rope_fence_gate: Мотузкова хвіртка
+    block_name:farmersdelight:safety_net: Страхова сітка
+    block_name:farmersdelight:sandy_shrub: Піщаний кущ
+    block_name:farmersdelight:shepherds_pie_block: Пастуший пиріг
+    block_name:farmersdelight:skillet: Сковорода
+    block_name:farmersdelight:spruce_cabinet: Смерекова шафка
+    block_name:farmersdelight:stove: Кухонна плита
+    block_name:farmersdelight:straw_bale: Копиця сіна
+    block_name:farmersdelight:stuffed_pumpkin_block: Фарширований гарбуз
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: Солодко-ягідний чизкейк
+    block_name:farmersdelight:tatami: Блок татамі
+    block_name:farmersdelight:tomato_crate: Ящик помідорів
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: Химерна шафка
+    block_name:farmersdelight:wild_beetroots: Морський буряк
+    block_name:farmersdelight:wild_cabbages: Дика капуста
+    block_name:farmersdelight:wild_carrots: Дика морква
+    block_name:farmersdelight:wild_onions: Дика цибуля
+    block_name:farmersdelight:wild_potatoes: Дика картопля
+    block_name:farmersdelight:wild_rice: Дикий рис
+    block_name:farmersdelight:wild_tomatoes: Томатний кущ
+    block_name:farmersdelight:wooden_basket: Кошик
+  zh_hk:
+    block_name:farmersdelight:acacia_cabinet: 相思木儲物櫃
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: 蘋果批
+    block_name:farmersdelight:bamboo_basket: 竹籃
+    block_name:farmersdelight:bamboo_cabinet: 竹儲物櫃
+    block_name:farmersdelight:basket: 木籃
+    block_name:farmersdelight:beetroot_crate: 紅菜頭箱
+    block_name:farmersdelight:birch_cabinet: 樺木儲物櫃
+    block_name:farmersdelight:brown_mushroom_colony: 啡色蘑菇菌落
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: 椰菜箱
+    block_name:farmersdelight:canvas_rug: 帆布地毯
+    block_name:farmersdelight:carrot_crate: 紅蘿蔔箱
+    block_name:farmersdelight:cherry_cabinet: 櫻花木儲物櫃
+    block_name:farmersdelight:chocolate_pie: 朱古力批
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: 湯煲
+    block_name:farmersdelight:crimson_cabinet: 猩紅菌木儲物櫃
+    block_name:farmersdelight:cutting_board: 砧板
+    block_name:farmersdelight:dark_oak_cabinet: 黑橡木儲物櫃
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: 榻榻米地墊
+    block_name:farmersdelight:gleaming_salad_block: 閃亮沙律
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: 榻榻米地毯
+    block_name:farmersdelight:honey_glazed_ham_block: 蜜汁火腿
+    block_name:farmersdelight:jungle_cabinet: 叢林木儲物櫃
+    block_name:farmersdelight:mangrove_cabinet: 紅樹木儲物櫃
+    block_name:farmersdelight:oak_cabinet: 橡木儲物櫃
+    block_name:farmersdelight:onion_crate: 洋葱箱
+    block_name:farmersdelight:organic_compost: 有機堆肥
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: 薯仔箱
+    block_name:farmersdelight:pumpkin_pie: 南瓜批
+    block_name:farmersdelight:red_mushroom_colony: 紅色蘑菇菌落
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: 米袋
+    block_name:farmersdelight:rice_bale: 稻米捆
+    block_name:farmersdelight:rice_roll_medley_block: 壽司拼盤
+    block_name:farmersdelight:rich_soil: 沃土
+    block_name:farmersdelight:rich_soil_farmland: 沃土耕地
+    block_name:farmersdelight:roast_chicken_block: 烤全雞
+    block_name:farmersdelight:rope: 繩索
+    block_name:farmersdelight:rope_fence: 繩索欄杆
+    block_name:farmersdelight:rope_fence_gate: 繩索閘門
+    block_name:farmersdelight:safety_net: 安全網
+    block_name:farmersdelight:sandy_shrub: 沙化灌木
+    block_name:farmersdelight:shepherds_pie_block: 牧羊人批
+    block_name:farmersdelight:skillet: 平底鑊
+    block_name:farmersdelight:spruce_cabinet: 杉木儲物櫃
+    block_name:farmersdelight:stove: 爐灶
+    block_name:farmersdelight:straw_bale: 禾稈草捆
+    block_name:farmersdelight:stuffed_pumpkin_block: 南瓜餡
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: 甜莓芝士蛋糕
+    block_name:farmersdelight:tatami: 榻榻米方塊
+    block_name:farmersdelight:tomato_crate: 蕃茄箱
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: 迷離菌木儲物櫃
+    block_name:farmersdelight:wild_beetroots: 野生紅菜頭
+    block_name:farmersdelight:wild_cabbages: 野生椰菜
+    block_name:farmersdelight:wild_carrots: 野生紅蘿蔔
+    block_name:farmersdelight:wild_onions: 野生洋葱
+    block_name:farmersdelight:wild_potatoes: 野生薯仔
+    block_name:farmersdelight:wild_rice: 野生水稻
+    block_name:farmersdelight:wild_tomatoes: 野生蕃茄藤
+    block_name:farmersdelight:wooden_basket: 木籃
+  zh_tw:
+    block_name:farmersdelight:acacia_cabinet: 相思木儲藏櫃
+    block_name:farmersdelight:apple_crate: Apple Crate
+    block_name:farmersdelight:apple_pie: 蘋果派
+    block_name:farmersdelight:bamboo_basket: 竹籃
+    block_name:farmersdelight:bamboo_cabinet: 竹儲藏櫃
+    block_name:farmersdelight:basket: 木籃
+    block_name:farmersdelight:beetroot_crate: 甜菜根箱
+    block_name:farmersdelight:birch_cabinet: 樺木儲藏櫃
+    block_name:farmersdelight:brown_mushroom_colony: 棕色蘑菇菌落
+    block_name:farmersdelight:brown_mushroom_crate: Brown Mushroom Crate
+    block_name:farmersdelight:cabbage_crate: 高麗菜箱
+    block_name:farmersdelight:canvas_rug: 帆布地毯
+    block_name:farmersdelight:carrot_crate: 胡蘿蔔箱
+    block_name:farmersdelight:cherry_cabinet: 櫻花木儲藏櫃
+    block_name:farmersdelight:chocolate_pie: 巧克力派
+    block_name:farmersdelight:chorus_fruit_crate: Chorus Fruit Crate
+    block_name:farmersdelight:cocoa_beans_bag: Bag of Cocoa Beans
+    block_name:farmersdelight:cooking_pot: 烹飪鍋
+    block_name:farmersdelight:crimson_cabinet: 緋紅蕈木儲藏櫃
+    block_name:farmersdelight:cutting_board: 砧板
+    block_name:farmersdelight:dark_oak_cabinet: 黑橡木儲藏櫃
+    block_name:farmersdelight:egg_carton: Egg Carton
+    block_name:farmersdelight:full_tatami_mat: 榻榻米地墊
+    block_name:farmersdelight:gleaming_salad_block: Gleaming Salad
+    block_name:farmersdelight:glow_berries_bag: Bag of Glow Berries
+    block_name:farmersdelight:golden_apple_crate: Golden Apple Crate
+    block_name:farmersdelight:golden_carrot_crate: Golden Carrot Crate
+    block_name:farmersdelight:half_tatami_mat: 榻榻米地毯
+    block_name:farmersdelight:honey_glazed_ham_block: 蜜汁火腿
+    block_name:farmersdelight:jungle_cabinet: 叢林木儲藏櫃
+    block_name:farmersdelight:mangrove_cabinet: 紅樹林木儲藏櫃
+    block_name:farmersdelight:oak_cabinet: 橡木儲藏櫃
+    block_name:farmersdelight:onion_crate: 洋蔥箱
+    block_name:farmersdelight:organic_compost: 有機堆肥
+    block_name:farmersdelight:pale_oak_cabinet: Pale Oak Cabinet
+    block_name:farmersdelight:potato_crate: 馬鈴薯箱
+    block_name:farmersdelight:pumpkin_pie: 南瓜派
+    block_name:farmersdelight:red_mushroom_colony: 紅色蘑菇菌落
+    block_name:farmersdelight:red_mushroom_crate: Red Mushroom Crate
+    block_name:farmersdelight:rice_bag: 稻米袋
+    block_name:farmersdelight:rice_bale: 稻穗捆
+    block_name:farmersdelight:rice_roll_medley_block: 壽司拼盤
+    block_name:farmersdelight:rich_soil: 沃土
+    block_name:farmersdelight:rich_soil_farmland: 沃土耕地
+    block_name:farmersdelight:roast_chicken_block: 烤全雞
+    block_name:farmersdelight:rope: 繩索
+    block_name:farmersdelight:rope_fence: 繩索柵欄
+    block_name:farmersdelight:rope_fence_gate: 繩索柵欄門
+    block_name:farmersdelight:safety_net: 安全網
+    block_name:farmersdelight:sandy_shrub: 沙化灌木
+    block_name:farmersdelight:shepherds_pie_block: 牧羊人派
+    block_name:farmersdelight:skillet: 平底鍋
+    block_name:farmersdelight:spruce_cabinet: 杉木儲藏櫃
+    block_name:farmersdelight:stove: 爐灶
+    block_name:farmersdelight:straw_bale: 稻梗捆
+    block_name:farmersdelight:stuffed_pumpkin_block: 南瓜餡
+    block_name:farmersdelight:sweet_berries_bag: Bag of Sweet Berries
+    block_name:farmersdelight:sweet_berry_cheesecake: 甜莓起司蛋糕
+    block_name:farmersdelight:tatami: 榻榻米方塊
+    block_name:farmersdelight:tomato_crate: 番茄箱
+    block_name:farmersdelight:tomato_crop_on_rope: Tomato Vine
+    block_name:farmersdelight:warped_cabinet: 扭曲蕈木儲藏櫃
+    block_name:farmersdelight:wild_beetroots: 野生甜菜根
+    block_name:farmersdelight:wild_cabbages: 野生高麗菜
+    block_name:farmersdelight:wild_carrots: 野生胡蘿蔔
+    block_name:farmersdelight:wild_onions: 野生洋蔥
+    block_name:farmersdelight:wild_potatoes: 野生馬鈴薯
+    block_name:farmersdelight:wild_rice: 野生水稻
+    block_name:farmersdelight:wild_tomatoes: 野生番茄藤
+    block_name:farmersdelight:wooden_basket: 木籃

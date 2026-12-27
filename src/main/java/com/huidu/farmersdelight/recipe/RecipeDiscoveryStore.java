@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -99,17 +100,25 @@ class RecipeDiscoveryStore {
     }
 
     Set<String> load(UUID player) throws IOException, SQLException {
+        return loadBatch(List.of(player)).getOrDefault(player, Set.of());
+    }
+
+    /** One connection and one indexed query for a bounded login batch. */
+    Map<UUID, Set<String>> loadBatch(List<UUID> players) throws IOException, SQLException {
+        if (players.isEmpty()) return Map.of();
         initialize();
+        String parameters = String.join(",", java.util.Collections.nCopies(players.size(), "?"));
+        Map<UUID, Set<String>> result = new HashMap<>();
         try (Connection connection = connect();
-             var query = connection.prepareStatement("SELECT recipe FROM unlocks WHERE player = ?")) {
-            query.setString(1, player.toString());
-            Set<String> keys = new HashSet<>();
+             var query = connection.prepareStatement("SELECT player, recipe FROM unlocks WHERE player IN (" + parameters + ")")) {
+            for (int i = 0; i < players.size(); i++) query.setString(i + 1, players.get(i).toString());
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    keys.add(rows.getString(1));
+                    UUID player = UUID.fromString(rows.getString(1));
+                    result.computeIfAbsent(player, ignored -> new HashSet<>()).add(rows.getString(2));
                 }
             }
-            return keys;
+            return result;
         }
     }
 

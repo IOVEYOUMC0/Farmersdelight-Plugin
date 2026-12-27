@@ -87,6 +87,9 @@ public final class FarmersDelightApi {
             // Runtime villager / wandering-trader trade registration (FarmersDelightVillagerTrades).
             "villager-trades",
             "villager-trades-options",
+            "owned-addon-registrations",
+            "addon-descriptions",
+            "font-components",
             // Durability capability decoupled from the sword: the farmersdelight:durable item setting +
             // FarmersDelightItems.damage(...).
             "durable-items",
@@ -94,6 +97,8 @@ public final class FarmersDelightApi {
             "compat-util",
             // Debug tool extension hooks for /fd debugtools.
             "debug-tools",
+            // Player-independent addon counters from DebugToolExtension.metrics().
+            "addon-stats-snapshot",
             "runtime-stats",
             "gameplay-stats",
             "stats-batch",

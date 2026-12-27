@@ -9,6 +9,7 @@ import net.momirealms.craftengine.core.world.BlockPos;
 import net.momirealms.craftengine.core.world.CEWorld;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Shared, null-tolerant CE block and world lookups for addon behavior code.
@@ -19,6 +20,7 @@ import org.bukkit.block.BlockFace;
  *             compatibility delegate for existing addons.
  */
 @Deprecated
+@ApiStatus.Internal
 public final class CraftEngineBlockAccess {
 
     private CraftEngineBlockAccess() {

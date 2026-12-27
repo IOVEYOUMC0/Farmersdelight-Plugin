@@ -16,6 +16,8 @@ def check(module):
         except (ET.ParseError, ValueError, OSError) as error:
             return f"Invalid JUnit result {file}: {error}"
         tests += counts["tests"]
+        if counts["tests"] <= 0:
+            return f"JUnit gate rejected {file}: empty suite {counts}"
         if any(counts[key] for key in ("failures", "errors", "skipped")):
             return f"JUnit gate rejected {file}: {counts}"
     return None if tests > 0 else "JUnit results contain zero tests"

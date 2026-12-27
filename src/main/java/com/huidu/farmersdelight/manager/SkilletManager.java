@@ -695,6 +695,16 @@ public class SkilletManager {
                 || Constants.BLOCK_SKILLET.equals(CustomBlockUtils.getId(state));
     }
 
+    public boolean hasTrackedSkilletAt(Location location) {
+        return !skillets.isEmpty() && skillets.containsKey(ManagerSupport.normalize(location));
+    }
+
+    /** Read controller-only data before taking a deferred break snapshot. */
+    public SkilletSnapshot snapshotForBreak(Location location) {
+        flushControllerPendingData(location);
+        return snapshot(location);
+    }
+
     public void breakSkillet(Location blockLocation, Location dropLocation) {
         breakSkillet(blockLocation, dropLocation, true);
     }

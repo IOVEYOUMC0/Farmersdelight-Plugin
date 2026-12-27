@@ -22,6 +22,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DebugToolsCommandTest {
     @Test
+    void windowDoesNotChargeHistoricalRejectionsToThisProfile() {
+        var before = new com.huidu.farmersdelight.util.scheduler.AsyncSnapshot(20, 12, 4, 3);
+        var after = new com.huidu.farmersdelight.util.scheduler.AsyncSnapshot(23, 17, 4, 1);
+        var window = DebugProfileRunner.window(before, after);
+        assertEquals("0", window.get("rejected"));
+        assertEquals("3", window.get("submitted"));
+        assertEquals("5", window.get("completed"));
+        assertEquals("3", window.get("before"));
+        assertEquals("1", window.get("after"));
+        assertTrue(DebugToolsCommand.PROFILE_FEATURES.contains("recipe_fill"));
+    }
+
+    @Test
     void recipeGridStaysHorizontalAcrossRows() throws Exception {
         var grid = DebugToolsCommand.class.getDeclaredMethod("recipeSetupLocation", Location.class,
                 int.class, int.class);
@@ -88,8 +101,13 @@ class DebugToolsCommandTest {
         DebugToolsCommand command = new DebugToolsCommand(null);
         assertTrue(command.tabComplete(null, new String[]{"debugtools", ""}).contains("profile"));
         assertTrue(command.tabComplete(null, new String[]{"debugtools", ""}).contains("status"));
+        assertTrue(command.tabComplete(null, new String[]{"debugtools", ""}).contains("scenario"));
         assertEquals(DebugToolsCommand.PROFILE_FEATURES,
                 command.tabComplete(null, new String[]{"debugtools", "profile", ""}));
+        assertEquals(List.of("16", "64", "128", "512", "1024"),
+                command.tabComplete(null, new String[]{"debugtools", "scenario", "cooking_pot", ""}));
+        assertEquals(List.of("0", "100", "200", "600"),
+                command.tabComplete(null, new String[]{"debugtools", "scenario", "cooking_pot", "64", "700", ""}));
         assertEquals(List.of("200", "600", "1200"),
                 command.tabComplete(null, new String[]{"debugtools", "profile", "serialization", ""}));
     }
@@ -199,6 +217,13 @@ class DebugToolsCommandTest {
             assertTrue(language.isString("command.debug_usage_stop"));
             assertTrue(language.isString("command.debug_usage_undo"));
             assertTrue(language.isString("command.debug_usage_status"));
+            assertTrue(language.isString("command.debug_usage_scenario"));
+            assertTrue(language.isString("command.debug_scenario_usage"));
+            assertTrue(language.isString("command.debug_scenario_warmup"));
+            assertTrue(language.isString("command.debug_scenario_no_load"));
+            assertTrue(language.isString("command.debug_scenario_sampling"));
+            assertTrue(language.isString("command.debug_batch_refused"));
         }
     }
+
 }

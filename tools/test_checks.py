@@ -429,12 +429,51 @@ class VerificationEvidenceSelfTest(CheckSelfTest):
         finally:
             shutil.rmtree(tree, ignore_errors=True)
 
+    def test_explicit_evidence_directory_needs_at_least_one_manifest(self):
+        tree = build_tree({})
+        try:
+            (tree / "records").mkdir()
+            result = run_check(tree, self.script, *self.args, "--dir", str(tree / "records"))
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("no manifest.json", result.stdout + result.stderr)
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
+
+    def test_explicit_matrix_directory_needs_a_matrix(self):
+        tree = build_tree({})
+        try:
+            result = run_check(tree, "check_verification_matrix.py", "--quiet", "--dir", str(tree / "records"))
+            self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertIn("required verification matrix missing", result.stdout + result.stderr)
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
+
 
 class ApiSignaturesSelfTest(unittest.TestCase):
     """The binary surface check: a removed member fails, an added member does not, the restore passes."""
 
     script = "check_api_signatures.py"
     api_file = "src/main/java/com/huidu/farmersdelight/api/Example.java"
+
+    def test_ce_boundary_accepts_nested_types_only_in_compat_package(self):
+        import check_ce_api_boundary
+
+        api = "com.huidu.farmersdelight.api"
+        source = ("import net.momirealms.craftengine.core.util.Key;\n"
+                  "public interface Example {\n"
+                  "    java.util.List<Key> keys();\n"
+                  "}\n")
+        tree = build_tree({
+            self.api_file: f"package {api};\n" + source,
+            "src/main/java/com/huidu/farmersdelight/api/compat/ce/Example.java":
+                f"package {api}.compat.ce;\n" + source,
+        })
+        try:
+            signatures, problems = check_ce_api_boundary.collect(tree)
+            self.assertEqual([], problems)
+            self.assertEqual({f"member|{api}.Example|public java.util.List<Key>keys()"}, signatures)
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
 
     def test_a_removed_member_fails_and_a_restored_one_passes(self):
         original = ("package com.huidu.farmersdelight.api;\n\n"
@@ -501,6 +540,59 @@ class ApiSignaturesSelfTest(unittest.TestCase):
 
             write(tree, self.api_file, original)
             self.assertEqual(0, run_check(tree, self.script, "--quiet").returncode)
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
+
+
+class CeApiBoundarySelfTest(unittest.TestCase):
+    """CraftEngine names may appear in api.compat.ce only; the legacy baseline stays explicit."""
+
+    script = "check_ce_api_boundary.py"
+    api_file = "src/main/java/com/huidu/farmersdelight/api/Example.java"
+
+    def tree(self, files):
+        tree = build_tree(files)
+        (tree / "tools").mkdir(exist_ok=True)
+        shutil.copy(TOOLS / "check_api_signatures.py", tree / "tools" / "check_api_signatures.py")
+        return tree
+
+    def test_ce_type_outside_compat_fails_until_moved(self):
+        source = ("package com.huidu.farmersdelight.api;\n\n"
+                  "import net.momirealms.craftengine.core.util.Key;\n\n"
+                  "public interface Example {\n"
+                  "    Key key();\n"
+                  "}\n")
+        tree = self.tree({self.api_file: source, "tools/ce-api-legacy-signatures.txt": ""})
+        try:
+            failed = run_check(tree, self.script, "--quiet")
+            self.assertNotEqual(0, failed.returncode, failed.stdout + failed.stderr)
+            self.assertIn("new CraftEngine signature outside api.compat.ce", failed.stdout + failed.stderr)
+
+            (tree / self.api_file).unlink()
+            compat = "src/main/java/com/huidu/farmersdelight/api/compat/ce/Example.java"
+            write(tree, compat, source.replace(
+                "package com.huidu.farmersdelight.api;", "package com.huidu.farmersdelight.api.compat.ce;"))
+            passed = run_check(tree, self.script, "--quiet")
+            self.assertEqual(0, passed.returncode, passed.stdout + passed.stderr)
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
+
+    def test_missing_or_stale_legacy_baseline_fails(self):
+        source = ("package com.huidu.farmersdelight.api;\n\n"
+                  "public interface Example {\n"
+                  "    String value();\n"
+                  "}\n")
+        tree = self.tree({self.api_file: source})
+        try:
+            missing = run_check(tree, self.script, "--quiet")
+            self.assertNotEqual(0, missing.returncode, missing.stdout + missing.stderr)
+            self.assertIn("missing legacy signature baseline", missing.stdout + missing.stderr)
+
+            write(tree, "tools/ce-api-legacy-signatures.txt",
+                  "member|com.huidu.farmersdelight.api.Example|public java.lang.String gone()\n")
+            stale = run_check(tree, self.script, "--quiet")
+            self.assertNotEqual(0, stale.returncode, stale.stdout + stale.stderr)
+            self.assertIn("stale legacy CraftEngine signature", stale.stdout + stale.stderr)
         finally:
             shutil.rmtree(tree, ignore_errors=True)
 

@@ -10,7 +10,8 @@ have to mention.
 
 The matrix itself is a verification record, and records live outside this repository. The check therefore reads
 docs/verification.md when it exists and reports nothing to check otherwise; a matrix kept elsewhere is named
-with --dir, whose `test:` and `doc:` references still resolve against this repository.
+with --dir, which must contain verification.md. Its `test:` and `doc:` references still resolve against this
+repository.
 
 Usage: python tools/check_verification_matrix.py [--quiet] [--dir DIR]
 """
@@ -133,6 +134,10 @@ def main():
     root = repo_root()
     matrix_path = os.path.join(directory, "verification.md") if directory else os.path.join(root, MATRIX)
     if not os.path.isfile(matrix_path):
+        if directory is not None:
+            print("problem: required verification matrix missing: %s" % matrix_path)
+            print("problems: 1")
+            raise SystemExit(1)
         if not quiet:
             print("== verification matrix: none (records live outside this repository; pass --dir)")
         print("problems: 0")

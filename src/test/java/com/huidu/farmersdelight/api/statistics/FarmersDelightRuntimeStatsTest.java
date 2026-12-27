@@ -97,6 +97,31 @@ class FarmersDelightRuntimeStatsTest {
     }
 
     @Test
+    void chunkUnloadCoversQueuedActivationsWithoutTouchingNeighbouringChunks() {
+        var ticks = ticks();
+        UUID id = UUID.randomUUID();
+        World world = (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[]{World.class},
+                (proxy, method, args) -> id);
+        var pot = TickManager.BlockType.COOKING_POT;
+        var first = new BlockPosKey(-1, 65, 32);
+        ticks.markActive(world, first, pot);
+        ticks.markActive(world, first, pot);
+        ticks.markActive(world, new BlockPosKey(-16, 64, 47), pot);
+        ticks.markActive(world, new BlockPosKey(0, 64, 32), pot);
+        ticks.markInactiveInChunk(world, -1, 2);
+        ticks.markInactiveInChunk(world, -1, 2);
+        assertEquals(2, ticks.runtimeOverview(ASYNC).pendingRemovals());
+        ticks.markActive(world, first, pot);
+        ticks.markInactiveInChunk(world, -1, 2);
+        assertEquals(3, ticks.runtimeOverview(ASYNC).pendingRemovals());
+        ticks.markInactiveInChunk(world, 0, 2);
+        assertEquals(4, ticks.runtimeOverview(ASYNC).pendingRemovals());
+        ticks.stop();
+        ticks.markInactiveInChunk(world, -1, 2);
+        assertEquals(0, ticks.runtimeOverview(ASYNC).pendingRemovals());
+    }
+
+    @Test
     void concurrentMarksCountOperationsAndShutdownDrainsBothCounters() throws Exception {
         var ticks = ticks();
         var worldId = UUID.randomUUID();

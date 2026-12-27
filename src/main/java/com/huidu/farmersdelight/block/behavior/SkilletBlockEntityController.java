@@ -16,6 +16,7 @@ import net.momirealms.craftengine.core.item.component.DataComponentKeys;
 import net.momirealms.craftengine.core.plugin.CraftEngine;
 import net.momirealms.craftengine.core.util.Direction;
 import net.momirealms.craftengine.core.world.WorldPosition;
+import net.momirealms.craftengine.core.world.Container;
 import net.momirealms.craftengine.core.world.WorldlyContainer;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.inventory.CraftInventoryProxy;
@@ -157,6 +158,12 @@ public final class SkilletBlockEntityController extends BlockEntityController im
                 "storedItem", "skilletStack"));
     }
 
+    // A clipboard paste can attach a populated controller without a Bukkit chunk-load event.
+    private boolean readyForHopper() {
+        loadPendingDataIfReady();
+        return !applyingPendingLoad && pendingLoadData == null && pendingSaveData == null;
+    }
+
     public ItemStack insertStackThroughFace(ItemStack stack, Direction direction) {
         if (direction == null || direction == Direction.DOWN || stack == null || stack.getType().isAir()) {
             return stack == null ? null : stack.clone();
@@ -164,7 +171,8 @@ public final class SkilletBlockEntityController extends BlockEntityController im
 
         SkilletManager manager = getManager();
         Location location = getLocation();
-        if (plugin == null || !plugin.isSkilletHopperInteractionsEnabled() || manager == null || location == null) {
+        if (plugin == null || !plugin.isSkilletHopperInteractionsEnabled() || manager == null || location == null
+                || !readyForHopper()) {
             return stack.clone();
         }
 
@@ -202,6 +210,7 @@ public final class SkilletBlockEntityController extends BlockEntityController im
     }
 
     public void syncFromManager() {
+        if (!readyForHopper()) return;
         refreshFromManager();
     }
 
@@ -238,6 +247,7 @@ public final class SkilletBlockEntityController extends BlockEntityController im
     }
 
     private void writeSnapshotToManager() {
+        if (!readyForHopper()) return;
         ItemStack target = CeItemInterop.asBukkitStack(this.item);
         if (target == null || target.getType().isAir()) {
             refreshFromManager();
@@ -296,10 +306,14 @@ public final class SkilletBlockEntityController extends BlockEntityController im
         SkilletManager manager = getManager();
         Location location = getLocation();
         ItemStack stack = CeItemInterop.asBukkitStack(item);
-        return manager != null && location != null && manager.canAcceptHopperInput(location, stack);
+        return manager != null && location != null && readyForHopper() && manager.canAcceptHopperInput(location, stack);
     }
 
-    @Override
+    // CE 26.12 narrows the destination from Object to Container. Both descriptors must enforce the same policy.
+    public boolean canTakeItem(Container into, int slot, Item item) {
+        return canTakeItem((Object) into, slot, item);
+    }
+
     public boolean canTakeItem(Object into, int slot, Item item) {
         return false;
     }

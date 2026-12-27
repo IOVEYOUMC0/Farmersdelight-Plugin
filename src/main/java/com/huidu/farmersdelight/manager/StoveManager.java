@@ -336,6 +336,10 @@ public class StoveManager {
         return "null";
     }
 
+    public boolean hasTrackedStoveAt(Location location) {
+        return !stoves.isEmpty() && stoves.containsKey(ManagerSupport.normalize(location));
+    }
+
     public void breakStove(Location blockLocation, Location dropLocation) {
         breakStove(blockLocation, dropLocation, true);
     }

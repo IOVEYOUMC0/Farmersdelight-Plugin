@@ -3,29 +3,54 @@ package com.huidu.farmersdelight.debug;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.util.TickBudget;
+import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import org.bukkit.entity.Player;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.function.Supplier;
 
 final class DebugBatchRunner {
-    private final FarmersDelightPlugin plugin;
+    private final BiFunction<Runnable, Long, PluginTask> later;
+    private final EntityDispatch dispatch;
+    private final Supplier<Logger> logger;
     private final AtomicReference<Job> current = new AtomicReference<>();
 
     DebugBatchRunner(FarmersDelightPlugin plugin) {
-        this.plugin = plugin;
+        this((task, ticks) -> plugin.scheduler().runLater(task, ticks),
+                (player, task, retired) -> plugin.scheduler().runForEntity(player, task, retired),
+                () -> plugin.getLogger());
+    }
+
+    DebugBatchRunner(BiFunction<Runnable, Long, PluginTask> later, EntityDispatch dispatch, Supplier<Logger> logger) {
+        this.later = later;
+        this.dispatch = dispatch;
+        this.logger = logger;
     }
 
     boolean busy() { return current.get() != null; }
 
     boolean start(Player player, int count, IntConsumer action, Runnable finished) {
-        Job job = new Job(player.getUniqueId(), count, action, finished);
-        if (!current.compareAndSet(null, job)) return false;
-        schedule(player, job);
-        return true;
+        return start(player, new Job(player.getUniqueId(), count, action, finished), 1);
+    }
+
+    boolean startAfter(Player player, int ticks, Runnable finished) {
+        Job job = new Job(player.getUniqueId(), 0, index -> { }, finished);
+        job.waitingTicks = ticks;
+        return start(player, job, Math.min(ticks, 20));
+    }
+
+    private boolean start(Player player, Job job, int delay) {
+        if (!current.compareAndSet(null, job)) {
+            player.sendMessage(I18n.getComponent("command.debug_batch_busy", player));
+            return false;
+        }
+        return schedule(player, job, delay);
     }
 
     boolean stop(Player player) {
@@ -33,38 +58,59 @@ final class DebugBatchRunner {
         return job != null && job.owner.equals(player.getUniqueId()) && current.compareAndSet(job, null);
     }
 
-    private void schedule(Player player, Job job) {
+    private boolean schedule(Player player, Job job, int delay) {
         try {
-            plugin.scheduler().runLater(() -> plugin.scheduler().runForEntity(player,
-                    () -> run(player, job), () -> current.compareAndSet(job, null)), 1L);
-        } catch (RuntimeException e) {
+            PluginTask task = later.apply(() -> {
+                if (current.get() != job) return;
+                try {
+                    dispatch.run(player, () -> run(player, job, delay), () -> current.compareAndSet(job, null));
+                } catch (RuntimeException | LinkageError failure) {
+                    current.compareAndSet(job, null);
+                    logger.get().log(Level.WARNING, "Debug batch entity dispatch failed", failure);
+                }
+            }, (long) delay);
+            if (task != PluginTask.NOOP) return true;
             current.compareAndSet(job, null);
-            throw e;
+            player.sendMessage(I18n.getComponent("command.debug_batch_refused", player,
+                    Map.of("count", String.valueOf(job.cursor))));
+        } catch (RuntimeException | LinkageError failure) {
+            reportFailure(player, job, failure);
         }
+        return false;
     }
 
-    private void run(Player player, Job job) {
+    private void reportFailure(Player player, Job job, Throwable failure) {
+        current.compareAndSet(job, null);
+        logger.get().log(Level.WARNING, "Debug batch failed", failure);
+        if (player.isOnline()) player.sendMessage(I18n.getComponent("command.debug_batch_failed", player,
+                Map.of("count", String.valueOf(job.cursor))));
+    }
+
+    private void run(Player player, Job job, int delay) {
         if (current.get() != job) return;
         if (!player.isOnline()) {
             current.compareAndSet(job, null);
             return;
         }
         try {
-            long cursor = job.cursor;
-            job.cursor = processSlice((int) cursor, job.count, index -> {
+            if (job.waitingTicks > 0) {
+                job.waitingTicks -= delay;
+                if (job.waitingTicks > 0) {
+                    schedule(player, job, Math.min(job.waitingTicks, 20));
+                    return;
+                }
+            }
+            job.cursor = processSlice(job.cursor, job.count, index -> {
                 job.action.accept(index);
-                job.cursor = index + 1L;
+                job.cursor = index + 1;
             });
             if (job.cursor < job.count) {
-                schedule(player, job);
+                schedule(player, job, 1);
             } else if (current.compareAndSet(job, null)) {
                 job.finished.run();
             }
-        } catch (RuntimeException e) {
-            current.compareAndSet(job, null);
-            plugin.getLogger().log(Level.WARNING, "Debug batch failed", e);
-            player.sendMessage(I18n.getComponent("command.debug_batch_failed", player,
-                    Map.of("count", String.valueOf(job.cursor))));
+        } catch (RuntimeException | LinkageError failure) {
+            reportFailure(player, job, failure);
         }
     }
 
@@ -82,12 +128,18 @@ final class DebugBatchRunner {
         return cursor;
     }
 
+    @FunctionalInterface
+    interface EntityDispatch {
+        void run(Player player, Runnable task, Runnable retired);
+    }
+
     private static final class Job {
         final UUID owner;
         final int count;
         final IntConsumer action;
         final Runnable finished;
-        long cursor;
+        int cursor;
+        int waitingTicks;
 
         Job(UUID owner, int count, IntConsumer action, Runnable finished) {
             this.owner = owner;

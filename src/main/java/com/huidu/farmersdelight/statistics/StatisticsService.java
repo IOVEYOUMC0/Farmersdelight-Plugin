@@ -428,6 +428,12 @@ public final class StatisticsService implements AutoCloseable {
 
     @Override
     public void close() {
+        beginClose();
+        awaitClose(TimeUnit.SECONDS.toMillis(10));
+    }
+
+    /** Stops accepting work and queues the final drain without waiting for the database worker. */
+    void beginClose() {
         synchronized (this) {
             if (!closed) {
                 closed = true;
@@ -436,9 +442,13 @@ public final class StatisticsService implements AutoCloseable {
                 executor.shutdown();
             }
         }
+    }
+
+    /** Waits no longer than the budget left after the plugin's other shutdown saves. */
+    void awaitClose(long timeoutMillis) {
         if (Thread.currentThread() == worker) return;
         try {
-            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+            if (!executor.awaitTermination(Math.max(0L, timeoutMillis), TimeUnit.MILLISECONDS)) {
                 logger.severe(messages.apply("statistics.shutdown_timeout"));
             }
         } catch (InterruptedException interrupted) {

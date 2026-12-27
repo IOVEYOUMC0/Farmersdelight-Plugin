@@ -171,9 +171,10 @@ final class PluginConfigAssembly {
 
         plugin.configAccess.stationSettings = StationSettings.load(plugin, newSkilletDisplayConfig, newStoveDisplayConfig);
 
-        plugin.configAccess.cookingPotExperienceRewardConfig = new CookingPotExperienceRewardConfig();
-        plugin.configAccess.cookingPotExperienceRewardConfig.loadFromConfig(
+        CookingPotExperienceRewardConfig newExperienceRewardConfig = new CookingPotExperienceRewardConfig();
+        newExperienceRewardConfig.loadFromConfig(
                 plugin.getFirstConfigSection("experience-reward", "cooking-pot.experience-reward"));
+        plugin.configAccess.cookingPotExperienceRewardConfig = newExperienceRewardConfig;
         ItemUtils.configureExternalItemSources(plugin.getConfig().getStringList("external-item-sources"));
         KaleidoscopeCompat.refresh(plugin);
         WorldDataConfig.reload(plugin, worldDataConfig);

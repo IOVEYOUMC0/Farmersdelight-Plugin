@@ -5,7 +5,6 @@ import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
 import com.huidu.farmersdelight.api.FarmersDelightApi;
 import com.huidu.farmersdelight.api.recipe.IngredientMatchMemo;
-import com.huidu.farmersdelight.api.recipe.IngredientMatching;
 import com.huidu.farmersdelight.api.recipe.JumpTarget;
 import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
@@ -50,29 +49,59 @@ final class RecipeCraftability {
         this.recipeGroupId = recipeGroupId;
     }
 
-    List<CookingPotRecipe> filterCraftableCookingPotRecipes(List<CookingPotRecipe> recipes, Player player) {
+    List<CookingPotRecipe> filterCraftableCookingPotRecipes(List<CookingPotRecipe> recipes, Player player, boolean missingOne) {
+        if (cookingPotLocation != null && !plugin.scheduler().isOwnedByCurrentRegion(cookingPotLocation)) {
+            return List.of();
+        }
         CookingPotBlockEntity entity = cookingPotLocation == null ? null : CookingPotBlockBehavior.getBlockEntity(cookingPotLocation);
-        List<ItemStack> available = getAvailableCookingPotItems(entity, player);
-        // One memo for the whole draw: a page tests the same few ingredient expressions against the same
-        // stacks for every recipe, and every test resolves CraftEngine item ids and tags. The container is
-        // not part of "can I cook this" -- the pot cooks from ingredients alone and the bowl is supplied at
-        // extraction time, so a meal recipe stays craftable even when the player carries no bowl.
-        // Containment question, not the real cook: does the inventory (+ current pot inputs) hold enough of
-        // each ingredient, ignoring the unrelated items every inventory carries? canCraft's lenient pass
-        // would reject on the first foreign slot, so it can't be used here.
+        if (cookingPotLocation != null && entity == null) return List.of();
+        List<ItemStack> inputs = PotIngredientPlan.inputs(entity);
+        ItemStack[] storage = player.getInventory().getStorageContents();
+        int storageLimit = player.getInventory().getMaxStackSize();
+        List<ItemStack> backpack = Arrays.stream(storage).filter(Objects::nonNull).filter(i -> !i.isEmpty()).toList();
+        List<ItemStack> available = new ArrayList<>(inputs.size() + backpack.size());
+        List<ItemStack> refunds = new ArrayList<>(inputs.size());
+        int capacity = entity == null ? 0 : entity.getLayout().inputSlots().length;
+        // Serving containers are independent of cooking.
         IngredientMatchMemo<ItemStack, RecipeIngredient> matches = IngredientMatchMemo.of(
                 plugin.getCookingPotRecipes()::matchesIngredient, RecipeIngredient::stableKey);
         List<CookingPotRecipe> craftableRecipes = new ArrayList<>();
         for (CookingPotRecipe recipe : recipes) {
-            if (entity != null && !canRecipeFitCookingPot(recipe, entity)) {
-                continue;
+            if (recipe == null || (entity != null && recipe.getIngredients().size() > capacity)) continue;
+            available.clear();
+            refunds.clear();
+            for (ItemStack input : inputs) {
+                if (PotIngredientPlan.matchesAny(recipe.getIngredients(), input, matches)) available.add(input);
+                else refunds.add(input);
             }
-            if (IngredientMatching.containsIngredients(
-                    recipe.getIngredients(), available, matches, ItemStack::getAmount)) {
-                craftableRecipes.add(recipe);
+            int kept = available.size();
+            available.addAll(backpack);
+            var plan = PotIngredientPlan.firstBatch(recipe.getIngredients(), available, kept, matches,
+                    ItemStack::getAmount, missingOne);
+            if (plan == null || plan.missing().size() != (missingOne ? 1 : 0)) continue;
+            if (entity != null && !fits(plan, kept, available, capacity)) continue;
+            if (!refunds.isEmpty()) {
+                ItemStack[] bag = storage.clone();
+                if (!refunds.stream().allMatch(input -> PotFillPlan.refund(bag, input, storageLimit))) continue;
             }
+            craftableRecipes.add(recipe);
         }
         return craftableRecipes;
+    }
+
+    private static boolean fits(PotIngredientPlan<RecipeIngredient> plan, int kept,
+                                List<ItemStack> available, int capacity) {
+        int needed = 0;
+        for (int source : plan.sources()) if (source >= kept) needed++;
+        if (needed <= capacity - kept) return true;
+        ItemStack[] simulation = new ItemStack[capacity];
+        for (int i = 0; i < kept; i++) simulation[i] = available.get(i);
+        for (int source : plan.sources()) {
+            if (source >= kept && !PotFillPlan.insert(simulation, available.get(source))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     List<CuttingBoardRecipe> filterCraftableCuttingBoardRecipes(List<CuttingBoardRecipe> recipes, Player player) {
@@ -138,33 +167,4 @@ final class RecipeCraftability {
         }
         return null;
     }
-
-    // Returns the live stacks rather than copies: every consumer only reads them (containsIngredients copies
-    // the amounts into a local array), and this runs for each list draw while the "craftable only" filter is
-    // on, so cloning every slot per call was pure allocation. The same instances also key the per-draw
-    // matching memo, which is what makes one snapshot per draw the right shape.
-    private List<ItemStack> getAvailableCookingPotItems(CookingPotBlockEntity entity, Player player) {
-        List<ItemStack> items = new ArrayList<>();
-        for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (item != null && !item.getType().isAir()) {
-                items.add(item);
-            }
-        }
-        if (entity != null) {
-            for (ItemStack item : entity.getInventory()) {
-                if (item != null && !item.getType().isAir()) {
-                    items.add(item);
-                }
-            }
-        }
-        return items;
-    }
-
-    private boolean canRecipeFitCookingPot(CookingPotRecipe recipe, CookingPotBlockEntity entity) {
-        if (recipe == null || entity == null) {
-            return false;
-        }
-        return recipe.getIngredients().size() <= entity.getLayout().inputSlots().length;
-    }
-
 }

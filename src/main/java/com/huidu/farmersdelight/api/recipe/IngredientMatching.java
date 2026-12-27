@@ -61,67 +61,45 @@ public final class IngredientMatching {
         int n = slots.size();
         int requiredCount = required.size();
 
-        int[] remaining = new int[n];
+        // Units in a slot share one match result. Prefix offsets preserve the original
+        // first-fit order and allow overlapping specifications to displace earlier owners.
+        int[] offsets = new int[n + 1];
         for (int i = 0; i < n; i++) {
-            remaining[i] = Math.max(0, initialAmount.applyAsInt(slots.get(i)));
+            int amount = Math.max(0, initialAmount.applyAsInt(slots.get(i)));
+            offsets[i + 1] = offsets[i] + Math.min(amount, requiredCount);
         }
-
-        // Assign each required ingredient to one available slot-unit it satisfies. Greedy first-fit (take
-        // the first matching slot and never reconsider) is NOT a valid assignment: when ingredient specs
-        // overlap and a broad spec (a tag / choice) is listed before a narrower one that is a subset of it,
-        // the broad spec can grab the only slot the narrow spec needs, missing a match that exists. Model it
-        // as bipartite matching and use augmenting paths so a feasible assignment is found regardless of the
-        // ingredient or slot order. A slot with amount a offers up to min(a, requiredCount) interchangeable
-        // units (no ingredient needs more than one unit, and there are only requiredCount ingredients).
-        int totalUnits = 0;
-        for (int i = 0; i < n; i++) {
-            totalUnits += Math.min(remaining[i], requiredCount);
-        }
-        int[] unitSlot = new int[totalUnits];
-        int u = 0;
-        for (int i = 0; i < n; i++) {
-            int cap = Math.min(remaining[i], requiredCount);
-            for (int c = 0; c < cap; c++) {
-                unitSlot[u++] = i;
-            }
-        }
-        int[] unitOwner = new int[totalUnits]; // ingredient index currently holding this unit, or -1
-        Arrays.fill(unitOwner, -1);
-        for (int k = 0; k < requiredCount; k++) {
-            boolean[] visited = new boolean[totalUnits];
-            if (!assign(k, required, slots, unitSlot, unitOwner, visited, matcher)) {
-                return null;
-            }
-        }
+        if (offsets[n] < requiredCount) return null;
+        int[] owners = new int[offsets[n]];
+        Arrays.fill(owners, -1);
+        int[] visited = new int[owners.length];
         int[] assignment = new int[requiredCount];
-        Arrays.fill(assignment, -1);
-        for (int unit = 0; unit < totalUnits; unit++) {
-            int ingredient = unitOwner[unit];
-            if (ingredient >= 0) {
-                assignment[ingredient] = unitSlot[unit];
+        for (int k = 0; k < requiredCount; k++) {
+            if (!assign(k, k + 1, required, slots, offsets, owners, visited, assignment, matcher)) {
+                return null;
             }
         }
         return assignment;
     }
 
     private static <Slot, Ingredient> boolean assign(
-            int k,
-            List<Ingredient> required,
-            List<Slot> slots,
-            int[] unitSlot,
-            int[] unitOwner,
-            boolean[] visited,
+            int k, int pass, List<Ingredient> required, List<Slot> slots,
+            int[] offsets, int[] owners, int[] visited, int[] assignment,
             BiPredicate<Slot, Ingredient> matcher) {
         Ingredient ingredient = required.get(k);
-        for (int unit = 0; unit < unitSlot.length; unit++) {
-            if (visited[unit] || !matcher.test(slots.get(unitSlot[unit]), ingredient)) {
-                continue;
-            }
-            visited[unit] = true;
-            if (unitOwner[unit] == -1
-                    || assign(unitOwner[unit], required, slots, unitSlot, unitOwner, visited, matcher)) {
-                unitOwner[unit] = k;
-                return true;
+        for (int slot = 0; slot < slots.size(); slot++) {
+            int unit = offsets[slot];
+            int end = offsets[slot + 1];
+            while (unit < end && visited[unit] == pass) unit++;
+            if (unit == end || !matcher.test(slots.get(slot), ingredient)) continue;
+            for (; unit < end; unit++) {
+                if (visited[unit] == pass) continue;
+                visited[unit] = pass;
+                if (owners[unit] == -1 || assign(owners[unit], pass, required, slots,
+                        offsets, owners, visited, assignment, matcher)) {
+                    owners[unit] = k;
+                    assignment[k] = slot;
+                    return true;
+                }
             }
         }
         return false;

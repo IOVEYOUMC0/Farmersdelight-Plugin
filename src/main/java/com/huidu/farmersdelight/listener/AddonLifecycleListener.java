@@ -1,0 +1,16 @@
+package com.huidu.farmersdelight.listener;
+
+import com.huidu.farmersdelight.api.addon.FarmersDelightAddons;
+import com.huidu.farmersdelight.api.statistics.FarmersDelightStatistics;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
+
+public final class AddonLifecycleListener implements Listener {
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onDisable(PluginDisableEvent event) {
+        FarmersDelightAddons.unregister(event.getPlugin());
+        FarmersDelightStatistics.get().unregisterAll(event.getPlugin());
+    }
+}

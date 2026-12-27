@@ -28,7 +28,8 @@ TOOLS = Path(__file__).resolve().parent
 REPO = TOOLS.parent
 WORKSPACE = REPO.parent
 ALLOW = TOOLS / "addon-config-allow.txt"
-ADDONS = ("CrabbersDelight", "BarbequesDelight", "BrewinAndChewin", "EndsDelight", "FDAddonTemplate")
+ADDONS = ("CrabbersDelight", "BarbequesDelight", "BrewinAndChewin", "EndsDelight", "FruitsDelightPlugin",
+          "FDAddonTemplate")
 
 # Reads bound to the plugin's own config.yml. A section read takes the whole sub-tree (the caller parses what is
 # under it), so only the leaf getters require an exact path.

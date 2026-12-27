@@ -29,7 +29,8 @@ public final class PerformanceMonitor {
         HANDHELD_DISPLAY("handheld_display"), SKILLET("skillet"), STOVE("stove"),
         SERIALIZATION("serialization"), ITEM_SERIALIZATION("item_serialization"),
         SERIALIZATION_LOCK("serialization_lock"), INVENTORY_HOLDER("inventory_holder"),
-        RECIPE_MATCH("recipe_match"), STATION_TICK("station_tick"), GUI_REFRESH("gui_refresh");
+        RECIPE_MATCH("recipe_match"), STATION_TICK("station_tick"), GUI_REFRESH("gui_refresh"),
+        RECIPE_FILL("recipe_fill");
 
         private final String id;
 

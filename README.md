@@ -38,9 +38,23 @@ Expanded Delight is still being ported and is not part of the released addon set
 
 - Paper or Folia 1.21.5 or newer
 - Java 21 for Minecraft 1.21.5–1.21.11; Java 25 for Minecraft 26.1+ (the plugin bytecode targets Java 21)
-- CraftEngine 26.8.2 or newer (compiled against 26.9.1; 26.8.2, 26.9 and 26.9.1 have their referenced symbols checked, 26.9.1 has a Paper 1.21.5 startup record; other combinations still need live verification)
+- CraftEngine 26.8.2 or newer. The default compile target is 26.9.1. Use `-PceVersion=26.12` to build against 26.12.
 
 Install CraftEngine first, then place the FarmersDelight jar in `plugins/`. Use `/fd reload` for plugin configuration and `/ce reload` after changing CraftEngine resources.
+
+Addon authors can register their minimum FD API revision and required features with `FarmersDelightAddons.register` during enable. Check `addon-descriptions` first. The admin view of `/fd version` uses these declarations. Check `owned-addon-registrations` before registering owner-scoped trades or knife drops, `addon-stats-snapshot` before exposing `DebugToolExtension.metrics()`, and `font-components` before using fractional shifts and indexed glyphs.
+
+For the CraftEngine Client Mod and Jade block names, enable `resource-pack.generate-mod-assets` in CraftEngine's `config.yml`; the content packs ship `configuration/langs.yml` names. Without the client mod, Jade displays the borrowed vanilla block name.
+
+### CraftEngine 26.12 compatibility checks
+
+Local runs on Paper 26.4 build 71 and 26.4.1 build 81 used WorldEdit 7.4.7 Beta 1. Purpur 26.3 build 2660 used FAWE 2.16.3. Both editor APIs copied a cooking pot, cutting board and skillet into loaded chunks with async snapshot saving enabled. Native container reads matched the expected items before and after restart. A separate storage check on 26.4.1 confirmed that a later inventory edit left the submitted snapshot intact.
+
+On both Paper builds, `/fd version` reported seven addon descriptions, including the template and the optional VillagersDelight integration. Server checks covered VillagersDelight backpack padding and wheat planting, a CrabbersDelight book round trip, and WorldEdit copying a BrewinAndChewin keg. Independent keg inventories survived a restart. Disabling the seven plugins removed their descriptions, registered block namespaces, trades and knife drops. Restart the server before enabling them again.
+
+With `resource-pack.generate-mod-assets: true`, the generated English and Simplified Chinese names matched all 393 blocks and 3,472 block states in the tested pack set. RusticDelight used the updated pack directory alongside CornDelight. Client display in Jade remains unverified.
+
+On both Paper builds, CraftEngine warned about Brigadier registration in its command library. The console still ran `fd version`. Geyser loaded the converted pack in a separate test. Bedrock rendering, in-game interaction and Folia scheduling still need live checks.
 
 ## Documentation
 
@@ -65,6 +79,14 @@ Use a sibling checkout (`../FarmersDelight`) or `-PfarmersDelightSource=<checkou
 Change only [gradle/version.properties](gradle/version.properties) for the plugin version. Use SemVer: increment major for breaking contracts, minor for compatible functionality, patch for fixes. Allowed previews are `-alpha.N`, `-beta.N` and `-rc.N` with N starting at 1. Use the exact FD version as the release tag. Never move a published tag. Addons maintain their own versions and check API revision and features.
 
 Gradle generates descriptors and manifest metadata. `-PbuildNumber=142` overrides CI, local builds default to `local`, and unavailable Git metadata to `unknown`. Use `/fd version` for version and environment, `/fd stats` for runtime data. Only admins get full diagnostics. Check packages with `./gradlew clean build generatePomFileForFarmersdelightApiPublication` and `python tools/check_build_metadata.py . --pom`.
+
+## Finding recipes and checking the server
+
+Use `/fd recipe hand pot` to find uses for a held ingredient or `/fd recipe search board carrot` to search the cutting board. Right-click a recipe to save it. Open `/fd recipe favorites` or `/fd recipe recent` to return to it. Use `board` after either command for cutting board entries.
+
+Open a recipe from the cooking pot. Click the down arrow for one batch or Shift + left-click for multiple full batches. Only Shift + right-click adds ingredients when a batch is incomplete. Unrelated ingredients return to your inventory first. If they do not fit, nothing moves.
+
+Admins can run `/fd stats doctor` in game or in the console for a read-only check of recipe loading, discovery storage, pending restarts and recovery files. Use `/fd stats profile 600 recipe_fill` while filling a pot, then inspect `/fd stats details`. For recipe viewer rendering, sample `gui_refresh` separately.
 
 ## Credits
 

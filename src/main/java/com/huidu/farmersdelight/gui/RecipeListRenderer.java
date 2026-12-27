@@ -1,10 +1,12 @@
 package com.huidu.farmersdelight.gui;
 
+import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipe;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -18,13 +20,27 @@ import java.util.List;
  */
 final class RecipeListRenderer {
 
+    enum Hint {
+        EDIT, SAVE, REMOVE;
+
+        static Hint forViewer(boolean editor, boolean favorite) {
+            return editor ? EDIT : favorite ? REMOVE : SAVE;
+        }
+
+        void append(List<Component> lore, Player player) {
+            if (this == EDIT) return;
+            lore.add(I18n.getComponent(this == REMOVE ? "gui.recipe.favorite_remove" : "gui.recipe.favorite_add", player)
+                    .decoration(TextDecoration.ITALIC, false));
+        }
+    }
+
     private final RecipeViewGui gui;
 
     RecipeListRenderer(RecipeViewGui gui) {
         this.gui = gui;
     }
 
-    ItemStack createCookingPotRecipeDisplayItem(CookingPotRecipe recipe, Player player) {
+    ItemStack createCookingPotRecipeDisplayItem(CookingPotRecipe recipe, Player player, Hint hint) {
         ItemStack result = recipe.getResult().clone();
         ItemMeta meta = result.getItemMeta();
 
@@ -56,12 +72,13 @@ final class RecipeListRenderer {
         lore.add(Component.text(""));
         lore.add(gui.tr("gui.recipe.click_to_view", NamedTextColor.YELLOW));
 
+        hint.append(lore, player);
         meta.lore(lore);
         result.setItemMeta(meta);
         return result;
     }
 
-    ItemStack createCuttingBoardRecipeDisplayItem(CuttingBoardRecipe recipe, Player player) {
+    ItemStack createCuttingBoardRecipeDisplayItem(CuttingBoardRecipe recipe, Player player, Hint hint) {
         ItemStack input = recipe.getInputDisplay().clone();
         ItemMeta meta = input.getItemMeta();
 
@@ -98,6 +115,7 @@ final class RecipeListRenderer {
         lore.add(Component.text(""));
         lore.add(gui.tr("gui.recipe.click_to_view", NamedTextColor.YELLOW));
 
+        hint.append(lore, player);
         meta.lore(lore);
         input.setItemMeta(meta);
         return input;

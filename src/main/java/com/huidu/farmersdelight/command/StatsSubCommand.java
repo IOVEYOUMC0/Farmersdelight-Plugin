@@ -35,18 +35,30 @@ final class StatsSubCommand extends SubCommand {
     private static final List<String> PROFILE_DURATIONS = List.of("100", "200", "600", "1200");
     private static final List<String> PROFILE_FEATURES = Stream.concat(Stream.of("all"),
             Arrays.stream(PerformanceMonitor.Feature.values()).map(PerformanceMonitor.Feature::id)).toList();
-    private static final List<String> ACTIONS = List.of("profile", "addon", "details");
+    private static final List<String> ACTIONS = List.of("profile", "details", "addon", "doctor");
     private final FarmersDelightPlugin plugin;
 
     StatsSubCommand(FarmersDelightPlugin plugin) {
-        super("stats", List.of("perf"), ADMIN_PERMISSION, "command.help_stats");
+        super("stats", List.of(), ADMIN_PERMISSION, "command.help_stats");
         this.plugin = plugin;
     }
 
     @Override
     void execute(CommandSender sender, String label, String[] args) {
         String action = args.length >= 2 ? normalize(args[1]) : "";
-        if (action.equals("addon") || action.equals("addons")) {
+        if (!action.isEmpty() && !ACTIONS.contains(action)) {
+            send(sender, message(sender, "command.stats_usage_status"));
+            return;
+        }
+        if (action.equals("doctor")) {
+            if (args.length != 2) {
+                send(sender, message(sender, "command.stats_usage_doctor"));
+                return;
+            }
+            StatsDiagnostics.run(plugin, sender);
+            return;
+        }
+        if (action.equals("addon")) {
             addon(sender, args);
             return;
         }
@@ -56,10 +68,9 @@ final class StatsSubCommand extends SubCommand {
             return;
         }
         switch (action) {
-            case "profile", "sample" -> profile(sender, args, manager);
-            case "details", "detail" -> details(sender, manager.getPerformanceSnapshot(), page(sender, args, 2));
-            case "", "status" -> overview(sender, manager.runtimeOverview(plugin.scheduler().asyncSnapshot()));
-            default -> send(sender, message(sender, "command.stats_usage_status"));
+            case "profile" -> profile(sender, args, manager);
+            case "details" -> details(sender, manager.getPerformanceSnapshot(), page(sender, args, 2));
+            case "" -> overview(sender, manager.runtimeOverview(plugin.scheduler().asyncSnapshot()));
         }
     }
 
@@ -68,11 +79,11 @@ final class StatsSubCommand extends SubCommand {
         if (args.length == 2) return prefixFilter(normalize(args[1]), ACTIONS);
         if (args.length < 3) return List.of();
         String action = normalize(args[1]);
-        if (action.equals("profile") || action.equals("sample")) {
+        if (action.equals("profile")) {
             if (args.length == 3) return prefixFilter(normalize(args[2]), PROFILE_DURATIONS);
             if (args.length == 4) return prefixFilter(normalize(args[3]), PROFILE_FEATURES);
         }
-        if (args.length == 3 && (action.equals("addon") || action.equals("addons"))) {
+        if (args.length == 3 && action.equals("addon")) {
             return prefixFilter(normalize(args[2]), registered());
         }
         return List.of();
@@ -108,6 +119,7 @@ final class StatsSubCommand extends SubCommand {
         }
         send(sender, buttons.append(button(sender, "command.stats_details", "/fd stats details", false))
                 .appendSpace().append(button(sender, "command.stats_addons", "/fd stats addon", false))
+                .appendSpace().append(button(sender, "command.stats_doctor", StatsDiagnostics.PATH, false))
                 .appendSpace().append(button(sender, "command.refresh", "/fd stats", false)));
     }
 
@@ -144,23 +156,37 @@ final class StatsSubCommand extends SubCommand {
                     .appendSpace().append(button(sender, "command.stats_addons", "/fd stats addon", false)));
             return;
         }
-        if (!(sender instanceof Player player)) {
-            send(sender, message(sender, "command.stats_addon_player_only"));
-            return;
-        }
-        send(player, message(player, "command.stats_addon_title", Map.of("name", name)));
+        Player player = sender instanceof Player current ? current : null;
+        send(sender, message(sender, "command.stats_addon_title", Map.of("name", name)));
         try {
-            List<String> lines = extension.status(player);
+            List<String> lines;
+            Map<String, Long> metrics = extension.metrics();
+            if (player == null) {
+                lines = metricLines(metrics);
+            } else {
+                List<String> status = extension.status(player);
+                List<String> combined = new ArrayList<>(status == null ? List.of() : status);
+                combined.addAll(metricLines(metrics));
+                lines = combined;
+            }
             if (lines == null || lines.isEmpty()) {
-                send(player, message(player, "command.stats_addon_empty_state", Map.of("name", name)));
+                send(sender, message(sender, "command.stats_addon_empty_state", Map.of("name", name)));
                 return;
             }
             sendPage(sender, lines, page(sender, args, 3), safeId(name) ? "/fd stats addon " + name + " " : null,
-                    line -> message(player, "command.stats_addon_line", Map.of("name", name, "line", String.valueOf(line))));
+                    line -> message(sender, "command.stats_addon_line", Map.of("name", name, "line", String.valueOf(line))));
         } catch (RuntimeException | LinkageError failure) {
             plugin.getLogger().log(Level.WARNING, "Failed to read extension status: " + name, failure);
             send(sender, message(sender, "command.stats_addon_failed"));
         }
+    }
+
+    private static List<String> metricLines(Map<String, Long> metrics) {
+        if (metrics == null || metrics.isEmpty()) return List.of();
+        return metrics.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> entry.getKey() + " = " + entry.getValue())
+                .toList();
     }
 
     private static boolean safeId(String id) {
@@ -193,8 +219,7 @@ final class StatsSubCommand extends SubCommand {
                 TickManager.PerformanceSnapshot snapshot = manager.finishPerformanceProfile(session);
                 if (snapshot == null) return;
                 Runnable report = () -> {
-                    if (sender instanceof Player player && !player.isOnline()) return;
-                    if (sender.hasPermission(BASE_PERMISSION) && sender.hasPermission(ADMIN_PERMISSION)) {
+                    if (canReceiveAdminReport(sender)) {
                         details(sender, snapshot, sender instanceof Player ? 1 : 0);
                     }
                 };
@@ -242,7 +267,7 @@ final class StatsSubCommand extends SubCommand {
                     "active", snapshot.lastActiveBlocks(), "processed", snapshot.lastProcessedBlocks())));
             var dispatch = profile.dispatch();
             if (dispatch.recentSamples() > 0) {
-                rows.add(message(sender, "command.stats_dispatch_percentile", Map.of("p50", millis(dispatch.p50Nanos()),
+                rows.add(message(sender, "command.stats_dispatch_percentile", Map.of("recent", dispatch.recentSamples(), "p50", millis(dispatch.p50Nanos()),
                         "p95", millis(dispatch.p95Nanos()), "p99", millis(dispatch.p99Nanos()), "max", millis(dispatch.recentMaxNanos()))));
             }
         }
@@ -254,10 +279,12 @@ final class StatsSubCommand extends SubCommand {
             var timing = entry.getValue();
             rows.add(message(sender, "command.stats_feature_line", Map.of(
                     "feature", message(sender, "command.stats_feature_" + entry.getKey()),
-                    "calls", timing.calls(), "rate", String.format(Locale.ROOT, "%.1f", snapshot.elapsedNanos() <= 0 ? 0
+                    "calls", timing.calls(), "recent", timing.recentSamples(), "rate", String.format(Locale.ROOT, "%.1f", snapshot.elapsedNanos() <= 0 ? 0
                             : timing.calls() * 1_000_000_000.0 / snapshot.elapsedNanos()),
                     "total", millis(timing.totalNanos()), "avg", millis(timing.averageNanos()),
-                    "p95", millis(timing.p95Nanos()), "max", millis(timing.maxNanos()))));
+                    "p50", millis(timing.p50Nanos()), "p95", millis(timing.p95Nanos()),
+                    "p99", millis(timing.p99Nanos()),
+                    "max", millis(timing.maxNanos()))));
         }
         var tops = profile.hotspots();
         if (!tops.isEmpty()) rows.add(message(sender, "command.stats_hotspot_title", Map.of("count", tops.size())));

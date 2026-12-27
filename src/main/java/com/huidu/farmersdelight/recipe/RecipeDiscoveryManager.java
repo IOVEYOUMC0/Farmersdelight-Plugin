@@ -60,6 +60,7 @@ public final class RecipeDiscoveryManager {
     private static final class PlayerData {
         final Set<String> unlocked = new HashSet<>();
         final Map<String, Boolean> changes = new HashMap<>();
+        final Map<String, Source> deferred = new java.util.LinkedHashMap<>();
         CompletableFuture<Boolean> loading;
         long retryAfter;
         boolean loaded;
@@ -78,6 +79,20 @@ public final class RecipeDiscoveryManager {
     private boolean saveQueued;
     private boolean loadQueued;
     private long nextStorageWarning;
+    private volatile boolean storageFailed;
+    private volatile boolean storageReady;
+    private volatile boolean writeFailed;
+
+    public record StorageStatus(boolean enabled, boolean ready, boolean failed, int pending, int dirty) {}
+
+    public synchronized StorageStatus storageStatus() {
+        return new StorageStatus(enabled, storageReady, storageFailed || writeFailed, pendingLoads.size(), dirtyPlayers.size());
+    }
+
+    private void storageSucceeded() {
+        storageReady = true;
+        storageFailed = false;
+    }
     // itemId -> keys of recipes whose result or an exact-item ingredient is that item (obtain trigger). Lazy.
     private volatile ObtainIndex obtainIndex;
     private volatile RecipeUnlockRules rules = RecipeUnlockRules.EMPTY;
@@ -224,6 +239,13 @@ public final class RecipeDiscoveryManager {
         discardIfIdle(playerId, data);
     }
 
+    /** Null means the current view already has its baseline. Do not block a region for storage. */
+    public synchronized CompletableFuture<Boolean> pendingView(UUID playerId) {
+        if (!enabled) return null;
+        PlayerData data = playerData(playerId);
+        return data.loaded ? null : requestLoad(playerId, data);
+    }
+
     public synchronized boolean isUnlocked(UUID playerId, String typeId, String recipeId) {
         if (!enabled || playerId == null || typeId == null || recipeId == null) return true;
         PlayerData data = playerData(playerId);
@@ -243,6 +265,10 @@ public final class RecipeDiscoveryManager {
             String key = key(typeId, recipeId);
             if (!data.unlocked.add(key)) return false;
             rememberChange(playerId, data, key, true);
+            if (!data.loaded) {
+                data.deferred.put(key, source);
+                return false;
+            }
         }
         fireChanged(playerId, typeId, recipeId, Action.UNLOCK, source);
         return true;
@@ -260,6 +286,10 @@ public final class RecipeDiscoveryManager {
             String key = key(typeId, recipeId);
             if (!data.unlocked.remove(key) && data.loaded) return false;
             rememberChange(playerId, data, key, false);
+            if (!data.loaded) {
+                data.deferred.put(key, source);
+                return false;
+            }
         }
         fireChanged(playerId, typeId, recipeId, Action.LOCK, source);
         return true;
@@ -716,7 +746,9 @@ public final class RecipeDiscoveryManager {
         synchronized (storageLock) {
             try {
                 store.initialize();
+                storageSucceeded();
             } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                storageFailed = true;
                 reportStorageFailure(failure);
             }
         }
@@ -731,66 +763,153 @@ public final class RecipeDiscoveryManager {
         CompletableFuture<Boolean> ready = new CompletableFuture<>();
         data.loading = ready;
         pendingLoads.addLast(new PlayerLoad(playerId, data, ready));
-        queueLoads();
+        // A newly created future has no observers until it is returned. Only this load can
+        // be refused here, since the existing queue is always owned by a scheduled worker.
+        if (!queueLoads()) {
+            pendingLoads.removeLast();
+            rejectLoad(data);
+            ready.complete(false);
+        }
         return ready;
     }
 
-    private void queueLoads() {
-        if (loadQueued || pendingLoads.isEmpty()) return;
+    private void rejectLoad(PlayerData data) {
+        data.loading = null;
+        data.retryAfter = System.nanoTime() + RETRY_DELAY;
+    }
+
+    private boolean queueLoads() {
+        if (loadQueued || pendingLoads.isEmpty()) return true;
         loadQueued = true;
-        if (!runAsync.test(this::drainLoads)) loadQueued = false;
+        if (runAsync.test(this::drainLoads)) return true;
+        loadQueued = false;
+        return false;
     }
 
     private void drainLoads() {
         try {
-            for (int i = 0; i < LOADS_PER_TASK; i++) {
-                PlayerLoad load;
-                boolean current;
-                synchronized (this) {
-                    load = pendingLoads.pollFirst();
-                    if (load == null) return;
-                    current = players.get(load.playerId()) == load.data();
+            List<PlayerLoad> batch = new ArrayList<>(LOADS_PER_TASK);
+            synchronized (this) {
+                while (!pendingLoads.isEmpty() && batch.size() < LOADS_PER_TASK) {
+                    batch.add(pendingLoads.removeFirst());
                 }
-                if (current) loadPlayer(load.playerId(), load.data(), load.ready());
-                else load.ready().complete(false);
             }
+            loadPlayers(batch);
         } finally {
+            List<CompletableFuture<Boolean>> rejected = null;
             synchronized (this) {
                 loadQueued = false;
-                queueLoads();
+                if (!queueLoads()) {
+                    rejected = new ArrayList<>(pendingLoads.size());
+                    while (!pendingLoads.isEmpty()) {
+                        PlayerLoad load = pendingLoads.removeFirst();
+                        if (load.data().loading != load.ready()) continue;
+                        rejectLoad(load.data());
+                        rejected.add(load.ready());
+                    }
+                }
+            }
+            // A command or view waiting for the next batch may run arbitrary code on completion.
+            if (rejected != null) rejected.forEach(future -> future.complete(false));
+        }
+    }
+
+    private record Change(String key, Action action, Source source) {}
+    private record Loaded(PlayerLoad request, boolean success, List<Change> changes) {}
+
+    private void loadPlayers(List<PlayerLoad> requests) {
+        List<Loaded> completed = new ArrayList<>(requests.size());
+        synchronized (storageLock) {
+            List<PlayerLoad> batch = new ArrayList<>(requests.size());
+            synchronized (this) {
+                for (PlayerLoad load : requests) {
+                    if (load.data().loading != load.ready()) continue;
+                    if (players.get(load.playerId()) == load.data()) {
+                        batch.add(load);
+                    } else {
+                        load.data().loading = null;
+                        completed.add(new Loaded(load, false, List.of()));
+                    }
+                }
+            }
+            if (!batch.isEmpty()) {
+                Map<UUID, Set<String>> stored = null;
+                try {
+                    stored = store.loadBatch(batch.stream().map(PlayerLoad::playerId).toList());
+                    storageSucceeded();
+                } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                    storageFailed = true;
+                    reportStorageFailure(failure);
+                }
+                synchronized (this) {
+                    for (PlayerLoad load : batch) {
+                        PlayerData data = load.data();
+                        data.loading = null;
+                        if (stored == null || players.get(load.playerId()) != data) {
+                            data.retryAfter = System.nanoTime() + RETRY_DELAY;
+                            completed.add(new Loaded(load, false, List.of()));
+                        } else {
+                            completed.add(new Loaded(load, true, mergeBaseline(load.playerId(), data,
+                                    stored.getOrDefault(load.playerId(), Set.of()))));
+                        }
+                    }
+                }
+            }
+        }
+        // Futures and event handlers may run arbitrary callbacks. Neither lock is held here.
+        for (Loaded result : completed) {
+            PlayerLoad load = result.request();
+            try {
+                publishDeferred(load.playerId(), load.data(), result.changes());
+            } catch (RuntimeException | LinkageError failure) {
+                if (plugin == null) throw failure;
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Could not publish recipe discoveries", failure);
+            } finally {
+                load.ready().complete(result.success());
             }
         }
     }
 
-    private void loadPlayer(UUID playerId, PlayerData data, CompletableFuture<Boolean> ready) {
-        boolean loaded = false;
-        synchronized (storageLock) {
-            try {
-                Set<String> stored = store.load(playerId);
-                synchronized (this) {
-                    if (players.get(playerId) == data) {
-                        data.unlocked.clear();
-                        data.unlocked.addAll(stored);
-                        data.changes.forEach((key, unlocked) -> {
-                            if (unlocked) data.unlocked.add(key);
-                            else data.unlocked.remove(key);
-                        });
-                        data.loaded = true;
-                        loaded = true;
-                    }
-                }
-            } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
-                reportStorageFailure(failure);
-                synchronized (this) {
-                    data.retryAfter = System.nanoTime() + RETRY_DELAY;
-                }
-            } finally {
-                synchronized (this) {
-                    data.loading = null;
-                }
+    private List<Change> mergeBaseline(UUID playerId, PlayerData data, Set<String> stored) {
+        List<Change> confirmed = new ArrayList<>();
+        data.unlocked.clear();
+        data.unlocked.addAll(stored);
+        for (var entry : data.deferred.entrySet()) {
+            String key = entry.getKey();
+            boolean after = data.changes.get(key);
+            if (stored.contains(key) == after) {
+                data.changes.remove(key);
+                continue;
             }
+            if (after) data.unlocked.add(key);
+            else data.unlocked.remove(key);
+            confirmed.add(new Change(key, after ? Action.UNLOCK : Action.LOCK, entry.getValue()));
         }
-        ready.complete(loaded);
+        data.deferred.clear();
+        if (data.changes.isEmpty()) dirtyPlayers.remove(playerId);
+        data.loaded = true;
+        discardIfIdle(playerId, data);
+        return confirmed;
+    }
+
+    private void publishDeferred(UUID playerId, PlayerData data, List<Change> confirmed) {
+        if (confirmed.isEmpty() || plugin != null && !plugin.isEnabled()) return;
+        List<String> obtained = new ArrayList<>();
+        for (Change change : confirmed) {
+            int split = change.key().indexOf(' ');
+            fireChanged(playerId, change.key().substring(0, split), change.key().substring(split + 1),
+                    change.action(), change.source());
+            if (change.source() == Source.OBTAIN && change.action() == Action.UNLOCK) obtained.add(change.key());
+        }
+        if (plugin == null || obtained.isEmpty() || !plugin.isEnabled()) return;
+        Player player = Bukkit.getPlayer(playerId);
+        if (player != null) plugin.scheduler().runForEntity(player, () -> {
+            synchronized (this) {
+                if (!enabled || players.get(playerId) != data || !data.online) return;
+                obtained.removeIf(key -> !data.unlocked.contains(key));
+            }
+            if (!obtained.isEmpty()) notifyUnlock(player, obtained);
+        });
     }
 
     private void discardIfIdle(UUID playerId, PlayerData data) {
@@ -800,7 +919,6 @@ public final class RecipeDiscoveryManager {
     }
 
     public synchronized void queueSave() {
-        queueLoads();
         if (dirtyPlayers.isEmpty() || saveQueued) return;
         saveQueued = true;
         if (!runAsync.test(() -> {
@@ -817,17 +935,35 @@ public final class RecipeDiscoveryManager {
     }
 
     public void save() {
+        // A flush may overtake queued logins. Resolve their baseline before writing any pending edits.
+        List<PlayerLoad> unresolved = new ArrayList<>();
+        synchronized (this) {
+            for (UUID id : dirtyPlayers) {
+                PlayerData data = players.get(id);
+                if (!data.loaded && !data.deferred.isEmpty()) {
+                    if (data.loading == null) data.loading = new CompletableFuture<>();
+                    unresolved.add(new PlayerLoad(id, data, data.loading));
+                }
+            }
+        }
+        for (int i = 0; i < unresolved.size(); i += LOADS_PER_TASK) {
+            loadPlayers(unresolved.subList(i, Math.min(unresolved.size(), i + LOADS_PER_TASK)));
+        }
         synchronized (storageLock) {
             Map<UUID, Map<String, Boolean>> batch = new HashMap<>();
             synchronized (this) {
                 for (UUID playerId : dirtyPlayers) {
-                    batch.put(playerId, Map.copyOf(players.get(playerId).changes));
+                    PlayerData data = players.get(playerId);
+                    if (data.loaded) batch.put(playerId, Map.copyOf(data.changes));
                 }
             }
             if (batch.isEmpty()) return;
             try {
                 store.write(batch);
+                writeFailed = false;
+                storageReady = true;
             } catch (IOException | SQLException | RuntimeException | LinkageError failure) {
+                writeFailed = true;
                 reportStorageFailure(failure);
                 return;
             }

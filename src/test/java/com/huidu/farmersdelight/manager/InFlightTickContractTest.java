@@ -5,8 +5,11 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +23,21 @@ class InFlightTickContractTest {
             "TickManager.java", "scheduledActiveBlocks",
             "StoveManager.java", "scheduledStoveTicks",
             "SkilletManager.java", "scheduledSkilletTicks");
+
+    @Test
+    void rotatingBudgetKeepsUnservedBlocksAheadOfNewAndReactivatedOnes() {
+        var blocks = new LinkedHashSet<>(List.of(1, 2, 3, 4, 5));
+        assertEquals(List.of(1, 2), TickManager.rotateWindow(blocks, 2));
+        blocks.remove(3);
+        blocks.add(3);
+        blocks.add(6);
+        blocks.add(4);
+        assertEquals(List.of(4, 5), TickManager.rotateWindow(blocks, 2));
+        assertEquals(List.of(1, 2, 3, 6), TickManager.rotateWindow(blocks, 4));
+        assertEquals(List.of(4, 5, 1, 2, 3, 6), TickManager.rotateWindow(blocks, 40));
+        blocks.clear();
+        assertTrue(TickManager.rotateWindow(blocks, 10).isEmpty());
+    }
 
     @Test
     void eachStationLoopClaimsAndReleasesThroughTheGuard() throws IOException {

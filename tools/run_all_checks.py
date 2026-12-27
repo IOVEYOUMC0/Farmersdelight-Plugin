@@ -1,6 +1,6 @@
 """Runs every repository contract check, the self-tests of those checks, and the verification matrix check.
 
-Usage: python tools/run_all_checks.py [--quiet]
+Usage: python tools/run_all_checks.py [--quiet] [--source-only | --matrix-dir DIR --evidence-dir DIR]
 
 Each step runs in the directory it needs: the contract checks and the matrix check in this module (the matrix
 check finds the repository from its own path, so the working directory only has to be somewhere sensible), and
@@ -16,21 +16,13 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 MODULE = TOOLS.parent
-MATRIX = TOOLS / "check_verification_matrix.py"
-
-# Checks that only assert something when their input exists. The records live outside this repository, so in a
-# checkout without them the step used to report "problems: 0" and count as a pass, which made the gate look
-# stronger than it is. Such a step is now reported as SKIPPED and excluded from the pass count.
-OPTIONAL_INPUTS = {
-    "check_verification_matrix.py": ("docs", "verification.md"),
-    "check_verification_evidence.py": ("docs", "verification"),
-}
 
 CHECKS = (
     ("strip_ce_comments.py", ["--check"]),
     ("meal_icons.py", ["--check"]),
     ("check_lang_keys.py", ["--quiet"]),
     ("check_api_boundary.py", ["--quiet"]),
+    ("check_ce_api_boundary.py", ["--quiet"]),
     ("check_api_signatures.py", ["--quiet"]),
     ("check_error_handling.py", ["--quiet"]),
     ("check_config_paths.py", ["--quiet"]),
@@ -40,7 +32,6 @@ CHECKS = (
     ("check_behavior_keys.py", ["--quiet"]),
     ("check_addon_config_keys.py", ["--quiet"]),
     ("check_comment_tags.py", ["--quiet"]),
-    ("check_verification_evidence.py", ["--quiet"]),
 )
 
 
@@ -63,35 +54,40 @@ def run(label: str, command: list, cwd: Path, quiet: bool) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quiet", action="store_true", help="only print each step's verdict")
+    parser.add_argument("--source-only", action="store_true", help="check source contracts in a standalone checkout")
+    parser.add_argument("--matrix-dir", type=Path, help="directory containing verification.md")
+    parser.add_argument("--evidence-dir", type=Path, help="directory containing the round manifest(s)")
     args = parser.parse_args()
+    if args.source_only and (args.matrix_dir is not None or args.evidence_dir is not None):
+        parser.error("--source-only cannot be combined with verification record directories")
+    if not args.source_only and (args.matrix_dir is None or args.evidence_dir is None):
+        parser.error("the full gate requires both --matrix-dir and --evidence-dir (or pass --source-only)")
 
-    siblings = ["BarbequesDelight", "BrewinAndChewin", "CrabbersDelight", "EndsDelight", "FDAddonTemplate", "VillagersDelight"]
+    siblings = ["BarbequesDelight", "BrewinAndChewin", "CrabbersDelight", "EndsDelight", "FruitsDelightPlugin",
+                "FDAddonTemplate", "VillagersDelight"]
     missing = [name for name in siblings if not (MODULE.parent / name).is_dir()]
     if missing:
         print("[SCOPE] Missing sibling repositories are not checked: " + ", ".join(missing))
 
-    steps = []
-    skipped = []
-    for script, extra in CHECKS:
-        required = OPTIONAL_INPUTS.get(script)
-        if required is not None and not (MODULE.joinpath(*required)).exists():
-            skipped.append(f"check {script} (no {os.path.join(*required)})")
-            continue
-        steps.append((f"check {script} {' '.join(extra)}", [str(TOOLS / script), *extra], MODULE))
+    steps = [(f"check {script} {' '.join(extra)}", [str(TOOLS / script), *extra], MODULE)
+             for script, extra in CHECKS]
     steps.append(("self-test tools/test_checks.py", ["-m", "unittest", "test_checks", "test_test_results"], TOOLS))
-    if (MODULE / "docs" / "verification.md").is_file():
-        steps.append((f"matrix {MATRIX.name}", [str(MATRIX)], MODULE))
+    if args.source_only:
+        print("[SCOPE] Source contracts only. Verification matrix and evidence are outside this run.")
     else:
-        skipped.append("matrix check_verification_matrix.py (no docs/verification.md; records live outside)")
-
-    for label in skipped:
-        print(f"[SKIP] {label}")
+        matrix_dir = args.matrix_dir.resolve()
+        evidence_dir = args.evidence_dir.resolve()
+        steps.extend([
+            ("verification evidence", [str(TOOLS / "check_verification_evidence.py"),
+                                       "--dir", str(evidence_dir)], MODULE),
+            ("verification matrix", [str(TOOLS / "check_verification_matrix.py"),
+                                     "--dir", str(matrix_dir)], MODULE),
+        ])
 
     failures = [label for label, command, cwd in steps if not run(label, command, cwd, args.quiet)]
 
     tail = "" if not failures else "  <-- " + ", ".join(failures)
-    suffix = "" if not skipped else f", {len(skipped)} skipped"
-    print(f"\n{len(steps) - len(failures)}/{len(steps)} steps passed{suffix}{tail}")
+    print(f"\n{len(steps) - len(failures)}/{len(steps)} steps passed{tail}")
     return 1 if failures else 0
 
 

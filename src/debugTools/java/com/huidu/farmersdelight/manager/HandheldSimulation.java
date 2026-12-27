@@ -71,6 +71,16 @@ public final class HandheldSimulation {
         ticks++;
     }
 
+    /** Starts a new measurement window while keeping each session's progress and display state. */
+    public void resetMeasurement() {
+        calls = 0;
+        displayCalls = 0;
+        completions = 0;
+        totalNanos = 0;
+        maxTickNanos = 0;
+        ticks = 0;
+    }
+
     public Snapshot snapshot() {
         return new Snapshot(sessions.length, ticks, calls, displayCalls, completions, totalNanos, maxTickNanos);
     }

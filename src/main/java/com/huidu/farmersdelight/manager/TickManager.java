@@ -42,8 +42,13 @@ public class TickManager {
     private PluginTask cleanupTask;
     private volatile boolean running = false;
     
-    private final Set<ActiveBlock> activeBlocks = ConcurrentHashMap.newKeySet();
-    // Lock-free mark queue: producers are event-driven (GUI clicks, block interactions, chunk loads)
+    // Only the global tick and shutdown touch this set. Region threads publish changes through the queue.
+    private final LinkedHashSet<ActiveBlock> activeBlocks = new LinkedHashSet<>();
+    private volatile int activeBlockCount;
+    private record ChunkKey(UUID world, int x, int z) {}
+    // Includes activations not yet drained. Serialize index changes and queue publication per chunk.
+    private final Map<ChunkKey, Set<ActiveBlock>> requestedByChunk = new ConcurrentHashMap<>();
+    // Producers are event-driven (GUI clicks, block interactions, chunk loads)
     // and the single consumer is tick(). FIFO drain preserves last-operation-wins semantics per block.
     private final ConcurrentLinkedQueue<PendingChange> pendingChanges = new ConcurrentLinkedQueue<>();
     private final AtomicInteger pendingAdditions = new AtomicInteger();
@@ -62,10 +67,10 @@ public class TickManager {
     // Which activation each tracked block is currently on; see ActivationGenerations for why membership alone
     // is not enough to decide whether an already-submitted work pass may still run.
     private final ActivationGenerations<ActiveBlock> activeGenerations = new ActivationGenerations<>();
-    private volatile List<ActiveBlock> activeBlockSnapshot = List.of();
+    private List<ActiveBlock> smallSnapshot = List.of();
+    private volatile int snapshotActiveBlocks;
     private volatile int activeCookingPotCount;
     private boolean activeBlockLimitWarningShown;
-    private int activeBlockCursor;
     private int cleanupCursor;
     // Reload-written on the reload/command thread, read by the global tick thread — volatile for a
     // happens-before edge (Folia keeps reload on a different thread than the tick).
@@ -130,10 +135,13 @@ public class TickManager {
             cleanupTask = null;
         }
         
-        activeBlocks.clear();
-        activeGenerations.clear();
-        activeBlockSnapshot = List.of();
-        activeCookingPotCount = 0;
+        requestedByChunk.clear();
+        synchronized (activeBlocks) {
+            activeBlocks.clear();
+            activeGenerations.clear();
+            smallSnapshot = List.of();
+            activeBlockCount = snapshotActiveBlocks = activeCookingPotCount = 0;
+        }
         while (pollChange() != null) {
             // Drain via the counted path even if a region is still retiring.
         }
@@ -303,12 +311,33 @@ public class TickManager {
     
     public void markActive(World world, BlockPosKey posKey, BlockType type) {
         if (world == null || posKey == null || type == null) return;
-        enqueueChange(new ActiveBlock(world.getUID(), world, posKey, type), true);
+        requestChange(new ActiveBlock(world.getUID(), world, posKey, type), true);
     }
 
     public void markInactive(World world, BlockPosKey posKey, BlockType type) {
         if (world == null || posKey == null || type == null) return;
-        enqueueChange(new ActiveBlock(world.getUID(), world, posKey, type), false);
+        requestChange(new ActiveBlock(world.getUID(), world, posKey, type), false);
+    }
+
+    private void requestChange(ActiveBlock block, boolean add) {
+        ChunkKey chunk = new ChunkKey(block.worldId(), block.posKey().x() >> 4, block.posKey().z() >> 4);
+        requestedByChunk.compute(chunk, (ignored, current) -> {
+            if (add) {
+                if (current == null) current = new HashSet<>();
+                current.add(block);
+            } else if (current != null) {
+                current.remove(block);
+            }
+            enqueueChange(block, add);
+            return current == null || current.isEmpty() ? null : current;
+        });
+    }
+
+    private void unload(ChunkKey chunk) {
+        requestedByChunk.computeIfPresent(chunk, (ignored, blocks) -> {
+            for (ActiveBlock block : blocks) enqueueChange(block, false);
+            return null;
+        });
     }
 
     // Account before publication and after removal so concurrent polls never report a negative depth.
@@ -330,15 +359,7 @@ public class TickManager {
         if (world == null) {
             return;
         }
-        UUID worldId = world.getUID();
-        for (ActiveBlock block : activeBlocks) {
-            BlockPosKey key = block.posKey();
-            if (worldId.equals(block.worldId())
-                    && (key.x() >> 4) == chunkX
-                    && (key.z() >> 4) == chunkZ) {
-                enqueueChange(block, false);
-            }
-        }
+        unload(new ChunkKey(world.getUID(), chunkX, chunkZ));
     }
 
     /**
@@ -352,10 +373,8 @@ public class TickManager {
             return;
         }
         effectManager.cleanupWorld(worldId);
-        for (ActiveBlock block : activeBlocks) {
-            if (worldId.equals(block.worldId())) {
-                enqueueChange(block, false);
-            }
+        for (ChunkKey chunk : requestedByChunk.keySet()) {
+            if (worldId.equals(chunk.world())) unload(chunk);
         }
     }
 
@@ -371,7 +390,7 @@ public class TickManager {
         if (!running) return;
         // Idle fast path: nothing active, nothing queued, stats off — skip the pass entirely.
         // CLQ.isEmpty is a single head-node probe.
-        if (activeBlockSnapshot.isEmpty() && pendingChanges.isEmpty() && !performanceMonitor.isRecording()) {
+        if (activeBlockCount == 0 && pendingChanges.isEmpty() && !performanceMonitor.isRecording()) {
             return;
         }
         PerformanceMonitor.Session profile = performanceMonitor.recording();
@@ -382,45 +401,13 @@ public class TickManager {
             long currentTick = advanceCurrentTick();
             boolean folia = plugin.scheduler().isFolia();
 
-            boolean changed = false;
-            PendingChange change;
-            while ((change = pollChange()) != null) {
-                if (change.add()) {
-                    if (activeBlocks.add(change.block())) {
-                        changed = true;
-                        // A fresh activation gets a fresh generation, so a pass submitted for the previous
-                        // one stops being current the moment it is superseded.
-                        activeGenerations.activate(change.block());
-                        if (change.block().type() == BlockType.COOKING_POT) {
-                            activeCookingPotCount++;
-                        }
-                    }
-                    lastProcessedTicks.putIfAbsent(change.block(), currentTick);
-                } else {
-                    if (activeBlocks.remove(change.block())) {
-                        changed = true;
-                        if (change.block().type() == BlockType.COOKING_POT) {
-                            activeCookingPotCount--;
-                        }
-                    }
-                    activeGenerations.deactivate(change.block());
-                    lastProcessedTicks.remove(change.block());
-                    progressDisplayLastUpdateTicks.remove(change.block());
-                    heatSourceLastCheckTicks.remove(change.block());
-                    scheduledActiveBlocks.release(change.block());
-                }
+            List<ActiveBlock> window;
+            synchronized (activeBlocks) {
+                if (!running) return;
+                window = selectWindow(currentTick);
+                size = snapshotActiveBlocks;
             }
-            if (changed) {
-                activeBlockSnapshot = List.copyOf(activeBlocks);
-                if (activeCookingPotCount < 0) {
-                    // Never representative of a real state; shield the sneak-count invariant.
-                    activeCookingPotCount = 0;
-                }
-            }
-
-            List<ActiveBlock> snapshot = activeBlockSnapshot;
-            size = snapshot.size();
-            if (snapshot.isEmpty()) return;
+            if (window.isEmpty()) return;
 
             if (size > activeBlockWarningThreshold) {
                 if (!activeBlockLimitWarningShown) {
@@ -433,35 +420,70 @@ public class TickManager {
                 activeBlockLimitWarningShown = false;
             }
 
-            int budget = Math.min(cookingPotTickBudget, size);
-            int start = activeBlockCursor >= size ? 0 : activeBlockCursor;
-
-            for (int index = start; index < size; index++) {
-                ActiveBlock activeBlock = snapshot.get(index);
+            for (ActiveBlock activeBlock : window) {
                 processActiveBlock(activeBlock, currentTick, folia);
                 processed++;
-                if (processed >= budget) {
-                    break;
-                }
             }
-
-            if (processed < budget) {
-                for (int index = 0; index < start; index++) {
-                    ActiveBlock activeBlock = snapshot.get(index);
-                    processActiveBlock(activeBlock, currentTick, folia);
-                    processed++;
-                    if (processed >= budget) {
-                        break;
-                    }
-                }
-            }
-
-            activeBlockCursor = size == 0 ? 0 : (start + Math.max(1, processed)) % size;
         } finally {
             if (profile != null) {
                 profile.recordPass(System.nanoTime() - startedNanos, size, processed);
             }
         }
+    }
+
+    private List<ActiveBlock> selectWindow(long currentTick) {
+        boolean changed = false;
+        PendingChange change;
+        // A busy producer cannot indefinitely extend this pass.
+        long remaining = (long) pendingAdditions.get() + pendingRemovals.get();
+        while (remaining-- > 0 && (change = pollChange()) != null) {
+            if (change.add()) {
+                if (activeBlocks.add(change.block())) {
+                    changed = true;
+                    activeBlockCount = activeBlocks.size();
+                    // A fresh activation gets a fresh generation, so a pass submitted for the previous
+                    // one stops being current the moment it is superseded.
+                    activeGenerations.activate(change.block());
+                    if (change.block().type() == BlockType.COOKING_POT) {
+                        activeCookingPotCount++;
+                    }
+                }
+                lastProcessedTicks.putIfAbsent(change.block(), currentTick);
+            } else {
+                if (activeBlocks.remove(change.block())) {
+                    changed = true;
+                    activeBlockCount = activeBlocks.size();
+                    if (change.block().type() == BlockType.COOKING_POT) {
+                        activeCookingPotCount--;
+                    }
+                }
+                activeGenerations.deactivate(change.block());
+                lastProcessedTicks.remove(change.block());
+                progressDisplayLastUpdateTicks.remove(change.block());
+                heatSourceLastCheckTicks.remove(change.block());
+                scheduledActiveBlocks.release(change.block());
+            }
+        }
+        snapshotActiveBlocks = activeBlocks.size();
+        int budget = cookingPotTickBudget;
+        if (snapshotActiveBlocks <= budget) {
+            if (changed || smallSnapshot.size() != snapshotActiveBlocks) smallSnapshot = List.copyOf(activeBlocks);
+            return smallSnapshot;
+        }
+        smallSnapshot = List.of();
+        return rotateWindow(activeBlocks, budget);
+    }
+
+    // Moving an existing key to the tail leaves unserved entries at the head even during continuous churn.
+    static <T> List<T> rotateWindow(LinkedHashSet<T> active, int budget) {
+        int count = Math.min(active.size(), budget);
+        List<T> window = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            T next = active.getFirst();
+            active.addLast(next);
+            window.add(next);
+        }
+        return window;
     }
 
     public long startPerformanceProfile(PerformanceMonitor.Feature feature) {
@@ -485,6 +507,10 @@ public class TickManager {
         });
     }
 
+    public PerformanceProbe.Timing recipeFillTiming() {
+        return performanceMonitor.timing(PerformanceMonitor.Feature.RECIPE_FILL);
+    }
+
     PerformanceMonitor.Timing featureTiming(PerformanceMonitor.Feature feature) {
         return performanceMonitor.timing(feature);
     }
@@ -504,7 +530,7 @@ public class TickManager {
     /** Polling must not copy profiling histories or enumerate pending changes. */
     public Overview runtimeOverview(AsyncSnapshot pool) {
         var activity = performanceMonitor.activity();
-        return new Overview(activeBlocks.size(), activeBlockSnapshot.size(), pendingAdditions.get(),
+        return new Overview(activeBlockCount, snapshotActiveBlocks, pendingAdditions.get(),
                 pendingRemovals.get(), cookingPotTickBudget, TICK_INTERVAL, activity.state(),
                 new Async(pool.submitted(), pool.completed(), pool.rejected(), pool.queueDepth()),
                 activity.lastActiveBlocks());
@@ -518,8 +544,8 @@ public class TickManager {
                 profile.pass().maxNanos(),
                 profile.lastActiveBlocks(),
                 profile.lastProcessedBlocks(),
-                activeBlocks.size(),
-                activeBlockSnapshot.size(),
+                activeBlockCount,
+                snapshotActiveBlocks,
                 pendingAdditions.get(),
                 pendingRemovals.get(),
                 cookingPotTickBudget,
@@ -614,7 +640,8 @@ public class TickManager {
         }
     }
 
-    private int consumeElapsedTicks(ActiveBlock activeBlock, long currentTick) {        Long previousTick = lastProcessedTicks.put(activeBlock, currentTick);
+    private int consumeElapsedTicks(ActiveBlock activeBlock, long currentTick) {
+        Long previousTick = lastProcessedTicks.put(activeBlock, currentTick);
         if (previousTick == null) {
             return TICK_INTERVAL;
         }
