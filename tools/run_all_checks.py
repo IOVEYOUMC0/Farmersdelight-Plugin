@@ -72,6 +72,7 @@ def main() -> int:
     steps = [(f"check {script} {' '.join(extra)}", [str(TOOLS / script), *extra], MODULE)
              for script, extra in CHECKS]
     steps.append(("self-test tools/test_checks.py", ["-m", "unittest", "test_checks", "test_test_results"], TOOLS))
+    steps.append(("addon test kit", ["-m", "unittest", "tools.tests.test_addon_testkit"], MODULE))
     if args.source_only:
         print("[SCOPE] Source contracts only. Verification matrix and evidence are outside this run.")
     else:
