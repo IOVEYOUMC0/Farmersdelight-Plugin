@@ -2,6 +2,7 @@ package com.huidu.farmersdelight.api.rule;
 
 import com.huidu.farmersdelight.api.content.ContentId;
 import org.bukkit.block.Block;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Optional;
@@ -27,8 +28,18 @@ public final class StationRules {
         return rule != null && STORE.register(rule.id(), rule);
     }
 
+    /** Registers a rule owned by a plugin. It is removed automatically when that plugin disables. */
+    public static boolean register(Plugin owner, StationRule rule) {
+        return owner != null && rule != null && STORE.register(owner, rule.id(), rule);
+    }
+
     public static boolean unregister(ContentId id) {
         return STORE.unregister(id);
+    }
+
+    /** Removes every rule registered by the specified plugin. */
+    public static int unregister(Plugin owner) {
+        return owner == null ? 0 : STORE.unregisterOwner(owner);
     }
 
     public static Optional<StationRule> find(ContentId id) {

@@ -273,4 +273,16 @@ class ConfigResourcesAndMergeTest {
                 "items-extra must not suppress the entries of items");
         assertTrue(sibling.contains("items.sword.name", true));
     }
+    @Test
+    void cookingPotProgressDisplayDefaultMatchesTheBundledConfig() throws Exception {
+        var bundled = ConfigFileUpdater.readYamlFile(Path.of("src/main/resources/config.yml"));
+        assertFalse(bundled.getBoolean("cooking-pot.progress-display.enabled", true),
+                "the shipped default keeps the floating progress display disabled");
+
+        String settings = Files.readString(Path.of(
+                "src/main/java/com/huidu/farmersdelight/config/StationSettings.java"));
+        assertTrue(settings.contains(
+                        "getConfigBoolean(false, \"cooking-pot.progress-display.enabled\","),
+                "missing or migrated configuration must use the same disabled default");
+    }
 }

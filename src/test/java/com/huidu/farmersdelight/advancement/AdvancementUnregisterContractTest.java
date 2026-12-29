@@ -46,6 +46,21 @@ class AdvancementUnregisterContractTest {
     }
 
     @Test
+    void addonResyncQueuesAtMostOnePlayerTaskPerPass() throws IOException {
+        String registry = Files.readString(ADVANCEMENT_SOURCES.resolve("AddonAdvancementRegistry.java"));
+        for (String method : new String[]{"resyncOnline", "resyncPlayer", "forceResyncOnline"}) {
+            int start = registry.indexOf("public void " + method + "(");
+            assertTrue(start >= 0, "missing " + method);
+            int end = registry.indexOf("\n    }", start);
+            assertTrue(end > start, "missing end of " + method);
+            String body = registry.substring(start, end);
+            assertEquals(1, body.split("runForPlayer\\(", -1).length - 1,
+                    method + " must queue one player-owned task and iterate its tab snapshot inside it");
+            assertTrue(body.contains("tabSnapshot"), method + " must use a stable tab snapshot");
+        }
+    }
+
+    @Test
     void everyUnregisterCallIsExplicitAboutTheClientSideState() throws IOException {
         List<String> violations = new ArrayList<>();
         Map<String, Integer> allowlistHits = new LinkedHashMap<>();

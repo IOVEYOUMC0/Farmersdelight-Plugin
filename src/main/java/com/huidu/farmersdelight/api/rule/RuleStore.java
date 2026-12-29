@@ -2,10 +2,14 @@ package com.huidu.farmersdelight.api.rule;
 
 import com.huidu.farmersdelight.api.content.ContentId;
 
+import org.bukkit.plugin.Plugin;
+
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -20,9 +24,14 @@ final class RuleStore<T> {
      * publish the complete replacement under the lock.
      */
     private volatile Snapshot<T> state = new Snapshot<>(Map.of(), List.of());
+    private final IdentityHashMap<Plugin, Set<ContentId>> ownerIds = new IdentityHashMap<>();
 
     synchronized boolean register(ContentId id, T rule) {
-        if (id == null || rule == null) {
+        return register(null, id, rule);
+    }
+
+    synchronized boolean register(Plugin owner, ContentId id, T rule) {
+        if (id == null || rule == null || owner != null && !owner.isEnabled()) {
             return false;
         }
         if (this.state.entries.containsKey(id)) {
@@ -33,6 +42,9 @@ final class RuleStore<T> {
         List<T> ordered = new java.util.ArrayList<>(this.state.ordered);
         ordered.add(rule);
         this.state = new Snapshot<>(Map.copyOf(entries), List.copyOf(ordered));
+        if (owner != null) {
+            ownerIds.computeIfAbsent(owner, ignored -> new HashSet<>()).add(id);
+        }
         return true;
     }
 
@@ -54,7 +66,25 @@ final class RuleStore<T> {
             }
         }
         this.state = new Snapshot<>(Map.copyOf(entries), List.copyOf(ordered));
+        ownerIds.values().removeIf(ids -> {
+            ids.remove(id);
+            return ids.isEmpty();
+        });
         return true;
+    }
+
+    synchronized int unregisterOwner(Plugin owner) {
+        Set<ContentId> ids = ownerIds.remove(owner);
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        int removed = 0;
+        for (ContentId id : Set.copyOf(ids)) {
+            if (unregister(id)) {
+                removed++;
+            }
+        }
+        return removed;
     }
 
     Optional<T> find(ContentId id) {
@@ -89,6 +119,7 @@ final class RuleStore<T> {
 
     synchronized void clearForTests() {
         this.state = new Snapshot<>(Map.of(), List.of());
+        ownerIds.clear();
     }
 
     int size() {

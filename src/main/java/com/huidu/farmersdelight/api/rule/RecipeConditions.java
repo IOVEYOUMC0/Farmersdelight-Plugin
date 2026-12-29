@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.api.rule;
 
 import com.huidu.farmersdelight.api.content.ContentId;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Optional;
@@ -26,8 +27,18 @@ public final class RecipeConditions {
         return condition != null && STORE.register(condition.id(), condition);
     }
 
+    /** Registers a condition owned by a plugin. It is removed automatically when that plugin disables. */
+    public static boolean register(Plugin owner, RecipeCondition condition) {
+        return owner != null && condition != null && STORE.register(owner, condition.id(), condition);
+    }
+
     public static boolean unregister(ContentId id) {
         return STORE.unregister(id);
+    }
+
+    /** Removes every condition registered by the specified plugin. */
+    public static int unregister(Plugin owner) {
+        return owner == null ? 0 : STORE.unregisterOwner(owner);
     }
 
     public static Optional<RecipeCondition> find(ContentId id) {

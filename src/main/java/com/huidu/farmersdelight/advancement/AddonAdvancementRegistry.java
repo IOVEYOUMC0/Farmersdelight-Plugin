@@ -120,16 +120,21 @@ public final class AddonAdvancementRegistry {
     // player-loading hook resumes them.
     public void resyncOnline() {
         var online = Bukkit.getOnlinePlayers();
-        if (online.isEmpty()) {
+        if (online.isEmpty() || tabs.isEmpty()) {
             return;
         }
-        for (AddonAdvancementTab tab : tabs.values()) {
-            for (Player player : online) {
-                if (!AdvancementManager.isUserLoaded(plugin, player)) {
-                    continue;
-                }
-                runForPlayer(player, () -> tab.resyncPlayer(player));
+        // A reload can have many addon tabs. Queue one player-owned task and walk one stable tab snapshot
+        // inside it, instead of creating one Folia task for every tab/player pair.
+        List<AddonAdvancementTab> tabSnapshot = List.copyOf(tabs.values());
+        for (Player player : online) {
+            if (!AdvancementManager.isUserLoaded(plugin, player)) {
+                continue;
             }
+            runForPlayer(player, () -> {
+                for (AddonAdvancementTab tab : tabSnapshot) {
+                    tab.resyncPlayer(player);
+                }
+            });
         }
     }
 
@@ -138,9 +143,12 @@ public final class AddonAdvancementRegistry {
         if (player == null || tabs.isEmpty()) {
             return;
         }
-        for (AddonAdvancementTab tab : tabs.values()) {
-            runForPlayer(player, () -> tab.resyncPlayer(player));
-        }
+        List<AddonAdvancementTab> tabSnapshot = List.copyOf(tabs.values());
+        runForPlayer(player, () -> {
+            for (AddonAdvancementTab tab : tabSnapshot) {
+                tab.resyncPlayer(player);
+            }
+        });
     }
 
     // Forces every tab to re-send its full tree to online players, bypassing UAA's already-shown guard. Used a
@@ -148,16 +156,20 @@ public final class AddonAdvancementRegistry {
     // still re-applying CraftEngine resources.
     public void forceResyncOnline() {
         var online = Bukkit.getOnlinePlayers();
-        if (online.isEmpty()) {
+        if (online.isEmpty() || tabs.isEmpty()) {
             return;
         }
-        for (AddonAdvancementTab tab : tabs.values()) {
-            for (Player player : online) {
-                if (!AdvancementManager.isUserLoaded(plugin, player)) {
-                    continue;
-                }
-                runForPlayer(player, () -> tab.forceResend(player));
+        // Keep the same one-task-per-player bound for the delayed full resend.
+        List<AddonAdvancementTab> tabSnapshot = List.copyOf(tabs.values());
+        for (Player player : online) {
+            if (!AdvancementManager.isUserLoaded(plugin, player)) {
+                continue;
             }
+            runForPlayer(player, () -> {
+                for (AddonAdvancementTab tab : tabSnapshot) {
+                    tab.forceResend(player);
+                }
+            });
         }
     }
 

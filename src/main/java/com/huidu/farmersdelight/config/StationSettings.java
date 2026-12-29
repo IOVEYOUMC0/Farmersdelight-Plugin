@@ -35,7 +35,7 @@ public record StationSettings(
                 "cooking-pot.progress-display.visibility-distance",
                 "cooking-pot-progress-display.visibility-distance"));
         return new StationSettings(
-                plugin.getConfigBoolean(true, "cooking-pot.progress-display.enabled",
+                plugin.getConfigBoolean(false, "cooking-pot.progress-display.enabled",
                         "cooking-pot-progress-display.enabled"),
                 plugin.getConfigBoolean(false, "cooking-pot.progress-display.show-recipe-name",
                         "cooking-pot-progress-display.show-recipe-name"),

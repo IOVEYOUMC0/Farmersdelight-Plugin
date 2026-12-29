@@ -2,6 +2,7 @@ package com.huidu.farmersdelight.api.rule;
 
 import com.huidu.farmersdelight.api.content.ContentId;
 import org.bukkit.block.Block;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,28 @@ class RuleRegistryTest {
         return RecipeContext.of(null, null, List.of(), null);
     }
 
+    private static Plugin plugin(boolean enabled, String name) {
+        return (Plugin) Proxy.newProxyInstance(
+                RuleRegistryTest.class.getClassLoader(), new Class<?>[]{Plugin.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("isEnabled")) {
+                        return enabled;
+                    }
+                    if (method.getName().equals("getName")) {
+                        return name;
+                    }
+                    if (method.getReturnType() == boolean.class) {
+                        return false;
+                    }
+                    if (method.getReturnType() == int.class) {
+                        return 0;
+                    }
+                    if (method.getReturnType() == long.class) {
+                        return 0L;
+                    }
+                    return null;
+                });
+    }
+
     @BeforeEach
     void reset() {
         StationRules.clearForTests();
@@ -118,6 +141,68 @@ class RuleRegistryTest {
         assertTrue(StationRules.unregister(ID));
         assertFalse(StationRules.unregister(ID));
         assertTrue(StationRules.find(ID).isEmpty());
+    }
+
+    @Test
+    void ownerScopedRegistrationRequiresAnEnabledPluginAndCleansAllOwnedRules() {
+        Plugin owner = plugin(true, "OwnerAddon");
+        Plugin disabled = plugin(false, "DisabledAddon");
+
+        assertFalse(StationRules.register(disabled, station(true)));
+        assertFalse(CropRules.register(disabled, crop(true)));
+        assertFalse(RecipeConditions.register(disabled, condition(true, false)));
+        assertTrue(StationRules.ids().isEmpty());
+        assertTrue(CropRules.ids().isEmpty());
+        assertTrue(RecipeConditions.ids().isEmpty());
+
+        assertTrue(StationRules.register(owner, station(true)));
+        assertTrue(CropRules.register(owner, crop(true)));
+        assertTrue(RecipeConditions.register(owner, condition(true, false)));
+        assertFalse(StationRules.register(owner, station(true)));
+        assertFalse(CropRules.register(owner, crop(true)));
+
+        assertEquals(1, StationRules.unregister(owner));
+        assertEquals(1, CropRules.unregister(owner));
+        assertEquals(1, RecipeConditions.unregister(owner));
+        assertEquals(0, StationRules.unregister(owner));
+        assertEquals(0, CropRules.unregister(owner));
+        assertEquals(0, RecipeConditions.unregister(owner));
+        assertTrue(StationRules.ids().isEmpty());
+        assertTrue(CropRules.ids().isEmpty());
+        assertTrue(RecipeConditions.ids().isEmpty());
+    }
+
+    @Test
+    void explicitUnregisterRemovesTheOwnerIndexEntry() {
+        Plugin owner = plugin(true, "OwnerAddon");
+        assertTrue(StationRules.register(owner, station(true)));
+        assertTrue(StationRules.unregister(ID));
+        assertEquals(0, StationRules.unregister(owner));
+    }
+
+    @Test
+    void ownerCleanupDoesNotRemoveAnotherPluginsRule() {
+        Plugin owner = plugin(true, "OwnerAddon");
+        Plugin other = plugin(true, "OtherAddon");
+        ContentId otherId = ContentId.parse("testaddon:other");
+        StationRule otherRule = new StationRule() {
+            @Override
+            public ContentId id() {
+                return otherId;
+            }
+
+            @Override
+            public boolean matches(Block block) {
+                return true;
+            }
+        };
+
+        assertTrue(StationRules.register(owner, station(true)));
+        assertTrue(StationRules.register(other, otherRule));
+        assertEquals(1, StationRules.unregister(owner));
+        assertTrue(StationRules.find(ID).isEmpty());
+        assertSame(otherRule, StationRules.find(otherId).orElseThrow());
+        assertEquals(1, StationRules.unregister(other));
     }
 
     @Test
