@@ -5,7 +5,6 @@ import com.huidu.farmersdelight.api.PluginAccess;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipe;
 import com.huidu.farmersdelight.recipe.RecipeSerializer;
-import com.huidu.farmersdelight.recipe.CuttingBoardRecipeManager;
 import com.huidu.farmersdelight.recipe.RecipeIngredient;
 import org.bukkit.inventory.ItemStack;
 
@@ -168,21 +167,13 @@ public final class FarmersDelightRecipes {
             return targets;
         }
         if (includes(RecipeStationType.COOKING_POT, stations)) {
-            for (CookingPotRecipe recipe : plugin.getCookingPotRecipes().getSortedRecipes(null)) {
-                for (RecipeIngredient ingredient : recipe.getIngredients()) {
-                    if (plugin.getCookingPotRecipes().matchesIngredient(item, ingredient)) {
-                        targets.add(new JumpTarget(RecipeStationType.COOKING_POT.discoveryTypeId(), recipe.getId()));
-                        break;
-                    }
-                }
+            for (CookingPotRecipe recipe : plugin.getCookingPotRecipes().getRecipesUsing(item)) {
+                targets.add(new JumpTarget(RecipeStationType.COOKING_POT.discoveryTypeId(), recipe.getId()));
             }
         }
         if (includes(RecipeStationType.CUTTING_BOARD, stations)) {
-            CuttingBoardRecipeManager board = plugin.getCuttingBoardRecipes();
-            for (CuttingBoardRecipe recipe : board.getSortedRecipes()) {
-                if (board.matchesIngredient(item, recipe.getInput())) {
-                    targets.add(new JumpTarget(RecipeStationType.CUTTING_BOARD.discoveryTypeId(), recipe.getId()));
-                }
+            for (CuttingBoardRecipe recipe : plugin.getCuttingBoardRecipes().getRecipesUsing(item)) {
+                targets.add(new JumpTarget(RecipeStationType.CUTTING_BOARD.discoveryTypeId(), recipe.getId()));
             }
         }
         return targets;

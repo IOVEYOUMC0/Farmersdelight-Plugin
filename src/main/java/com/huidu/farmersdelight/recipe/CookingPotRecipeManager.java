@@ -260,6 +260,7 @@ public class CookingPotRecipeManager {
         // Invalidate the recipe-list GUI display cache: this republish path (incl. addon register/
         // unregister) bypasses RecipeViewGui.clearConfigCache.
         RecipeViewGui.clearRecipeDisplayCache();
+        com.huidu.farmersdelight.api.food.FoodRegistry.refresh();
         // The decoded-snapshot cache is keyed by strings owned by the recipes being replaced, so it is
         // dropped with them rather than being left to hold entries no recipe references any more.
         RecipeItemCodec.clearDecodeCache();
@@ -1001,6 +1002,18 @@ public class CookingPotRecipeManager {
 
     public boolean matchesIngredient(ItemStack item, RecipeIngredient ingredient) {
         return matchIngredient(item, ingredient);
+    }
+
+    /** Reverse lookup shares the candidate buckets and exact ingredient checks used by crafting. */
+    public List<CookingPotRecipe> getRecipesUsing(ItemStack item) {
+        if (item == null || item.isEmpty()) return List.of();
+        PublishedState state = published.state();
+        var candidates = findCandidateRecipes(List.of(item), state.ingredientToRecipes());
+        var recipes = candidates == null ? state.sortedRecipes().stream()
+                : candidates.stream().map(state.recipes()::get).filter(java.util.Objects::nonNull)
+                .sorted(Comparator.comparingInt(CookingPotRecipe::getPriority).reversed().thenComparing(CookingPotRecipe::getId));
+        return recipes.filter(recipe -> recipe.getIngredients().stream()
+                .anyMatch(ingredient -> matchesIngredient(item, ingredient))).toList();
     }
 
     boolean matchIngredient(ItemStack item, RecipeIngredient ingredient) {

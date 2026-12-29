@@ -2,6 +2,13 @@
 # Cutting board recipe configuration
 # ========================================
 #
+# 砧板配方入门 | Copy rice_panicle under cutting_board_recipes and give the copy a unique ID.
+# 在 cutting_board_recipes 下复制 rice_panicle 并改成新 ID，保留缩进。管理员也可用 /fd recipe edit board [id] 编辑。
+# input 是原料，支持用 | 分隔同格备选。tool 是工具，多个工具用 tools 列表，工具不能用 | 拼接。标签需加引号。
+# results 各项分别判定，count 是数量，chance 取 0–1，默认 1。参考 wild_rice，稻米必出，稻草有 50% 概率掉落。
+# 手改后执行 /fd reload recipes。若启用 recipes.merge-missing-bundled，删除的内置 ID 会被补回。
+# Reload edits with /fd reload recipes. Enable recipes.merge-missing-bundled only to restore missing bundled IDs.
+#
 # Format:
 #   <recipe_id>:
 #     input: <item_id_or_tag>  # required; tags must start with #; MMOItems ids use "mmoitems:<TYPE>:<ID>"

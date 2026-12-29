@@ -1,20 +1,14 @@
-# Extra drops that knives (and other configured tools) produce.
+# 用刀收割时触发 harvest_straw 进度的方块。修改后执行 /fd reload config。
+# Blocks that award harvest_straw when harvested with a knife. Apply with /fd reload config.
+# 保留键后的 {}。禁用某项请删除整行，写 false 仍算启用。玩家获得草秆也可独立达成进度。
+# Keep the {} after each key. Remove the line to disable it. Even false counts as present. Obtaining straw also works.
 #
-# The mob drops themselves are defined by the bundled CraftEngine pack, in
-# craftengine/farmersdelight/configuration/vanilla_loots.yml (the farmersdelight:ham_from_* and
-# farmersdelight:*_from_* entries): killing an adult animal with a configured knife adds its knife drop,
-# and a burning animal yields the smoked variant. Tune them there.
-#
-# A knife drop rule registered by another plugin through the FarmersDelightKnifeDrops api is unaffected by
-# this file and keeps working.
-
-# Blocks whose knife break (or knife harvest) earns the harvest_straw advancement.
-# The straw item itself is defined by the CraftEngine packs, not here: vanilla grass and mature wheat drop
-# it through vanilla_loots.yml, mature rice through the break-loot chain of farmersdelight:rice in
-# crops.yml. Keeping a key listed enables the advancement for that block; removing the key disables the
-# whole rule. An additional block needs its own CraftEngine loot entry to actually drop straw.
+# 实际掉落由 CraftEngine 内容包控制。草、小麦和生物见 configuration/vanilla_loots.yml，水稻见 crops.yml。
+# CraftEngine controls loot. See configuration/vanilla_loots.yml for grass, wheat and mobs, and crops.yml for rice.
+# 刀具列表在 config.yml 的 knife-items。附属注册的掉落不受本文件影响。
+# Set knives under knife-items in config.yml. This file leaves addon drop rules unchanged.
 straw:
-  short_grass:
-  tall_grass:
-  mature_wheat:
-  mature_rice:
+  short_grass: {}
+  tall_grass: {}
+  mature_wheat: {}
+  mature_rice: {}

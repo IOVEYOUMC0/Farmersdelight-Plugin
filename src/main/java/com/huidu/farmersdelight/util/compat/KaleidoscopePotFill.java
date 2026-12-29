@@ -1,27 +1,22 @@
 package com.huidu.farmersdelight.util.compat;
 
+import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockEntity;
+import com.huidu.farmersdelight.gui.IngredientPolicy;
 import com.huidu.farmersdelight.recipe.PotIngredientFillPlan;
 import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Applies a recorded recipe item's ingredients to a cooking pot. The decision is made by
- * `PotIngredientFillPlan` before anything is written, and the pot is written before the player inventory so
- * a disappearing stack can never leave a half-filled pot.
+ * Plans a recorded recipe on detached stacks and uses the same validated transfer as the pot GUI.
  */
 public final class KaleidoscopePotFill {
-
-    private static final int OFFHAND = -1;
 
     private KaleidoscopePotFill() {
     }
@@ -34,74 +29,74 @@ public final class KaleidoscopePotFill {
         if (player == null || pot == null || !Bukkit.isOwnedByCurrentRegion(player)) {
             return null;
         }
+        var world = pot.getWorld();
+        var key = pot.getPosKey();
+        if (world == null || world != player.getWorld() || !Bukkit.isOwnedByCurrentRegion(world, key.x() >> 4, key.z() >> 4)
+                || !world.isChunkLoaded(key.x() >> 4, key.z() >> 4)) return PotIngredientFillPlan.Result.INVALID_RECIPE;
+        var location = key.toLocation(world);
+        var behavior = CookingPotBlockBehavior.getBlockBehavior(location);
+        if (behavior == null || CookingPotBlockBehavior.getBlockEntity(location) != pot) {
+            return PotIngredientFillPlan.Result.INVALID_RECIPE;
+        }
         List<String> requested = KaleidoscopeCompat.ingredients(recipeItem);
         if (requested.isEmpty()) {
             return PotIngredientFillPlan.Result.INVALID_RECIPE;
         }
 
         PlayerInventory inventory = player.getInventory();
+        var policy = IngredientPolicy.forPlayer(player);
+        long version = pot.getInventoryVersion();
+        var layout = pot.getLayout();
+        ItemStack[] next = pot.getInventory();
+        if (layout.size() != next.length || !policy.canChangePot(layout, next)) {
+            return PotIngredientFillPlan.Result.OTHER_INGREDIENTS;
+        }
         ItemStack[] storage = inventory.getStorageContents();
-        List<PotIngredientFillPlan.PlayerSlot> playerSlots = new ArrayList<>(storage.length + 1);
-        for (int i = 0; i < storage.length; i++) {
-            ItemStack item = storage[i];
-            if (item == null || item.getType().isAir()) {
+        ItemStack[] before = new ItemStack[storage.length + 1];
+        List<PotIngredientFillPlan.PlayerSlot> playerSlots = new ArrayList<>(before.length);
+        for (int i = 0; i < before.length; i++) {
+            ItemStack item = ItemUtils.cloneOrNull(i == storage.length ? inventory.getItemInOffHand() : storage[i]);
+            before[i] = item;
+            if (!policy.allowed(item)) {
                 continue;
             }
             playerSlots.add(new PotIngredientFillPlan.PlayerSlot(
                     i, ItemUtils.resolveItemId(item), item.getAmount()));
         }
-        ItemStack offhand = inventory.getItemInOffHand();
-        if (offhand != null && !offhand.getType().isAir()) {
-            playerSlots.add(new PotIngredientFillPlan.PlayerSlot(
-                    OFFHAND, ItemUtils.resolveItemId(offhand), offhand.getAmount()));
-        }
-
-        int[] inputSlots = pot.getLayout().inputSlots();
+        int[] inputSlots = layout.inputSlots();
         List<String> potIds = new ArrayList<>(inputSlots.length);
         for (int slot : inputSlots) {
-            potIds.add(ItemUtils.resolveItemId(pot.getInventorySlot(slot)));
+            potIds.add(ItemUtils.resolveItemId(next[slot]));
         }
         PotIngredientFillPlan.Plan plan = PotIngredientFillPlan.prepare(requested, playerSlots, potIds);
         if (plan.result() != PotIngredientFillPlan.Result.FILLED) {
             return plan.result();
         }
 
-        List<ItemStack> units = new ArrayList<>(plan.moves().size());
+        ItemStack[] after = before.clone();
         for (PotIngredientFillPlan.Move move : plan.moves()) {
-            ItemStack current = itemAt(inventory, playerSlots.get(move.playerIndex()).slot());
-            if (current == null || current.getType().isAir()) {
-                // The inventory changed between planning and applying; report missing instead of writing a
-                // partially filled pot.
+            int source = playerSlots.get(move.playerIndex()).slot();
+            int target = inputSlots[move.potIndex()];
+            ItemStack current = after[source];
+            if (current == null || current.isEmpty() || next[target] != null && !next[target].isEmpty()) {
                 return PotIngredientFillPlan.Result.MISSING_ITEMS;
             }
             ItemStack unit = current.clone();
             unit.setAmount(1);
-            units.add(unit);
-        }
-        for (int i = 0; i < plan.moves().size(); i++) {
-            pot.setInventorySlot(inputSlots[plan.moves().get(i).potIndex()], units.get(i));
+            next[target] = unit;
+            if (current.getAmount() == 1) after[source] = null;
+            else {
+                after[source] = current.clone();
+                after[source].setAmount(current.getAmount() - 1);
+            }
         }
 
-        if (player.getGameMode() != GameMode.CREATIVE) {
-            Map<Integer, Integer> debits = new HashMap<>();
-            for (PotIngredientFillPlan.Move move : plan.moves()) {
-                debits.merge(playerSlots.get(move.playerIndex()).slot(), 1, Integer::sum);
-            }
-            for (Map.Entry<Integer, Integer> entry : debits.entrySet()) {
-                ItemStack current = itemAt(inventory, entry.getKey());
-                if (current == null || current.getType().isAir()) {
-                    continue;
-                }
-                int left = current.getAmount() - entry.getValue();
-                if (left <= 0) {
-                    setItemAt(inventory, entry.getKey(), null);
-                } else {
-                    ItemStack updated = current.clone();
-                    updated.setAmount(left);
-                    setItemAt(inventory, entry.getKey(), updated);
-                }
-            }
+        if (!behavior.canPlayerOpen(player, location.getBlock()) || !player.isOnline()
+                || player.getWorld() != world || !layout.equals(pot.getLayout()) || !policy.isCurrent()
+                || !behavior.commitRecordedFill(pot, version, next, player, before, after)) {
+            return PotIngredientFillPlan.Result.MISSING_ITEMS;
         }
+        CookingPotBlockBehavior.saveBlockEntityData(world, key);
         return PotIngredientFillPlan.Result.FILLED;
     }
 
@@ -117,15 +112,4 @@ public final class KaleidoscopePotFill {
         };
     }
 
-    private static ItemStack itemAt(PlayerInventory inventory, int slot) {
-        return slot == OFFHAND ? inventory.getItemInOffHand() : inventory.getItem(slot);
-    }
-
-    private static void setItemAt(PlayerInventory inventory, int slot, ItemStack item) {
-        if (slot == OFFHAND) {
-            inventory.setItemInOffHand(item);
-        } else {
-            inventory.setItem(slot, item);
-        }
-    }
 }

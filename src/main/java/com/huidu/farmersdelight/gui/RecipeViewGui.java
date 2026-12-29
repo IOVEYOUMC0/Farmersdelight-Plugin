@@ -79,6 +79,8 @@ public class RecipeViewGui extends AbstractInventoryGui {
     }
 
     final RecipeViewGuiConfig config;
+    final RecipePreview preview;
+    private RecipeViewGuiConfig.BaseConfig currentLayout;
     private GuiState state = GuiState.MAIN_MENU;
     final RecipePager pager = new RecipePager();
     private volatile String selectedRecipeId = null;
@@ -100,6 +102,8 @@ public class RecipeViewGui extends AbstractInventoryGui {
     // their member items); rebuilt each time the detail page is drawn.
     private volatile List<ItemStack> specialCatalystOptions = List.of();
     private List<ItemStack> expandedIngredientOptions = List.of();
+    private RecipeIngredient expandedIngredient;
+    private PotRepeat repeatButton;
     private int expandedIngredientPage;
     private DetailState ingredientOptionsOrigin;
     final RecipeDetailRenderer detailRenderer = new RecipeDetailRenderer(this);
@@ -163,6 +167,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     public RecipeViewGui(FarmersDelightPlugin plugin, Player player, boolean fromCookingPot, Location cookingPotLocation) {
         super(plugin, player);
+        this.preview = new RecipePreview(player, plugin.foodInformation());
         this.fromCookingPot = fromCookingPot;
         this.cookingPotLocation = cookingPotLocation == null ? null : cookingPotLocation.clone();
         this.originPot = fromCookingPot && cookingPotLocation != null
@@ -429,7 +434,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             int optionIndex = (displayIndex + i) % options.size();
             // Rebuild slot 0 with the full catalyst list so auto-cycle never wipes it (see createSpecialCycleDisplay).
             boolean showFullList = info.hasCatalystInfo() && i == 0;
-            inventory.setItem(slots.get(i),
+            preview.rotate(inventory, slots.get(i),
                     specialRecipeRenderer.createSpecialCycleDisplay(options.get(optionIndex), optionIndex, options.size(),
                             showFullList, options, player));
         }
@@ -450,7 +455,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (player == null || !player.isOnline()) return;
         
         ItemStack toolItem = createToolDisplayItem(currentTool, recipe.getTools().size(), safeIndex, player);
-        inventory.setItem(detailConfig.getToolSlot(), toolItem);
+        preview.rotate(inventory, detailConfig.getToolSlot(), toolItem);
     }
 
     private void tickIngredientSwitch() {
@@ -467,6 +472,8 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     private void refresh(Player player, boolean resetDetailAnimations) {
         try (PerformanceProbe.Sample ignored = PerformanceProbe.begin(PerformanceProbe.Operation.GUI_REFRESH)) {
+            preview.clear();
+            currentLayout = null;
             switch (state) {
                 case MAIN_MENU -> drawMainMenu(player);
                 case COOKING_POT_LIST -> drawCookingPotList(player);
@@ -476,8 +483,11 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 case SPECIAL_RECIPE_LIST -> drawSpecialRecipeList(player);
                 case SPECIAL_RECIPE_DETAIL -> drawSpecialRecipeDetail(player);
             }
+            preview.render(inventory, currentLayout);
         }
     }
+
+    private final RecipeActions actions = new RecipeActions();
 
     private void drawMainMenu(Player player) {
         RecipeViewGuiConfig.MainMenuConfig menuConfig = config.getMainMenu();
@@ -500,6 +510,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             setGuiItem(menuConfig, "special_recipes", menuConfig.getSpecialRecipesSlot());
         }
         setGuiItem(menuConfig, "back", menuConfig.getBackSlot());
+        actions.draw(plugin, player, inventory, slot -> "background".equals(menuConfig.getSlotType(slot)), null);
     }
 
     private boolean beginRecipeList(Player player) {
@@ -838,6 +849,14 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (cookingPotMode) {
             drawCookingPotDetailActions(detailConfig, player);
         }
+        if (!editMode) {
+            boolean grouped = cookingPotMode && displayedPotRecipe != plugin.getCookingPotRecipes().getRecipe(selectedRecipeId);
+            actions.draw(plugin, player, inventory, slot -> !grouped
+                    && (!cookingPotMode || repeatButton == null || repeatButton.slot() != slot)
+                    && "background".equals(detailConfig.getSlotType(slot)),
+                    new JumpTarget(cookingPotMode ? RecipeDiscoveryManager.TYPE_COOKING_POT
+                            : RecipeDiscoveryManager.TYPE_CUTTING_BOARD, selectedRecipeId));
+        }
     }
 
     private void setFilterToggleItem(RecipeViewGuiConfig.RecipeListConfig listConfig, Player player) {
@@ -862,6 +881,12 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     private void drawCookingPotDetailActions(RecipeViewGuiConfig.RecipeDetailConfig detailConfig, Player player) {
         clearDetailActionSlot(detailConfig, detailConfig.getFilterSlot());
+        int repeatSlot = PotRepeat.slot(detailConfig.getFirstSlotByType("repeat"), 6, detailConfig.getSlotType(6));
+        if (repeatSlot >= 0 && "repeat".equals(detailConfig.getSlotType(repeatSlot))) {
+            clearDetailActionSlot(detailConfig, repeatSlot);
+        }
+        repeatButton = fromCookingPot && !editMode && displayedPotRecipe != null
+                ? cookingPotFiller().drawRepeat(player, inventory, repeatSlot, detailConfig.getItem("repeat")) : null;
         if (fromCookingPot) {
             setFillButton(detailConfig, player);
         } else {
@@ -931,9 +956,13 @@ public class RecipeViewGui extends AbstractInventoryGui {
             inventory.setItem(listConfig.getFilterSlot(), createBackgroundItem(listConfig));
         }
 
+        var policy = IngredientPolicy.forPlayer(player);
         int start = expandedIngredientPage * pageSize;
         for (int i = 0; i < slots.size() && start + i < expandedIngredientOptions.size(); i++) {
-            inventory.setItem(slots.get(i), createExpandedIngredientDisplay(expandedIngredientOptions.get(start + i)));
+            ItemStack original = expandedIngredientOptions.get(start + i);
+            ItemStack display = createExpandedIngredientDisplay(original);
+            if (!editMode) IngredientPreferenceMenu.decorate(player, expandedIngredient, original, display, policy);
+            inventory.setItem(slots.get(i), display);
         }
         drawPageButtons(listConfig, listConfig.getPrevPageSlot(), listConfig.getNextPageSlot(), totalPages);
         setGuiItem(listConfig, "back", listConfig.getBackSlot());
@@ -969,11 +998,13 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     private boolean openIngredientOptions(Player player, RecipeIngredient ingredient) {
         List<ItemStack> options = collectExpandedIngredientOptions(ingredient);
-        if (options.size() <= 1) {
+        if (options.isEmpty() || options.size() == 1 && (!IngredientPolicy.preferencesEnabled()
+                || ingredient instanceof RecipeIngredient.Item)) {
             return false;
         }
         ingredientOptionsOrigin = new DetailState(false, cookingPotMode, selectedRecipeId, null, recipeBackState);
         expandedIngredientOptions = options;
+        expandedIngredient = ingredient;
         expandedIngredientPage = 0;
         navigateToState(player, GuiState.INGREDIENT_OPTIONS, false);
         return true;
@@ -1137,7 +1168,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
     }
 
-    private void handleIngredientOptionsClick(Player player, int slot) {
+    private void handleIngredientOptionsClick(Player player, int slot, InventoryClickEvent event) {
         RecipeViewGuiConfig.RecipeListConfig listConfig = config.getRecipeList();
         int pageSize = Math.max(1, listConfig.getRecipeSlots().size());
         int totalPages = Math.max(1, (expandedIngredientOptions.size() + pageSize - 1) / pageSize);
@@ -1172,7 +1203,13 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (index < 0 || index >= expandedIngredientOptions.size()) {
             return;
         }
-        ItemStack clickedItem = inventory.getItem(slot);
+        if (event == null || event.getView().getTopInventory() != inventory || player != this.player) return;
+        if (!editMode && IngredientPreferenceMenu.choose(player, expandedIngredient,
+                expandedIngredientOptions.get(index), event.getClick())) {
+            refreshContentsInPlace(player);
+            return;
+        }
+        ItemStack clickedItem = preview.source(inventory, slot);
         if (clickedItem == null || clickedItem.getType().isAir()) {
             return;
         }
@@ -1215,7 +1252,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
 
         // Linked-recipe jump: clicking a shown item opens the pot/board recipe that produces it, if any.
-        ItemStack clickedItem = inventory.getItem(slot);
+        ItemStack clickedItem = preview.source(inventory, slot);
         if (clickedItem == null || clickedItem.getType().isAir()) {
             return;
         }
@@ -1289,6 +1326,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
     }
 
     private void fillBackground(RecipeViewGuiConfig.BaseConfig guiConfig) {
+        currentLayout = guiConfig;
         if (!config.isBackgroundItemsEnabled()) {
             return;
         }
@@ -1359,6 +1397,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             resolved = text;
         }
         if (resolved.contains("<") && resolved.contains(">")) {
+            if (preview.fallback()) return preview.title(MINI_MESSAGE.deserialize(RecipePreview.plainTitle(resolved)));
             return MINI_MESSAGE.deserialize(resolved);
         }
         String normalized = resolved.replaceAll("&(?=[0-9a-fk-orA-FK-OR])", "\u00A7");
@@ -1370,12 +1409,16 @@ public class RecipeViewGui extends AbstractInventoryGui {
         boolean cancelled = event.isCancelled();
         event.setCancelled(true);
 
-        if (closed || filling) return;
-
-        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (closed || filling || event.getView().getTopInventory() != inventory
+                || !(event.getWhoClicked() instanceof Player player) || player != this.player
+                || activeGuis.get(playerId) != this) return;
 
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= inventory.getSize()) return;
+
+        if (!cancelled && !editMode && (state == GuiState.MAIN_MENU || state == GuiState.RECIPE_DETAIL)
+                && event.getClick() == org.bukkit.event.inventory.ClickType.LEFT
+                && actions.click(plugin, player, inventory, slot)) return;
 
         boolean list = state == GuiState.COOKING_POT_LIST || state == GuiState.CUTTING_BOARD_LIST;
         if (list && !listModules.equals(RecipeModules.current())) {
@@ -1403,7 +1446,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             case COOKING_POT_LIST -> handleRecipeListClick(player, slot, true, event.isRightClick());
             case CUTTING_BOARD_LIST -> handleRecipeListClick(player, slot, false, event.isRightClick());
             case RECIPE_DETAIL -> handleRecipeDetailClick(player, slot, cancelled ? null : event);
-            case INGREDIENT_OPTIONS -> handleIngredientOptionsClick(player, slot);
+            case INGREDIENT_OPTIONS -> handleIngredientOptionsClick(player, slot, cancelled ? null : event);
             case SPECIAL_RECIPE_LIST -> handleSpecialRecipeListClick(player, slot);
             case SPECIAL_RECIPE_DETAIL -> handleSpecialRecipeDetailClick(player, slot);
         }
@@ -1561,17 +1604,19 @@ public class RecipeViewGui extends AbstractInventoryGui {
             return;
         }
 
-        if (fromCookingPot && cookingPotMode && slot == detailConfig.getFillSlot()) {
+        boolean repeat = repeatButton != null && slot == repeatButton.slot();
+        if (fromCookingPot && cookingPotMode && (slot == detailConfig.getFillSlot() || repeat)) {
             if (event == null || (event.getCursor() != null && !event.getCursor().isEmpty())) return;
-            var mode = PotFillPlan.Mode.fromClick(event.getClick());
+            var mode = repeat ? PotRepeat.mode(event.getClick()) : PotFillPlan.Mode.fromClick(event.getClick());
             Inventory top = event.getView().getTopInventory();
             CookingPotRecipe recipe = displayedPotRecipe;
             if (mode == null || !isCurrentDetail(player, top, recipe)) return;
             filling = true;
             boolean returning = false;
             try {
-                var result = cookingPotFiller().fillFromInventory(player, mode, recipe,
-                        () -> isCurrentDetail(player, top, recipe));
+                var result = repeat
+                        ? cookingPotFiller().repeat(player, repeatButton, mode, () -> isCurrentDetail(player, top, recipe))
+                        : cookingPotFiller().fillFromInventory(player, mode, recipe, () -> isCurrentDetail(player, top, recipe));
                 if (!isCurrentDetail(player, top, recipe)) return;
                 if (result.returnToPot()) {
                     returnToCookingPot(player);
@@ -1588,6 +1633,11 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
 
         RecipeIngredient clickedIngredient = ingredientAtDetailSlot(detailConfig, slot);
+        if (!editMode && event != null && clickedIngredient != null && event.isShiftClick() && event.isRightClick()
+                && IngredientPreferenceMenu.reset(player, clickedIngredient)) {
+            refreshContentsInPlace(player);
+            return;
+        }
         if (clickedIngredient != null && openIngredientOptions(player, clickedIngredient)) {
             return;
         }
@@ -1599,7 +1649,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
             return;
         }
 
-        ItemStack clickedItem = inventory.getItem(slot);
+        ItemStack clickedItem = preview.source(inventory, slot);
         if (clickedItem == null || clickedItem.getType().isAir()) {
             return;
         }
@@ -1884,7 +1934,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     @Override
     public void onClose(InventoryCloseEvent event) {
-        if (PerformanceProbe.holder(event.getView().getTopInventory()) != this) return;
+        if (event.getPlayer() != player || PerformanceProbe.holder(event.getView().getTopInventory()) != this) return;
         if (closed) return;
         if (ignoreNextClose) {
             ignoreNextClose = false;

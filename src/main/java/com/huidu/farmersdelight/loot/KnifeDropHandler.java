@@ -117,7 +117,7 @@ public class KnifeDropHandler implements Listener {
 
     // A rule that names its own tools keeps them; one that does not wants the plugin-wide knife definition,
     // which is the same check the pack rules use, so an addon rule and a pack rule agree on what a knife is.
-    private boolean isDropTool(ItemStack item, KnifeDropRule rule) {
+    public boolean isDropTool(ItemStack item, KnifeDropRule rule) {
         if (rule != null && rule.hasToolMatchers()) {
             return matchesDropTool(item, rule.getToolItems(), rule.getToolTags());
         }

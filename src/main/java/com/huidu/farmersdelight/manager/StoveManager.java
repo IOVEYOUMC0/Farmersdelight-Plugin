@@ -332,6 +332,23 @@ public class StoveManager {
         return "null";
     }
 
+    public int recipeCount() { return campfireRecipes.recipeCount(); }
+
+    public List<StationProgress> inspection(Location location, UUID viewer) {
+        StoveData data = stoves.get(ManagerSupport.normalize(location));
+        if (data == null) return List.of();
+        List<StationProgress> result = new java.util.ArrayList<>();
+        synchronized (data) {
+            for (int i = 0; i < StoveData.SLOT_COUNT; i++) {
+                if (!viewer.equals(data.ownerIds[i]) || data.items[i] == null) continue;
+                var recipe = findCampfireRecipe(data.items[i]);
+                if (recipe != null) result.add(new StationProgress(recipe.getResult(),
+                        data.cookingTime[i], data.maxTime[i], null));
+            }
+        }
+        return List.copyOf(result);
+    }
+
     public boolean hasTrackedStoveAt(Location location) {
         return !stoves.isEmpty() && stoves.containsKey(ManagerSupport.normalize(location));
     }
@@ -884,8 +901,8 @@ public class StoveManager {
                     }
                     String resolvedCrackle = crackleSound;
                     ManagerSupport.runForViewerWithin(plugin.scheduler(), world, nearbyViewers, location, viewDsq,
-                            viewer -> SoundUtils.play(null, List.of(viewer), location, resolvedCrackle,
-                                    Sound.BLOCK_CAMPFIRE_CRACKLE, crackleVolume, cracklePitch));
+                            plugin.stationEffects().filter(location, 0, StationEffects.SoundGroup.CRACKLE, viewer -> SoundUtils.play(null, List.of(viewer), location, resolvedCrackle,
+                                    Sound.BLOCK_CAMPFIRE_CRACKLE, crackleVolume, cracklePitch)));
                 }
                 if (finished) {
                     int finishedSlot = i;
@@ -1107,8 +1124,8 @@ public class StoveManager {
         double py = location.getY() + offset[1] + smokeYOffset;
         double pz = location.getZ() + 0.5 + offset[2];
         ManagerSupport.runForViewerWithin(plugin.scheduler(), location.getWorld(), viewers, location, viewDsq,
-                viewer -> viewer.spawnParticle(smokeParticle, px, py, pz,
-                        smokeCount, smokeOffsetX, smokeOffsetY, smokeOffsetZ, smokeSpeed, null, false));
+                plugin.stationEffects().filter(location, smokeCount, null, viewer -> viewer.spawnParticle(smokeParticle, px, py, pz,
+                        smokeCount, smokeOffsetX, smokeOffsetY, smokeOffsetZ, smokeSpeed, null, false)));
     }
 
     private void spawnAmbientFireParticles(List<Player> viewers, Location location, BlockFace facing,
@@ -1123,10 +1140,10 @@ public class StoveManager {
         double py = location.getY() + yOffset;
         double pz = location.getZ() + 0.5D + zOffset;
         ManagerSupport.runForViewerWithin(plugin.scheduler(), location.getWorld(), viewers, location, viewDsq,
-                viewer -> {
+                plugin.stationEffects().filter(location, 2, null, viewer -> {
                     viewer.spawnParticle(Particle.SMOKE, px, py, pz, 1, 0.0D, 0.0D, 0.0D, 0.0D);
                     viewer.spawnParticle(Particle.FLAME, px, py, pz, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-                });
+                }));
     }
 
     private String getCrackleSound(ImmutableBlockState state) {

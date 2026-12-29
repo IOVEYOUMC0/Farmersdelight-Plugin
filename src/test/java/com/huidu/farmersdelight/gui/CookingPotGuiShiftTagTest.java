@@ -1,5 +1,7 @@
 package com.huidu.farmersdelight.gui;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.junit.jupiter.api.Test;
 
 import java.util.function.IntFunction;
@@ -20,6 +22,22 @@ class CookingPotGuiShiftTagTest {
 
     private static String replace(String title) {
         return CookingPotTitle.replaceShiftTags(title, STUB_RENDERER);
+    }
+
+    @Test
+    void noPackUsesTheTranslatableTitleForAnImageOnlyOrEmptyLayout() {
+        var title = Component.translatable("gui.cooking_pot.title");
+        assertEquals(title, CookingPotTitle.plain("<white><shift:-5><image:farmersdelight:cooking_pot_gui>"));
+        assertEquals(title, CookingPotTitle.plain("<offset><icon><font:example:icons>\uE001</font>"));
+        assertEquals(title, CookingPotTitle.plain(null));
+    }
+
+    @Test
+    void noPackRetainsCustomPotNamesAndTranslationsWithoutPackFonts() {
+        assertEquals(Component.text("Soup", NamedTextColor.GOLD),
+                CookingPotTitle.plain("<offset><icon><gold><font:example:icons>Soup</font>"));
+        assertEquals(Component.translatable("custom.pot.name"),
+                CookingPotTitle.plain("<shift:-8><lang:custom.pot.name>"));
     }
 
     @Test

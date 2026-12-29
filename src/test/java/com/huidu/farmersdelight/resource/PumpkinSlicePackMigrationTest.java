@@ -70,6 +70,29 @@ class PumpkinSlicePackMigrationTest {
     }
 
     @Test
+    void restoresVanillaPieCompostOnlyForTheOldPlacementDefinition() throws Exception {
+        Path source = Path.of("src/main/resources/craftengine/farmersdelight/configuration/items.yml");
+        var bundled = ConfigFileUpdater.readYamlFile(source);
+        assertEquals(1.0, bundled.getDouble("items.minecraft:pumpkin_pie.settings.compost_probability"));
+        Path installed = folder.resolve("items.yml");
+        String updated = Files.readString(source).replace("\r\n", "\n");
+        String end = "      block: farmersdelight:pumpkin_pie\n";
+        String old = updated.replace(end + "    settings:\n      compost_probability: 1.0\n", end);
+        Files.writeString(installed, old);
+        assertEquals(1, ResourceInstaller.migratePumpkinItems(installed, bundled));
+        assertEquals(updated, Files.readString(installed));
+        assertEquals(0, ResourceInstaller.migratePumpkinItems(installed, bundled));
+        for (String custom : new String[]{
+                old.replace(end, "      block: local:my_pie\n"),
+                old.replace(end, end + "    settings:\n      compost_probability: 0.0\n"),
+                old.replace(end, end + "    settings: {}\n")}) {
+            Files.writeString(installed, custom);
+            assertEquals(0, ResourceInstaller.migratePumpkinItems(installed, bundled));
+            assertEquals(custom, Files.readString(installed));
+        }
+    }
+
+    @Test
     void removesOnlyTheOldDefaultDuplicateFromInstalledPacks() throws Exception {
         Path source = Path.of("src/main/resources/craftengine/farmersdelight/configuration/items.yml");
         var bundled = ConfigFileUpdater.readYamlFile(source);
@@ -89,16 +112,16 @@ class PumpkinSlicePackMigrationTest {
                 """;
         String oldPack = updated.replace(slice + template, slice + template + duplicate);
         Files.writeString(installed, oldPack);
-        assertEquals(1, ResourceInstaller.removeDuplicatePumpkinSliceEffect(installed, bundled));
+        assertEquals(1, ResourceInstaller.migratePumpkinItems(installed, bundled));
         assertFalse(ConfigFileUpdater.readYamlFile(installed).isSet("items.farmersdelight:pumpkin_pie_slice.events"));
         assertEquals(updated, Files.readString(installed));
-        assertEquals(0, ResourceInstaller.removeDuplicatePumpkinSliceEffect(installed, bundled));
+        assertEquals(0, ResourceInstaller.migratePumpkinItems(installed, bundled));
 
         String customized = oldPack.replace(slice + template + duplicate,
                 slice + template + duplicate.replace("duration: 600", "duration: 900"));
         assertTrue(customized.contains("duration: 900"));
         Files.writeString(installed, customized);
-        assertEquals(0, ResourceInstaller.removeDuplicatePumpkinSliceEffect(installed, bundled));
+        assertEquals(0, ResourceInstaller.migratePumpkinItems(installed, bundled));
         assertEquals(customized, Files.readString(installed));
     }
 }

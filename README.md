@@ -34,6 +34,14 @@ FarmersDelight is a Paper/Folia plugin port of **Farmer's Delight**, powered by 
 
 Expanded Delight is still being ported and is not part of the released addon set.
 
+## Look up food and prepare a recipe
+
+Hold an ingredient and run `/fd info` to see its uses. Empty your hand and aim at a cooking station or a crop to inspect it. Use `/fd effects farmersdelight:nourishment` to find meals that grant Nourishment. Open an unlocked recipe with `/fd recipe view pot beef_stew`. Try `/fd recipe share pot beef_stew` to preview a card privately, then add an online player's name to send it. A complete pot fill enables repeat filling for the current session.
+
+Enable `food-collection`, `recipe-planner` or `recipe-tracking` individually in `config.yml` for tasting history, ingredient breakdowns or a live checklist. These modules default to off. Use `/fd collection`, `/fd recipe plan pot beef_stew 8` or `/fd track pot beef_stew` to get started. The planner never takes items from your inventory.
+
+Addons can probe `food-information`, `ingredient-protection` and `recipe-planning` via `FarmersDelightApi.get().hasFeature(...)`. Check `FoodRegistry.ready()` before querying its published snapshot.
+
 ## Requirements
 
 - Paper or Folia 1.21.5 or newer
@@ -45,7 +53,13 @@ The production jar does not bundle SQLite JDBC. Paper, Folia and their supported
 recipe discovery and gameplay statistics. Keep the server runtime intact when testing a first database creation,
 shutdown and restart.
 
-Install CraftEngine first, then place the FarmersDelight jar in `plugins/`. Use `/fd reload` for plugin configuration and `/ce reload` after changing CraftEngine resources.
+### First setup
+
+1. Install CraftEngine, put the FarmersDelight JAR in `plugins/` and start the server. The defaults let you browse recipes with `/fd recipe`.
+2. Edit the [main configuration](src/main/resources/config.yml) in `plugins/FarmersDelight/`. To try search, set `enabled` under `recipe-search` to `true`, run `/fd reload config` and test with `/fd recipe search board carrot`.
+3. Edit `gui.yml` for layouts, `buff-config.yml` for effects and icons, or `recipes/` for recipes. The [first setup guide](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/en/first-config.md) lists the right reload for each file, restart requirements and upgrade advice.
+
+### Addons and clients
 
 Addon authors can register their minimum FD API revision and required features with `FarmersDelightAddons.register` during enable. Check `addon-descriptions` first. The admin view of `/fd version` uses these declarations. Check `owned-addon-registrations` before registering owner-scoped trades or knife drops, `addon-stats-snapshot` before exposing `DebugToolExtension.metrics()`, and `font-components` before using fractional shifts and indexed glyphs.
 
@@ -65,6 +79,12 @@ The Java 26.2 client loaded the generated pack on the isolated Folia server. In 
 `胡萝卜` found beef stew. Opening the recipe, returning to the list, marking it as a favorite and previewing the
 clear confirmation all worked. A separate Geyser test loaded the converted pack on the server. Bedrock login and
 rendering, the remaining HUD and animation checks, and Folia cross-region interactions under load still need testing.
+
+### Station delivery and reconciliation
+
+Both manual and dispenser cutting check recipe conditions. Dispensers pass a null player. If every rolled stack is refused, the board restores the input or records it for review if the original board changed. A missed chance roll still consumes one serving. Partial and uncertain deliveries consume the reservation without replay or full delivery rewards.
+
+Handheld cooking refunds only the original slot. A refused pot remainder does not restart a completed recipe. Reconcile records in `station-drop-recovery/` against the location, player inventory and nearby drops before compensating. Some records represent uncertain outcomes. Never replay the directory automatically.
 
 ## Documentation
 

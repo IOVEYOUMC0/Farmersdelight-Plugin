@@ -1,9 +1,12 @@
-# Local gameplay counters only. /fd stats profiling and bStats have separate settings.
-# When enabled, statistics.db stores player UUIDs, metric IDs, optional item IDs and totals.
-# Counts start when enabled. Disabling pauses collection and keeps the saved data.
+# 本地玩法统计，首次使用可保持关闭。/fd reload config 应用修改，关闭后保留历史数据。
+# Local gameplay counters are optional. Apply with /fd reload config. Disabling keeps saved totals.
+# statistics.db 保存玩家 UUID、指标、相关物品 ID 和次数。/fd stats 性能分析与 bStats 独立设置。
+# statistics.db stores player UUIDs, metrics, optional item IDs and counts. Profiling and bStats are separate.
+# 即使此处关闭，config.yml 中 food-collection.enabled 和 food-collection.track-consumption
+# 同时开启时，图鉴仍会在同一数据库记录品尝次数。
+# With both collection options above enabled, tasting counts still use this database even when enabled is false.
 enabled: false
 
-# Seconds between asynchronous SQLite writes (1-3600). On shutdown, pending changes are written in the background
-# while FD saves recipe, player and block data, then FD waits for the writer using the remaining shutdown budget.
-# A forced process stop can lose changes since the last commit.
+# 异步写入间隔，填 1–3600 的整数秒。强制结束进程可能丢失尚未写入的记录。
+# Seconds between asynchronous writes (integer, 1–3600). A forced stop may lose pending changes.
 flush-interval-seconds: 30

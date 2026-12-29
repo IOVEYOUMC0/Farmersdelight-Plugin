@@ -754,6 +754,8 @@ items:
     behavior:
       type: ground_block_item
       block: farmersdelight:pumpkin_pie
+    settings:
+      compost_probability: 1.0
   minecraft:mushroom_stew:
     template: farmersdelight:nourishment_180_template
   minecraft:beetroot_soup:

@@ -18,7 +18,7 @@ public final class StatisticsListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onMeal(FarmersDelightMealConsumedEvent event) {
-        GameplayCounters.record(event.getPlayerId(), "farmersdelight:food_consumed", event.getItemId(), 1);
+        TasteHistory.record(event.getPlayerId(), event.getItemId(), true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

@@ -72,6 +72,7 @@ public final class FarmersDelightApi {
             "buff-particles",
             "region-task-settlement",
             "item-delivery-receipts",
+            "item-delivery-archive",
             // com.huidu.farmersdelight.api.block: station identification and read-only snapshots.
             "station-query",
             // FarmersDelightHarvestEvent for the Java-side harvest handlers.
@@ -128,6 +129,9 @@ public final class FarmersDelightApi {
             "advancements",
             // FarmersDelightMealConsumedEvent for the meals, snacks, drinks and sweets a player finishes.
             "meal-consumed-event",
+            "food-information",
+            "ingredient-protection",
+            "recipe-planning",
             // FarmersDelightStationPlacedEvent / FarmersDelightStationBrokenEvent for the four built-in stations.
             "station-events",
             // api.storage: CE-neutral packed block data in an item's custom_data (PackedData/PackedStorageApi).
@@ -350,6 +354,7 @@ public final class FarmersDelightApi {
     }
 
     private void invalidateRecipeDiscoveryIndex() {
+        com.huidu.farmersdelight.api.food.FoodRegistry.refresh();
         FarmersDelightPlugin plugin = PluginAccess.pluginOrNull();
         if (plugin != null && plugin.getRecipeDiscoveryManager() != null) {
             plugin.getRecipeDiscoveryManager().invalidateIndex();
@@ -640,7 +645,7 @@ public final class FarmersDelightApi {
         dispatchPlayerGui(player, () -> {
             if (type == null) {
                 RecipeBookGui.openMenu(player, filler);
-            } else {
+            } else if (type == recipeType(typeId)) {
                 RecipeBookGui.openType(player, type, filler);
             }
         });
@@ -648,10 +653,14 @@ public final class FarmersDelightApi {
 
     public void openRecipeEditor(Player player, String typeId, String recipeId) {
         RecipeType type = recipeType(typeId);
-        if (player == null || type == null || type.editor() == null) {
+        if (player == null || type == null) {
             return;
         }
-        dispatchPlayerGui(player, () -> RecipeBookGui.openEditor(player, type, recipeId));
+        dispatchPlayerGui(player, () -> {
+            if (type == recipeType(typeId) && type.editor() != null) {
+                RecipeBookGui.openEditor(player, type, recipeId);
+            }
+        });
     }
 
     /**
@@ -687,7 +696,7 @@ public final class FarmersDelightApi {
      * registering — and logging — twice.
      */
     public boolean isContentLoaded() {
-        return ItemUtils.isAnyCustomItemLoaded();
+        return PluginAccess.isAvailable() && ItemUtils.isAnyCustomItemLoaded();
     }
 
     public boolean isFolia() {

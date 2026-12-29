@@ -1,9 +1,16 @@
+# 炉灶灼伤的伤害类型。普通安装可保留默认值。自动安装由 config.yml 的 damage-type.install-datapack 控制。
+# Stove burn damage type. Keep the defaults for a standard setup. See damage-type.install-datapack in config.yml.
+# 编辑这里，避免直接改 datapacks 下的 JSON。/fd reload damage 可重新生成文件，需完整重启服务器才会生效。
+# Edit this YAML. Run /fd reload damage to regenerate managed JSON files, then restart the server to apply them.
 damage-types:
   farmersdelight:stove_burn:
     effects: burning
+    # exhaustion 为饥饿消耗，伤害量另设。message_id 用于选择死亡消息。
+    # exhaustion affects hunger. Damage amount is separate. message_id selects the death message.
     exhaustion: 0.1
     message_id: farmersdelight.stove
     scaling: when_caused_by_living_non_player
+# 保留 replace: false，向原版标签追加成员。 / Keep replace: false to extend existing vanilla tags.
 tags:
   minecraft:burn_from_stepping:
     replace: false

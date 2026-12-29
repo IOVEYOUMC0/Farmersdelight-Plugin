@@ -118,6 +118,10 @@ public class SkilletBlockBehavior extends FarmersDelightBlockBehavior implements
         this.supportProperty = supportProperty;
     }
 
+    public boolean canInspect(Player player) {
+        return PermissionChecker.has(player, permission);
+    }
+
     public String getAddFoodSound() {
         return addFoodSound;
     }

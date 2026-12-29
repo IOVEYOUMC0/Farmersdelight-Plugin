@@ -9,7 +9,8 @@ import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Item;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
+import com.huidu.farmersdelight.api.util.ItemDelivery;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
@@ -133,12 +134,19 @@ public class CookingPotCraftingHandler {
      * longer dropped just because it is absent from container-returns. The ingredient table below only adds the
      * cooking-pot specific entries vanilla declares no remainder for (fish buckets, stews, potions).
      */
-    private ItemStack getCraftingRemainder(ItemStack item, CookingPotRecipe recipe) {
+    public static ItemStack getCraftingRemainder(ItemStack item, CookingPotRecipe recipe) {
         ItemStack remainder = ItemUtils.craftingRemainderOf(item, recipe == null ? null : recipe.getId());
         if (remainder != null && !remainder.getType().isAir()) {
             return remainder;
         }
         return CookingPotIngredientRemainders.getRemainder(item, 1);
+    }
+
+    private void deliverRemainder(World world, Location at, ItemStack stack, Vector velocity) {
+        var outcome = ItemDelivery.spawn(world, at, stack, velocity);
+        if (outcome != ItemDelivery.Outcome.ACCEPTED) {
+            StationDropRecovery.archiveDelivery(entity.plugin(), at, null, stack, stack.getAmount());
+        }
     }
 
     void ejectRemainders(World world, Location blockLoc, List<ItemStack> remainders) {
@@ -150,7 +158,7 @@ public class CookingPotCraftingHandler {
         if (eject == null) {
             Location dropLoc = blockLoc.clone().add(0.5, 0.7, 0.5);
             for (ItemStack r : remainders) {
-                world.dropItemNaturally(dropLoc, r);
+                deliverRemainder(world, dropLoc, r, null);
             }
             return;
         }
@@ -159,8 +167,7 @@ public class CookingPotCraftingHandler {
         Location ejectLoc = blockLoc.clone().add(0.5 + dx * 0.25, 0.7, 0.5 + dz * 0.25);
         Vector velocity = new Vector(dx * 0.08, 0.25, dz * 0.08);
         for (ItemStack r : remainders) {
-            Item entity = world.dropItem(ejectLoc, r);
-            entity.setVelocity(velocity);
+            deliverRemainder(world, ejectLoc, r, velocity);
         }
     }
 

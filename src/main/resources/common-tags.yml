@@ -1,7 +1,11 @@
-# Maps NeoForge/Fabric "common tag" conventions (c:...) used by mod recipes onto concrete item ids
-# so that CraftEngine/Paper plugins can recognize them. Addon recipes written with #c:... expand to
-# the member list below; a member matching a slot's item satisfies the tag for recipe lookup, matching
-# and the recipe-book ingredient icon. The recipe's excluded-items/tags still apply on top.
+# 配方通用标签。要让一种物品可替代同类原料，把完整物品 ID 加入对应列表。
+# Common recipe tags. Add a full item ID to a list to let that item substitute for other members.
+# 标签名写 "c:foods/raw_meat"，配方引用写 "#c:foods/raw_meat"。引号防止 # 被当作注释。
+# Define "c:foods/raw_meat" here and use "#c:foods/raw_meat" in recipes. Quote references so # stays part of the ID.
+# 列表也可引用其他标签，请避免循环。成员与 CraftEngine 和附属提供的内容合并，配方排除规则仍生效。
+# Lists may reference tags without cycles. Members merge with CraftEngine and addon entries. Recipe exclusions still apply.
+# 执行 /fd reload tags 刷新 FD 匹配。Paper 的原版物品标签导出受 config.yml 中 datapacks.tags-enabled 控制，重启生效。
+# Run /fd reload tags for FD matching. Restart for Paper's vanilla item tag export when datapacks.tags-enabled is on.
 tags:
   "c:rods/wooden":
     - "minecraft:stick"
@@ -94,15 +98,12 @@ tags:
     - "minecraft:pumpkin_pie"
     - "minecraft:cake"
     - "minecraft:honey_bottle"
-  # c:eggs is the standard common tag for eggs: every vanilla egg the server may carry. The tag export
-  # keeps only the members the running server actually has, so an egg this build does not know is
-  # dropped rather than referenced by the generated pack.
+  # 导出时只保留当前服务器支持的蛋。 / Only eggs supported by this server are exported.
   "c:eggs":
     - "minecraft:egg"
     - "minecraft:blue_egg"
     - "minecraft:brown_egg"
-  # Vanilla members of FarmersDelight's registry tags. CraftEngine supplies the custom-item members
-  # from items.yml; these entries keep the same tags usable for vanilla ingredients as well.
+  # 以下为原版成员，CraftEngine 另行提供自定义物品。 / Vanilla members here supplement CraftEngine items.
   "farmersdelight:serving_containers":
     - "minecraft:bowl"
     - "minecraft:glass_bottle"
@@ -120,8 +121,7 @@ tags:
     - "minecraft:trident"
     - "minecraft:spyglass"
 
-  # FarmersDelight common tags. CraftEngine settings.tags cover the custom members too;
-  # these entries keep the same tags usable for vanilla ingredients and addon recipes.
+  # 作物等通用标签也可用于附属配方。 / Addon recipes can use these crop and ingredient tags too.
   "c:crops/rice":
     - "farmersdelight:rice"
   "c:crops/tomato":

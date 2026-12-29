@@ -54,6 +54,10 @@ abstract class SubCommand {
     }
 
     final boolean canUse(CommandSender sender) {
-        return isAvailable() && (permission == null || sender.hasPermission(permission));
+        return isAvailable() && (permission == null || sender.hasPermission(permission)) && hasAccess(sender);
+    }
+
+    boolean hasAccess(CommandSender sender) {
+        return true;
     }
 }

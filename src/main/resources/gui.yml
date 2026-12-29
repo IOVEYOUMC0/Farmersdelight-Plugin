@@ -1,9 +1,24 @@
-# FarmersDelight GUI configuration
-# Interface layout, buttons, titles and textures are configured in this file.
-# Each GUI's layout uses characters for slots, and legend maps characters to slot types.
-# Each button under items can use material (vanilla material) or item (CraftEngine item).
-# Optional fields: name, lore, name-key, lore-keys, custom-model-data, item-model/item_model, hide-tooltip/hide_tooltip.
+# FarmersDelight 界面布局与图标 | GUI layouts and icons
+# 第一次使用可保留默认布局。开关在 config.yml，配方内容在 recipes/，这里只调整界面。
+# 改完本文件后执行 /fd reload gui，已打开的菜单会关闭。用 /fd recipe 查看，填充操作请从厨锅进入。
+# Keep the defaults to start. Edit features in config.yml and recipes in recipes/.
+# /fd reload gui closes open menus. Reopen with /fd recipe or interact with a pot to test filling.
+#
+# 找到对应页面后修改 items 换图标，移动按钮则在 layout 中交换字符。
+# rows 为 1–6 行，每行 9 格。legend 只对本页有效，区分大小写，含 # 的键和字符串要加引号。
+# Each layout has 1–6 rows of 9 slots. Match each character to the page's case-sensitive legend.
+# 图标选一种写法 | Use material: CLOCK (vanilla) or item: farmersdelight:recipe_book (CraftEngine).
+# 可选字段 | Optional: name, lore, name-key, lore-keys, custom-model-data, item-model/item_model, hide-tooltip/hide_tooltip.
+# 例如 <lang:gui.cooking_pot.view_recipes> 由客户端翻译。更换贴图时保留配套的图像、偏移和 item_model: "air" 设置。
+# Keep image offsets and invisible icons aligned with the resource pack.
 
+# 实体厨锅 | Cooking pot
+# I 原料、C 容器、B 待装餐、O 成品，对应实际库存。调整时须与方块的槽位数量一致。
+# R 打开配方，H 显示热源，P 显示进度。fillers-enabled 仅控制背景装饰。
+# Keep ingredient, container, buffer and output counts in sync with the block. Fillers are decorative.
+# recipe-repeat.enabled 开启时，玩家本次在线完整填充成功后可在同组厨锅使用“再做一次”。
+# 默认使用背景格 18。换位置时将目标背景格的 X 改为 T，并在本页 legend 增加 T: repeat。
+# Repeat uses background slot 18 by default. Set a repeat slot in the legend and layout to move it.
 cooking-pot-gui:
   title: "<white><shift:-5><image:farmersdelight:cooking_pot_gui>"
   fillers-enabled: true
@@ -25,6 +40,8 @@ cooking-pot-gui:
     X: background
 
   items:
+    repeat:
+      material: CLOCK
     background:
       material: GRAY_STAINED_GLASS_PANE
       item_model: "air"
@@ -45,6 +62,8 @@ cooking-pot-gui:
       lore:
         - "<gray><lang:gui.cooking_pot.view_recipes_lore>"
 
+  # 进度条每 5% 一帧，按 0% 到 100% 依次排列。留空列表时使用 items.progress。
+  # One frame per 5% from 0 to 100. Use [] to show items.progress instead.
   progress-items:
     - item: farmersdelight:0
     - item: farmersdelight:1
@@ -68,25 +87,22 @@ cooking-pot-gui:
     - item: farmersdelight:19
     - item: farmersdelight:20
 
-# Custom cooking pot GUIs. Key names match behavior.custom.id in the CE block behavior.
-# When an id has no entry, the cooking-pot-gui above is used automatically.
+# 自定义厨锅 | Custom cooking pots
+# 只使用默认锅时保留 {}。自定义锅以 CraftEngine 方块的 behavior.custom.id 为键，未配置则沿用上方布局。
+# 实体锅、配方详情、编辑器分别配置，三处的原料格数量都要与方块匹配。
+# Key each variant by behavior.custom.id. Unlisted pots use cooking-pot-gui.
 cooking-pot-guis:
   # No entries.
   {}
-# Example: GUI for the large_pot test variant (paired with
-# craftengine/farmersdelight/configuration/cooking_pot_test.yml — uncomment all 4 sections together).
-# cooking-pot-guis:
+# 示例有 10 格原料、2 格容器、2 格待装餐和 3 格成品。按实际锅型调整，用取消注释后的 large_pot 段替换上面的 {}。
+# Replace {} with the indented example below. Match input-slots, container-slots, pending-output-slots and output-slots.
 #   large_pot:
-#     title: "<white><offset><icon><shift:-1600><lang:gui.cooking_pot.title>"
+#     title: "<black><lang:gui.cooking_pot.title>"
 #     fillers-enabled: true
-#     title-layout:
-#       craftengine:
-#         offset: "<shift:-8>"
-#         icon: "<image:farmersdelight:cooking_pot_gui>"
 #     rows: 5
 #     layout:
 #       - "XIIIIIPBX"
-#       - "XIIIIIPBX"
+#       - "XIIIIIXBX"
 #       - "RXXXXXXXO"
 #       - "XXHXXCCOO"
 #       - "XXXXXXXXX"
@@ -119,12 +135,22 @@ cooking-pot-guis:
 #         name: "<gold><lang:gui.cooking_pot.view_recipes>"
 #         lore:
 #           - "<gray><lang:gui.cooking_pot.view_recipes_lore>"
-#     progress-items:
-#       - item: farmersdelight:0
-#       - item: farmersdelight:1
-#       - item: farmersdelight:2
 
 recipe-view-gui:
+  # 主菜单图鉴和效果入口分别对应 config.yml 的 food-collection.enabled、food-effects-browser.enabled。
+  # 详情页分享、追踪、规划分别对应 recipe-sharing.enabled、recipe-tracking.enabled、recipe-planner.enabled。
+  # 按钮缺失时检查模块开关、玩家权限、配方解锁情况和配方类型。设为 -1 只隐藏按钮，命令仍受原有开关控制。
+  # 每页从左上角 0 开始，第二行从 9 开始，20 是第三行第三格。同页按钮要使用不同的空闲 background 格。
+  # Menu: collection, effects. Details: share, track, plan. Modules, permissions and recipe access apply.
+  # Use distinct zero-based background slots on each page. Set -1 to hide a button only.
+  actions:
+    collection: 20
+    effects: 24
+    share: 1
+    track: 2
+    plan: 3
+  # 依次控制配方页背景装饰、原料 ID 显示、列表中每条配方预览的原料数（至少 1，不改变配方）。
+  # Background icons, ingredient IDs and the list preview limit (minimum 1).
   background-items-enabled: true
   show-ingredient-ids: false
   max-preview-ingredients: 4
@@ -173,6 +199,8 @@ recipe-view-gui:
         item: "farmersdelight:close"
         name: "<red><lang:gui.recipe.close>"
 
+  # 厨锅和砧板共用此列表。R 的数量决定每页配方数，保留 F 以使用可制作筛选和可选的配方搜索。
+  # Pot and board lists share this page. R sets page capacity. F provides filtering and optional search.
   recipe-list:
     title: "<white><offset><icon><shift:-163><black><lang:gui.recipe.list_title> <gray>{page}/{total}</gray>"
     rows: 6
@@ -211,13 +239,10 @@ recipe-view-gui:
       back:
         item: "farmersdelight:close"
         name: "<gray><lang:gui.recipe.back>"
-        # The back/close button also accepts an optional command list, run one tick after the
-        # menu closes. Fields command, commands, and cmd are all read and merged. Prefix an
-        # entry with [console] to run it as the console, or [player] (the default) to run it as
-        # the clicking player. Placeholders: {player} {player_name} %player% %player_name%
-        # {uuid} {world}. Reopening another menu must go through this list rather than a raw
-        # command, because an inventory cannot be opened during the click event itself. These
-        # fire when the list was opened via /fd recipe cooking_pot or /fd recipe cutting_board.
+        # 直接用 /fd recipe cooking_pot 或 /fd recipe cutting_board 打开时，返回键可在关闭菜单后一刻执行命令。
+        # 默认以玩家身份执行，仅给可信命令加 [console]。command、commands、cmd 会合并读取，选一种即可。
+        # For command-opened lists, run commands one tick after closing. [player] is the default.
+        # Use [console] only for trusted commands. Placeholders: {player} {player_name} %player% %player_name% {uuid} {world}.
         # commands:
         #   - "[player] menu open hub"
         #   - "[console] tellraw {player} {\"text\":\"Returning to the hub\"}"
@@ -239,6 +264,9 @@ recipe-view-gui:
         item: farmersdelight:cooking_pot_can_cooked_disenabled
         name: "<gray><lang:gui.recipe.filter_craftable_off>"
 
+  # 厨锅配方详情 | Pot recipe details
+  # P 是填充按钮，M 是材料清单。从实体锅进入时，“再做一次”默认使用背景格 6，移位方法同上。
+  # P fills from a pot. M shows materials. The repeat button uses background slot 6 by default.
   recipe-detail-cooking-pot:
     title: "<white><offset><icon><shift:-163><black><lang:gui.recipe.detail_title>"
     rows: 6
@@ -264,6 +292,8 @@ recipe-view-gui:
       M: materials
       X: background
     items:
+      repeat:
+        material: CLOCK
       background:
         material: LIGHT_GRAY_STAINED_GLASS_PANE
         item_model: "air"
@@ -282,6 +312,7 @@ recipe-view-gui:
       fill:
         item: "farmersdelight:input"
         name: "<green><lang:gui.recipe.fill>"
+        # 自定义 lore 后会自动追加操作方式和退料说明。
         # The pot adds localized controls and refund rules after any custom lore.
         lore: []
       fill-success:
@@ -303,25 +334,18 @@ recipe-view-gui:
         material: BOOK
         name: "<yellow><lang:gui.recipe.ingredients_label>"
 
-  # Custom cooking pot recipe detail GUIs. Key must match behavior.custom.id.
-  # If a custom pot has no matching entry here, the plugin falls back to
-  # recipe-detail-cooking-pot and logs a console warning once per custom id.
+  # 自定义锅配方详情，沿用 cooking-pot-guis 的分组 ID。缺省时回退到上方默认详情页并提示一次。
+  # Match behavior.custom.id. A missing layout falls back to recipe-detail-cooking-pot with a warning.
   recipe-detail-cooking-pot-guis:
     # No entries.
     {}
-  # Example: recipe-detail GUI for the large_pot test variant (paired with
-  # craftengine/farmersdelight/configuration/cooking_pot_test.yml — uncomment all 4 sections together).
-  # recipe-detail-cooking-pot-guis:
+  # 同样用下方缩进的 large_pot 段替换 {}，与上方示例配套。 | Replace {} with the matching example below.
   #   large_pot:
-  #     title: "<white><offset><icon><shift:-1600><lang:gui.recipe.detail_title>"
+  #     title: "<black><lang:gui.recipe.detail_title>"
   #     rows: 6
-  #     title-layout:
-  #       craftengine:
-  #         offset: "<shift:-8>"
-  #         icon: "<image:farmersdelight:cooking_pot_menu>"
   #     layout:
   #       - "BXXXXXXPX"
-  #       - "XXXIIIGXX"
+  #       - "XXIIIIGXX"
   #       - "XXXIIIXXX"
   #       - "XXXIIIXXX"
   #       - "XXXXXCXRX"
@@ -347,6 +371,7 @@ recipe-view-gui:
   #         material: HOPPER
   #         name: "<green><lang:gui.recipe.fill>"
 
+  # 砧板配方详情 | Cutting board details. I 原料、T 工具、R 产物、M 材料清单。
   recipe-detail-cutting-board:
     title: "<white><offset><icon><shift:-163><black><lang:gui.recipe.detail_title>"
     rows: 6
@@ -382,6 +407,7 @@ recipe-view-gui:
         material: BOOK
         name: "<yellow><lang:gui.recipe.ingredients_label>"
 
+  # 特殊配方的图文内容见 recipes/special_recipes.yml。有条件的详情用四行布局，无附加条件时用三行。
   # Special recipe list — the paged chest GUI of special recipes.
   special-recipe-list:
     title: "<white><offset><icon><shift:-163><black><lang:gui.recipe.special_recipes> <gray>{page}/{total}</gray>"
@@ -498,6 +524,9 @@ recipe-view-gui:
         item_model: "air"
         name: "<gray><lang:gui.recipe.back>"
 
+# 附属配方书 | /fd recipe book
+# 仅有一种附属配方类型时直接打开列表。menu 是分类，list 是列表，detail 是详情，附属可提供自己的布局。
+# 分类页可用的 C 格数量决定能展示的类型数。P、N 仅在列表页翻页。
 # Addon recipe book: the generic book that shows recipes registered by addons (e.g. Brewin' And Chewin'
 # kegs), opened via /fd recipe book or the recipe-menu button. When only one addon type is registered it
 # opens straight to that type's list. The list page size follows the number of recipe slots.
@@ -604,8 +633,10 @@ recipe-book-gui:
         material: ARROW
         name: "<gray><lang:gui.recipe.back>"
 
-# Cooking pot recipe editor GUI. Opened with /fd recipe edit pot <id> [group].
-# Slot text and materials are configured here, not hardcoded. Dynamic values use placeholders:
+# 管理员编辑器 | Recipe editors
+# 在 config.yml 启用 recipe-editor.enabled 后，具备 farmersdelight.admin 权限的玩家可编辑配方。
+# 保存会写回 recipes/ 中的配方文件，请避免同时手动修改。下方占位符由编辑器动态替换。
+# /fd recipe edit pot [id] [group] opens the pot editor. Saving writes to the recipe file.
 # info: {recipe_id} {type}; result-count: {count}; cook-time: {cook_time} {seconds};
 # experience: {experience}; priority: {priority}; category: {category}
 recipe-editor-gui:
@@ -718,12 +749,14 @@ recipe-editor-gui:
       lore:
         - "<gray><lang:gui.editor.button.redo_hint>"
 
+# 自定义锅编辑器。要编辑超过六格的配方时，在相同分组 ID 下复制 recipe-editor-gui 的内容并按锅型增加 I。
 # Custom cooking pot (large pot) editor GUI overrides. Key names must equal behavior.custom.id.
 # When missing, falls back to recipe-editor-gui and warns once in the console.
 # Custom pots can extend the ingredient slots to more entries here, to hold more ingredients.
 recipe-editor-cooking-pot-guis:
   # No entries.
   {}
+# 删除配方前的确认页。
 # Delete recipe confirmation page. Opened when clicking the editor's delete button.
 # info: {recipe_id}
 recipe-editor-confirm-delete-gui:
@@ -761,6 +794,7 @@ recipe-editor-confirm-delete-gui:
       lore:
         - "<gray><lang:gui.editor.confirm.cancel_lore>"
 
+# 编辑时，光标拿着物品右击原料格可选择标签。左击选用，右击编辑排除项。
 # Recipe tag picker (opened by right-clicking an ingredient slot with an item on the cursor while editing a
 # recipe). Left-click a tag to use it; right-click a tag to edit its exclusions. info placeholders:
 # {tag} {excluded} {excluded_tags}
@@ -821,6 +855,7 @@ recipe-tag-picker-gui:
       lore:
         - "<gray><lang:gui.editor.tag.manual_lore>"
 
+# 编辑时 Shift 点击原料格，可把多种物品或标签设为同一个槽位的备选原料。
 # Recipe choice builder (opened by shift-clicking an ingredient slot, or clicking a choice ingredient).
 # Combines several items/tags into a single any-of ingredient. info placeholder: {index}
 recipe-choice-builder-gui:
@@ -859,7 +894,7 @@ recipe-choice-builder-gui:
       material: RED_DYE
       name: "<red><lang:gui.editor.choice.clear_all>"
 
-# Cutting board recipe editor GUI. Opened with /fd recipe edit board <id>.
+# 砧板配方编辑器 | Cutting board editor: /fd recipe edit board [id]
 # info: {recipe_id}; result-count: {count}; result-chance: {chance}; priority: {priority}
 recipe-cutting-board-editor-gui:
   title: "<white><lang:gui.editor.cutting_board.title>"

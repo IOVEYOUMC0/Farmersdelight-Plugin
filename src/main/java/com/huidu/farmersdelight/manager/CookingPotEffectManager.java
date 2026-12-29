@@ -174,13 +174,13 @@ class CookingPotEffectManager {
             double z = center.getZ() + (random.nextDouble() * 0.6D - 0.3D);
             ManagerSupport.runForViewerWithin(
                     plugin.scheduler(), world, viewers, center, viewerDistanceSquared,
-                    viewer -> viewer.spawnParticle(bubble.particle(), x, y, z,
+                    plugin.stationEffects().filter(center, bubble.count(), null, viewer -> viewer.spawnParticle(bubble.particle(), x, y, z,
                             bubble.count(),
                             bubble.offsetX(),
                             bubble.offsetY(),
                             bubble.offsetZ(),
                             bubble.speed(), null, false)
-            );
+            ));
         }
 
         EffectSpec steam = steamEffect;
@@ -191,20 +191,20 @@ class CookingPotEffectManager {
             double z = center.getZ() + (random.nextDouble() * 0.4D - 0.2D);
             ManagerSupport.runForViewerWithin(
                     plugin.scheduler(), world, viewers, center, viewerDistanceSquared,
-                    viewer -> viewer.spawnParticle(steam.particle(), x, y, z,
+                    plugin.stationEffects().filter(center, steam.count(), null, viewer -> viewer.spawnParticle(steam.particle(), x, y, z,
                             steam.count(),
                             steam.offsetX(),
                             steam.offsetY(),
                             steam.offsetZ(),
                             steam.speed(), null, false)
-            );
+            ));
 
             EffectSpec secondary = secondarySteamEffect;
             if (secondary.enabled()
                     && EffectPacketBudget.tryReserve(chunkBudget, cookingPotChunkEffectBudgetLimit, 1)) {
                 ManagerSupport.runForViewerWithin(
                         plugin.scheduler(), world, viewers, center, viewerDistanceSquared,
-                        viewer -> viewer.spawnParticle(secondary.particle(), x,
+                        plugin.stationEffects().filter(center, secondary.count(), null, viewer -> viewer.spawnParticle(secondary.particle(), x,
                                 y + secondary.yOffset(),
                                 z,
                                 secondary.count(),
@@ -212,7 +212,7 @@ class CookingPotEffectManager {
                                 secondary.offsetY(),
                                 secondary.offsetZ(),
                                 secondary.speed(), null, false)
-                );
+                ));
             }
         }
 
@@ -330,12 +330,12 @@ class CookingPotEffectManager {
         // Each packet is sent from the viewer's own scheduler; this pot region only knows the chunk tracking.
         if (sound.bukkitSound() != null) {
             SoundUtils.playWithin(plugin.scheduler(), world, viewers, location, distanceSquared,
-                    null, sound.bukkitSound(), volume, pitch);
+                    null, sound.bukkitSound(), volume, pitch, plugin.stationEffects());
             return;
         }
         if (sound.soundKey() != null && !sound.soundKey().isBlank()) {
             SoundUtils.playWithin(plugin.scheduler(), world, viewers, location, distanceSquared,
-                    sound.soundKey(), null, volume, pitch);
+                    sound.soundKey(), null, volume, pitch, plugin.stationEffects());
         }
     }
 

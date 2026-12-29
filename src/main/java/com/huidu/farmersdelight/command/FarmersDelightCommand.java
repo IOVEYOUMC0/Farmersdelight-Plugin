@@ -40,6 +40,10 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
 
     private void registerCommands(FarmersDelightPlugin plugin) {
         register(new RecipeSubCommand(plugin));
+        register(new GameplayCommand(plugin, "info", () -> plugin.foodInformation().informationEnabled() || plugin.inspection().stationsEnabled()));
+        register(new GameplayCommand(plugin, "collection", plugin.foodInformation()::collectionEnabled));
+        register(new GameplayCommand(plugin, "effects", plugin.foodInformation()::effectsEnabled));
+        register(new GameplayCommand(plugin, "track", plugin.recipePlanning()::trackingEnabled));
         register(new ReloadSubCommand(plugin));
         register(new CleanupSubCommand(plugin));
         register(new BuffSubCommand(plugin));
@@ -132,7 +136,7 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
     private void sendHelp(CommandSender sender, String label) {
         send(sender, message(sender, "command.help_title"));
         String root = "/fd ";
-        group(sender, root, "command.help_play", "recipe", "version", "help");
+        group(sender, root, "command.help_play", "recipe", "info", "collection", "effects", "track", "version", "help");
         group(sender, root, "command.help_manage", "buff", "stats");
         group(sender, root, "command.help_maintain", "reload", "cleanup", "debugtools");
     }
@@ -163,7 +167,7 @@ public class FarmersDelightCommand implements CommandExecutor, TabCompleter {
                     Map.of("permission", command.permission())));
             if (sender instanceof Player) {
                 ClickEvent click = switch (name) {
-                    case "version", "stats", "help", "recipe" -> ClickEvent.runCommand(path);
+                    case "version", "stats", "help", "recipe", "collection", "effects", "info", "track" -> ClickEvent.runCommand(path);
                     default -> ClickEvent.suggestCommand(path + " ");
                 };
                 send(sender, summary.hoverEvent(message(sender, command.helpKey()).appendNewline().append(details)).clickEvent(click));

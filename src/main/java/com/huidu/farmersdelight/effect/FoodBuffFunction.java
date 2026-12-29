@@ -1,6 +1,8 @@
 package com.huidu.farmersdelight.effect;
 
 import com.huidu.farmersdelight.api.effect.FarmersDelightFoodEffects;
+import com.huidu.farmersdelight.api.food.FoodEffectInfo;
+import net.momirealms.craftengine.core.plugin.context.number.ConstantNumberProvider;
 import net.momirealms.craftengine.core.plugin.config.ConfigConstants;
 import net.momirealms.craftengine.core.plugin.config.ConfigSection;
 import net.momirealms.craftengine.core.plugin.context.Condition;
@@ -43,6 +45,23 @@ public final class FoodBuffFunction<CTX extends Context> extends AbstractConditi
                 FarmersDelightFoodEffects.applyNourishment(bukkitPlayer, seconds, lvl);
             }
         });
+    }
+
+    /** Read only constants. Never evaluate predicates or providers in a fabricated player context. */
+    public FoodEffectInfo description() {
+        return description(kind == Kind.COMFORT ? "farmersdelight:comfort" : "farmersdelight:nourishment",
+                constant(duration), constant(level), predicates.isEmpty() ? 1d : null);
+    }
+
+    public static FoodEffectInfo description(String id, Integer seconds, Integer level, Double chance) {
+        Integer ticks = seconds == null || seconds > Integer.MAX_VALUE / 20 ? null : Math.max(1, seconds) * 20;
+        return new FoodEffectInfo(id, level == null ? null : Math.max(1, level), ticks, chance,
+                chance == null || ticks == null || level == null);
+    }
+
+    private static Integer constant(NumberProvider provider) {
+        return provider instanceof ConstantNumberProvider number && Double.isFinite(number.value())
+                ? Math.max(1, (int) number.value()) : null;
     }
 
     public static <CTX extends Context> FunctionFactory<CTX, FoodBuffFunction<CTX>> factory(

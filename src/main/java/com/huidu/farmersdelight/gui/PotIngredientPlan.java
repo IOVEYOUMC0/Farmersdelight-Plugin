@@ -16,9 +16,14 @@ import java.util.function.ToIntFunction;
 /** One assignment per ingredient, with pot inputs ahead of backpack slots. */
 record PotIngredientPlan<I>(int[] sources, List<I> missing) {
     static IngredientMatchMemo<ItemStack, RecipeIngredient> memo(CookingPotRecipeManager recipes) {
+        return memo(recipes, null);
+    }
+
+    static IngredientMatchMemo<ItemStack, RecipeIngredient> memo(CookingPotRecipeManager recipes, IngredientPolicy policy) {
         // Stable keys sort choice and exclusion lists. Compute them once per expression per draw or click.
         var keys = new IdentityHashMap<RecipeIngredient, String>();
-        return IngredientMatchMemo.of(recipes::matchesIngredient,
+        return IngredientMatchMemo.of((stack, ingredient) -> (policy == null || policy.accepts(stack, ingredient))
+                        && recipes.matchesIngredient(stack, ingredient),
                 ingredient -> keys.computeIfAbsent(ingredient, RecipeIngredient::stableKey));
     }
 
@@ -38,14 +43,21 @@ record PotIngredientPlan<I>(int[] sources, List<I> missing) {
     static <S, I> PotIngredientPlan<I> firstBatch(List<I> required, List<S> available,
                                                   int inputs, BiPredicate<S, I> matches,
                                                   ToIntFunction<S> amount, boolean partial) {
+        return firstBatch(required, available, inputs, matches, amount, partial, null);
+    }
+
+    static <S, I> PotIngredientPlan<I> firstBatch(List<I> required, List<S> available,
+                                                  int inputs, BiPredicate<S, I> matches,
+                                                  ToIntFunction<S> amount, boolean partial, BiPredicate<S, I> preferred) {
         if (inputs == 0 || inputs >= required.size()) {
-            return assign(required, available, matches, amount, partial);
+            return assign(required, available, matches, amount, partial, preferred);
         }
         var existing = java.util.Collections.newSetFromMap(new IdentityHashMap<S, Boolean>());
         existing.addAll(available.subList(0, inputs));
-        var strict = assign(required, available, matches, slot -> existing.contains(slot) ? 1 : amount.applyAsInt(slot), false);
+        var strict = assign(required, available, matches, slot -> existing.contains(slot) ? 1 : amount.applyAsInt(slot),
+                false, preferred);
         if (strict != null) return strict;
-        var stacked = assign(required, available, matches, amount, false);
+        var stacked = assign(required, available, matches, amount, false, preferred);
         if (stacked != null) {
             int occupied = inputs;
             for (int source : stacked.sources()) if (source >= inputs) occupied++;
@@ -56,7 +68,8 @@ record PotIngredientPlan<I>(int[] sources, List<I> missing) {
             }
         }
         if (!partial) return null;
-        return assign(required, available, matches, slot -> existing.contains(slot) ? 1 : amount.applyAsInt(slot), true);
+        return assign(required, available, matches, slot -> existing.contains(slot) ? 1 : amount.applyAsInt(slot),
+                true, preferred);
     }
 
     // A stack can satisfy several ingredients while a compatible backpack item is still
@@ -106,7 +119,12 @@ record PotIngredientPlan<I>(int[] sources, List<I> missing) {
 
     static <S, I> PotIngredientPlan<I> assign(List<I> required, List<S> available,
                                                BiPredicate<S, I> matches, ToIntFunction<S> amount, boolean partial) {
-        int[] full = IngredientMatching.assignIngredients(required, available, matches, amount);
+        return assign(required, available, matches, amount, partial, null);
+    }
+
+    static <S, I> PotIngredientPlan<I> assign(List<I> required, List<S> available, BiPredicate<S, I> matches,
+                                             ToIntFunction<S> amount, boolean partial, BiPredicate<S, I> preferred) {
+        int[] full = IngredientMatching.assignIngredients(required, available, matches, amount, preferred);
         if (full != null) return new PotIngredientPlan<>(full, List.of());
         if (!partial) return null;
         List<I> chosen = new ArrayList<>();
@@ -114,7 +132,7 @@ record PotIngredientPlan<I>(int[] sources, List<I> missing) {
         int[] sources = new int[0];
         for (I ingredient : required) {
             chosen.add(ingredient);
-            int[] next = IngredientMatching.assignIngredients(chosen, available, matches, amount);
+            int[] next = IngredientMatching.assignIngredients(chosen, available, matches, amount, preferred);
             if (next == null) {
                 chosen.removeLast();
                 missing.add(ingredient);

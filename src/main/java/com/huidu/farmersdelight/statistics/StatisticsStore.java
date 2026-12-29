@@ -49,6 +49,10 @@ class StatisticsStore implements AutoCloseable {
                     ON counters (metric, detail, amount DESC, owner) WHERE owner <> ''
                     """);
             statement.execute("""
+                    CREATE INDEX IF NOT EXISTS player_foods ON counters(owner, detail)
+                    WHERE metric = 'farmersdelight:food_consumed' AND detail <> '' AND owner <> ''
+                    """);
+            statement.execute("""
                     CREATE TABLE IF NOT EXISTS last_batch (
                         slot INTEGER PRIMARY KEY CHECK (slot = 1), id TEXT NOT NULL
                     )
@@ -65,6 +69,20 @@ class StatisticsStore implements AutoCloseable {
             try (var rows = query.executeQuery()) {
                 return rows.next() ? rows.getLong(1) : 0;
             }
+        }
+    }
+
+    Map<String, Long> foods(UUID player) throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT detail, amount FROM counters WHERE owner = ? AND owner <> ''
+                AND metric = 'farmersdelight:food_consumed' AND detail <> ''
+                """)) {
+            query.setString(1, player.toString());
+            Map<String, Long> result = new LinkedHashMap<>();
+            try (var rows = query.executeQuery()) {
+                while (rows.next()) result.put(rows.getString(1), rows.getLong(2));
+            }
+            return result;
         }
     }
 

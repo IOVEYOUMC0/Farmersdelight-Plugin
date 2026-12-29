@@ -97,6 +97,70 @@ class EffectManagerLevelPersistenceTest {
     }
 
     @Test
+    void retryDoesNotReplayLostOrClearedBuffsOrCrossSessions() {
+        EffectManager.applyComfort(player, 30);
+        CustomBuffRegistry.saveAll(player);
+        EffectManager.clearPlayer(player);
+        CustomBuffRegistry.forget(player);
+        Runnable old = CustomBuffRegistry.restoreOnJoin(player);
+        assertTrue(EffectManager.hasComfort(player));
+        EffectManager.clearPlayer(player);
+        old.run();
+        assertTrue(!EffectManager.hasComfort(player));
+        CustomBuffRegistry.forget(player);
+        Runnable death = CustomBuffRegistry.restoreOnJoin(player);
+        listener.onPlayerDeath(new PlayerDeathEvent(player, null, List.of(), 0, null, false));
+        death.run();
+        assertTrue(!EffectManager.hasComfort(player));
+        Runnable milk = CustomBuffRegistry.restoreOnJoin(player);
+        CustomBuffRegistry.clearAll(player);
+        milk.run();
+        assertTrue(!EffectManager.hasComfort(player));
+    }
+
+    @Test
+    void onlyUntouchedGapsAcceptLateData() {
+        Runnable stale = CustomBuffRegistry.restoreOnJoin(player);
+        CustomBuffRegistry.forget(player);
+        Runnable retry = CustomBuffRegistry.restoreOnJoin(player);
+        EffectManager.applyComfort(player, 30);
+        CustomBuffRegistry.saveAll(player);
+        EffectManager.removeComfort(player);
+        stale.run();
+        retry.run();
+        assertTrue(!EffectManager.hasComfort(player));
+        assertEquals(1, gains());
+    }
+
+    @Test
+    void retryRestoresAnAddonThatWasMissingAtJoinOnce() {
+        var late = new AtomicBoolean();
+        var restored = new AtomicBoolean();
+        var buff = new CustomBuff() {
+            @Override public String id() { return "test:late"; }
+            @Override public boolean isActive(Player player) { return restored.get(); }
+            @Override public void remove(Player player) { restored.set(false); }
+            @Override public void restoreState(Player player) { restored.set(late.get()); }
+        };
+        CustomBuffRegistry.register(buff);
+        try {
+            Runnable old = CustomBuffRegistry.restoreOnJoin(player);
+            CustomBuffRegistry.forget(player);
+            Runnable retry = CustomBuffRegistry.restoreOnJoin(player);
+            late.set(true);
+            old.run();
+            assertTrue(!restored.get());
+            retry.run();
+            assertTrue(restored.get());
+            CustomBuffRegistry.clear(player, buff.id());
+            retry.run();
+            assertTrue(!restored.get());
+        } finally {
+            CustomBuffRegistry.unregister(buff);
+        }
+    }
+
+    @Test
     void togglingBuffsDoesNotSuppressImmediateRegrant() {
         EffectManager.applyComfort(player, 30);
         try {

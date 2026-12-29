@@ -7,6 +7,7 @@ import com.huidu.farmersdelight.api.config.InvalidConfigKeyException;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Action;
 import com.huidu.farmersdelight.api.event.FarmersDelightRecipeDiscoveryEvent.Source;
+import com.huidu.farmersdelight.api.recipe.JumpTarget;
 import com.huidu.farmersdelight.api.recipe.RecipeType;
 import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
 import com.huidu.farmersdelight.i18n.I18n;
@@ -360,6 +361,10 @@ public final class RecipeDiscoveryManager {
         return count;
     }
 
+    public String canonicalRecipe(String typeId, String token) {
+        return RecipeIds.canonical(typeId, token, known().ids().get(typeId));
+    }
+
     public boolean isKnownRecipe(String typeId, String recipeId) {
         if (typeId == null || recipeId == null) {
             return false;
@@ -563,9 +568,17 @@ public final class RecipeDiscoveryManager {
         return null;
     }
 
+    private volatile long revision;
+
+    /** Generation of the published recipe lookup tables, including addon changes. */
+    public long revision() {
+        return revision;
+    }
+
     public synchronized void invalidateIndex() {
         obtainIndex = null;
         known = null;
+        revision++;
     }
 
     record ObtainIndex(Map<String, Set<String>> items, Map<String, Set<String>> tags,
@@ -680,9 +693,14 @@ public final class RecipeDiscoveryManager {
         return known().byType();
     }
 
-    // Both views of the same snapshot: byType keeps display order for tab completion and the unlock-all
-    // walks, ids answers membership without scanning a list.
-    private record KnownRecipes(Map<String, List<String>> byType, Map<String, Set<String>> ids) {
+    // Retain only registered view references when planning is active. Changing the registry drops
+    // them in the same publication as the IDs, including on owner unregister.
+    public ViewableRecipe planningRecipe(JumpTarget target) {
+        return known().planning().get(target);
+    }
+
+    private record KnownRecipes(Map<String, List<String>> byType, Map<String, Set<String>> ids,
+                                Map<JumpTarget, ViewableRecipe> planning) {
     }
 
     // Building this walks every default cooking pot recipe, every custom group, every cutting board recipe
@@ -702,6 +720,9 @@ public final class RecipeDiscoveryManager {
     private KnownRecipes buildKnownRecipes() {
         Map<String, List<String>> byType = new HashMap<>();
         Map<String, Set<String>> ids = new HashMap<>();
+        var planner = plugin.recipePlanning();
+        boolean includeViews = planner != null && (planner.trackingEnabled() || planner.plannerEnabled());
+        Map<JumpTarget, ViewableRecipe> planning = new HashMap<>();
         Set<String> cookingIds = new LinkedHashSet<>();
         for (CookingPotRecipe recipe : plugin.getCookingPotRecipes().getAllRecipes()) {
             cookingIds.add(recipe.getId());
@@ -718,12 +739,14 @@ public final class RecipeDiscoveryManager {
             Set<String> typeIds = new LinkedHashSet<>();
             for (ViewableRecipe recipe : type.recipes()) {
                 if (recipe != null && recipe.id() != null) {
-                    typeIds.add(recipe.id());
+                    if (typeIds.add(recipe.id()) && includeViews) {
+                        planning.put(new JumpTarget(type.id(), recipe.id()), recipe);
+                    }
                 }
             }
             put(byType, ids, type.id(), typeIds);
         }
-        return new KnownRecipes(Map.copyOf(byType), Map.copyOf(ids));
+        return new KnownRecipes(Map.copyOf(byType), Map.copyOf(ids), Map.copyOf(planning));
     }
 
     private static void put(Map<String, List<String>> byType, Map<String, Set<String>> ids,

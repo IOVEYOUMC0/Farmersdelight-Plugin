@@ -47,7 +47,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.util.Transformation;
@@ -600,16 +599,36 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
     public boolean commitRecipeFill(CookingPotBlockEntity entity, long version, ItemStack[] pot,
                                     PlayerInventory inventory, ItemStack[] before, ItemStack[] after) {
+        return commitRecipeFill(entity, version, pot, inventory, before, after, null);
+    }
+
+    /** Recorded recipe items may also use the offhand, appended after storage in both snapshots. */
+    public boolean commitRecordedFill(CookingPotBlockEntity entity, long version, ItemStack[] pot,
+                                      Player player, ItemStack[] before, ItemStack[] after) {
+        return commitRecipeFill(entity, version, pot, player.getInventory(), before, after, player);
+    }
+
+    private boolean commitRecipeFill(CookingPotBlockEntity entity, long version, ItemStack[] pot,
+                                     PlayerInventory inventory, ItemStack[] before, ItemStack[] after, Player recorded) {
         World world = entity.getWorld();
         BlockPosKey key = entity.getPosKey();
+        int storage = inventory.getStorageContents().length;
         if (world == null || getBlockEntity(world, key) != entity || getBlockBehavior(key.toLocation(world)) != this
-                || before.length != inventory.getStorageContents().length) return false;
+                || before.length != storage + (recorded == null ? 0 : 1)) return false;
         CookingPotBlockEntityController[] loaded = new CookingPotBlockEntityController[1];
         if (!CustomBlockUtils.notifyControllerChanged(world, key, CookingPotBlockEntityController.class,
                 controllerId, controller -> loaded[0] = controller)) return false;
         synchronized (entity.getLock()) {
             if (entity.isInventoryLocked() || entity.getInventoryVersion() != version || entity.hasOutputReservation()
                     || !loaded[0].acceptsRecipeFill(entity, pot)) return false;
+            if (recorded != null) {
+                return CookingPotTransfer.commit(entity, version, pot, before, after, inventory.getMaxStackSize(),
+                        slot -> slot == storage ? inventory.getItemInOffHand() : inventory.getItem(slot),
+                        (slot, item) -> {
+                            if (slot == storage) inventory.setItemInOffHand(item);
+                            else inventory.setItem(slot, item);
+                        }, recorded.getGameMode() == GameMode.CREATIVE);
+            }
             return CookingPotTransfer.commit(entity, version, pot, before, after, inventory.getMaxStackSize(),
                     inventory::getItem, inventory::setItem);
         }
@@ -881,17 +900,10 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         }
 
         if (!blockEntity.hasPendingOutput()) return false;
+        Location drop = posKey.toLocation(world).add(0.5, 0.7, 0.5);
         ItemStack meal = blockEntity.deliverHeldServing(heldItem,
-                portion -> ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), portion));
+                portion -> deliverWithContainer(player, hand == InteractionHand.OFF_HAND, heldItem, drop, portion));
         if (meal == null) return true;
-
-        if (player.getGameMode() != GameMode.CREATIVE) {
-            heldItem.setAmount(heldItem.getAmount() - 1);
-            if (heldItem.getAmount() <= 0) {
-                player.getInventory().setItem(hand == InteractionHand.OFF_HAND
-                        ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND, null);
-            }
-        }
 
         if (GameplayCounters.enabled()) {
             GameplayCounters.recordItem(player.getUniqueId(), "farmersdelight:cooking_pot_taken", meal);
@@ -900,6 +912,38 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         world.playSound(posKey.toLocation(world), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
         player.updateInventory();
         return true;
+    }
+
+    static boolean deliverWithContainer(Player player, boolean offHand, ItemStack container, Location at, ItemStack portion) {
+        if (player.getGameMode() == GameMode.CREATIVE) return ItemDelivery.tryGiveOrDrop(player, at, portion);
+        PlayerInventory inventory = player.getInventory();
+        // PlayerInventory index 40 is the offhand. Bind the hotbar index before any spawn callback.
+        int slot = offHand ? 40 : inventory.getHeldItemSlot();
+        ItemStack live = inventory.getItem(slot);
+        if (live == null || live.getAmount() != container.getAmount() || !container.isSimilar(live)) return false;
+        ItemStack original = live.clone();
+        int remaining = original.getAmount() - 1;
+        ItemStack reserved = remaining == 0 ? null : original.clone();
+        if (reserved != null) reserved.setAmount(remaining);
+        inventory.setItem(slot, reserved);
+        boolean paid = false;
+        try {
+            paid = ItemDelivery.tryGiveOrDrop(player, at, portion);
+            return paid;
+        } finally {
+            if (!paid) {
+                ItemStack current = inventory.getItem(slot);
+                if (remaining == 0 ? current == null || current.isEmpty()
+                        : current != null && current.getAmount() == remaining && original.isSimilar(current)) {
+                    inventory.setItem(slot, original);
+                } else {
+                    original.setAmount(1);
+                    if (!ItemDelivery.tryGiveOrDrop(player, at, original)) {
+                        StationDropRecovery.archiveDelivery(com.huidu.farmersdelight.api.PluginAccess.pluginOrNull(), at, player.getUniqueId(), original, 1);
+                    }
+                }
+            }
+        }
     }
 
     public boolean checkHeatSource(BlockPos pos, World world) {

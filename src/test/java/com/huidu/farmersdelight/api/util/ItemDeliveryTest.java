@@ -56,6 +56,22 @@ class ItemDeliveryTest {
     }
 
     @Test
+    void thirdPartyChangesAndUnreadableEntitiesCannotAuthorizeRefund() {
+        for (boolean unreadable : new boolean[]{true, false}) {
+            Item entity = proxy(Item.class, (self, method, args) -> switch (method.getName()) {
+                case "getItemStack" -> {
+                    if (unreadable) throw new IllegalStateException("retired");
+                    yield stack(2);
+                }
+                case "isValid" -> true;
+                default -> throw new AssertionError(method.getName());
+            });
+            World world = proxy(World.class, (self, method, args) -> entity);
+            assertEquals(ItemDelivery.Outcome.UNKNOWN, ItemDelivery.spawn(world, location(world), stack(), null));
+        }
+    }
+
+    @Test
     void anInvalidSpawnIsReportedAsFailure() {
         assertFalse(ItemDelivery.dropVerified(world(false, false), location(null), stack()));
     }
@@ -112,10 +128,20 @@ class ItemDeliveryTest {
         AtomicInteger restores = new AtomicInteger();
         AtomicInteger adds = new AtomicInteger();
         World world = countingWorld(false, drops);
+        ItemStack[] slots = {stack(63)};
         PlayerInventory inventory = proxy(PlayerInventory.class, (proxy, method, args) -> switch (method.getName()) {
-            case "getStorageContents" -> new ItemStack[36];
-            case "addItem" -> { adds.incrementAndGet(); yield new HashMap<>(Map.of(0, new StubStack())); }
-            case "setStorageContents" -> { restores.incrementAndGet(); yield null; }
+            case "getStorageContents" -> slots.clone();
+            case "addItem" -> {
+                adds.incrementAndGet();
+                slots[0].setAmount(64);
+                yield new HashMap<>(Map.of(0, new StubStack()));
+            }
+            case "setItem" -> {
+                assertEquals(0, args[0]);
+                slots[0] = (ItemStack) args[1];
+                restores.incrementAndGet();
+                yield null;
+            }
             default -> throw new AssertionError(method.getName());
         });
         Player player = proxy(Player.class, (proxy, method, args) -> switch (method.getName()) {
@@ -127,7 +153,8 @@ class ItemDeliveryTest {
             default -> throw new AssertionError(method.getName());
         });
 
-        assertFalse(ItemDelivery.tryGiveOrDrop(player, location(world), stack()));
+        assertFalse(ItemDelivery.tryGiveOrDrop(player, location(world), stack(2)));
+        assertEquals(63, slots[0].getAmount());
         assertEquals(1, adds.get());
         assertEquals(1, restores.get(), "partial inventory insertion is rolled back before the source is restored");
         assertEquals(1, drops.get());
@@ -160,6 +187,56 @@ class ItemDeliveryTest {
         assertEquals(64, slots[0].getAmount());
         assertEquals(6, droppedAmount.get());
         assertEquals(70, slots[0].getAmount() + droppedAmount.get());
+    }
+
+    @Test
+    void refusedAndThrowingDropsPreserveChangesOutsideTheInsertion() {
+        for (int initial : new int[]{60, 64}) {
+            for (int changed : new int[]{8, 10}) {
+                for (boolean fail : new boolean[]{false, true}) {
+                    ItemStack[] slots = {stack(initial), stack(9)};
+                    var world = changingWorld(() -> slots[1].setAmount(changed), fail, false);
+                    assertFalse(ItemDelivery.tryGiveOrDrop(player(mirrorInventory(slots), world), location(world), stack(10)));
+                    assertEquals(initial, slots[0].getAmount());
+                    assertEquals(changed, slots[1].getAmount());
+                }
+            }
+        }
+    }
+
+    @Test
+    void callbackMutationOfTheCallersMirrorCannotChangeTheReceipt() {
+        ItemStack request = stack(10);
+        ItemStack[] slots = {stack(60)};
+        var world = changingWorld(() -> request.setAmount(1), false, false);
+        assertFalse(ItemDelivery.tryGiveOrDrop(player(mirrorInventory(slots), world), location(world), request));
+        assertEquals(60, slots[0].getAmount());
+        assertEquals(1, request.getAmount());
+    }
+
+    @Test
+    void conflictingPartialInsertionDoesNotAuthorizeAFullRefund() {
+        ItemStack[] slots = {stack(60)};
+        var world = changingWorld(() -> slots[0] = stack(17), false, false);
+        assertTrue(ItemDelivery.tryGiveOrDrop(player(mirrorInventory(slots), world), location(world), stack(10)));
+        assertEquals(17, slots[0].getAmount());
+    }
+
+    @Test
+    void validEntityAfterThrowCommitsPartialMerge() {
+        ItemStack[] slots = {stack(60), stack(9)};
+        var world = changingWorld(() -> slots[1].setAmount(8), true, true);
+        assertTrue(ItemDelivery.tryGiveOrDrop(player(mirrorInventory(slots), world), location(world), stack(10)));
+        assertEquals(64, slots[0].getAmount());
+        assertEquals(8, slots[1].getAmount());
+    }
+
+    static World changingWorld(Runnable action, boolean fail, boolean valid) {
+        World delegate = world(valid, fail);
+        return proxy(World.class, (object, method, args) -> {
+            if (method.getName().equals("dropItemNaturally")) action.run();
+            return Proxy.getInvocationHandler(delegate).invoke(delegate, method, args);
+        });
     }
 
     private static ItemStack stack() {
@@ -210,11 +287,7 @@ class ItemDeliveryTest {
     private static PlayerInventory mirrorInventory(ItemStack[] slots) {
         return proxy(PlayerInventory.class, (proxy, method, args) -> switch (method.getName()) {
             case "getStorageContents" -> slots.clone();
-            case "setStorageContents" -> {
-                ItemStack[] replacement = (ItemStack[]) args[0];
-                System.arraycopy(replacement, 0, slots, 0, Math.min(replacement.length, slots.length));
-                yield null;
-            }
+            case "setItem" -> { slots[(int) args[0]] = (ItemStack) args[1]; yield null; }
             case "addItem" -> {
                 ItemStack input = ((ItemStack[]) args[0])[0];
                 int amount = input.getAmount();
@@ -234,7 +307,9 @@ class ItemDeliveryTest {
     }
 
     private static World mirrorDropWorld(boolean valid, AtomicInteger droppedAmount) {
+        ItemStack[] spawned = new ItemStack[1];
         Item entity = proxy(Item.class, (object, method, args) -> {
+            if (method.getName().equals("getItemStack")) return spawned[0];
             if (method.getName().equals("isValid")) {
                 return valid;
             }
@@ -246,6 +321,7 @@ class ItemDeliveryTest {
                     droppedAmount.addAndGet(((ItemStack) args[1]).getAmount());
                 }
                 if (args.length == 3) {
+                    spawned[0] = (ItemStack) args[1];
                     ((Consumer<Item>) args[2]).accept(entity);
                 }
                 return entity;
@@ -270,7 +346,9 @@ class ItemDeliveryTest {
 
     @SuppressWarnings("unchecked")
     private static World countingWorld(boolean valid, AtomicInteger drops, boolean throwAfterCallback) {
+        ItemStack[] spawned = new ItemStack[1];
         Item entity = proxy(Item.class, (object, method, args) -> {
+            if (method.getName().equals("getItemStack")) return spawned[0];
             if (method.getName().equals("isValid")) {
                 return valid;
             }
@@ -284,6 +362,7 @@ class ItemDeliveryTest {
                 throw new AssertionError(method.getName());
             }
             drops.incrementAndGet();
+            spawned[0] = (ItemStack) args[1];
             ((Consumer<Item>) args[2]).accept(entity);
             if (throwAfterCallback) {
                 throw new IllegalStateException("spawn failed after insertion");

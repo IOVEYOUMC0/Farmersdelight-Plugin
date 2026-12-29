@@ -261,6 +261,33 @@ class HandCookedSkewerGateTest {
 
     /** A commit that throws must leave the hand untouched and hand nothing over. */
     @Test
+    void delayedTicksAreCoalescedAndCannotAdvanceAReplacement() {
+        Fixture fixture = new Fixture();
+        fixture.cookingPlayer(2);
+        fixture.player.defer = true;
+        fixture.runTicks(5);
+        assertEquals(1, fixture.player.tasks.size());
+        fixture.hooks.onStopUsing(new PlayerStopUsingItemEvent(fixture.player.asPlayer(), raw(2), 5));
+        fixture.cookingPlayer(2);
+        fixture.player.tasks.removeFirst().run();
+        assertEquals(120, fixture.hooks.service().remainingTicks(fixture.player.id()));
+        fixture.runTicks(1);
+        fixture.player.tasks.removeFirst().run();
+        assertEquals(119, fixture.hooks.service().remainingTicks(fixture.player.id()));
+    }
+
+    @Test
+    void rejectedOverflowReturnsOnlyOneRawSkewer() {
+        Fixture fixture = new Fixture();
+        fixture.cookingPlayer(2);
+        fixture.player.reject = true;
+        fixture.runTicks(120);
+        assertEquals(2, fixture.player.get(3).getAmount());
+        assertEquals(1, fixture.display.closes);
+        assertTrue(fixture.player.added.isEmpty());
+    }
+
+    @Test
     void aThrowingCommitRestoresTheHandAndServesNothing() {
         Fixture fixture = new Fixture();
         fixture.cookingPlayer(1);
@@ -394,6 +421,9 @@ class HandCookedSkewerGateTest {
         }
 
         @Override
+        public boolean isEmpty() { return amount <= 0; }
+
+        @Override
         public SlotStack clone() {
             return new SlotStack(kind, amount);
         }
@@ -411,6 +441,9 @@ class HandCookedSkewerGateTest {
         private boolean handRaised;
         private EquipmentSlot raisedHand = EquipmentSlot.HAND;
         private boolean failAddItem;
+        private boolean reject;
+        private boolean defer;
+        private final List<Runnable> tasks = new ArrayList<>();
         /** The slot read that answers "the stack is gone", so the gate and the conversion can disagree. */
         private int vanishOnRead = -1;
         private int slotReads;
@@ -444,7 +477,7 @@ class HandCookedSkewerGateTest {
         @Override
         public void dispatch(Player target, Runnable task) {
             dispatches++;
-            task.run();
+            if (defer) tasks.add(task); else task.run();
         }
 
         private PlayerInventory inventory() {
@@ -467,7 +500,7 @@ class HandCookedSkewerGateTest {
                             yield null;
                         }
                         case "addItem" -> addItem((ItemStack[]) args[0]);
-                        case "getContents" -> contents();
+                        case "getStorageContents", "getContents" -> contents();
                         case "setContents" -> {
                             slots.clear();
                             ItemStack[] restored = (ItemStack[]) args[0];
@@ -523,6 +556,7 @@ class HandCookedSkewerGateTest {
         }
 
         private Map<Integer, ItemStack> addItem(ItemStack[] items) {
+            if (reject) return new HashMap<>(Map.of(0, items[0]));
             if (failAddItem) {
                 throw new IllegalStateException("inventory write failed");
             }
@@ -550,6 +584,7 @@ class HandCookedSkewerGateTest {
             return (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[]{World.class},
                     (proxy, method, args) -> switch (method.getName()) {
                         case "getUID" -> UUID.fromString("00000000-0000-0000-0000-0000000000bb");
+                        case "dropItemNaturally" -> null;
                         case "dropItem" -> {
                             dropped.add((ItemStack) args[1]);
                             yield dropEntity();

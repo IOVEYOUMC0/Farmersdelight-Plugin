@@ -3,6 +3,7 @@ package com.huidu.farmersdelight.api.buff;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.PluginAccess;
 import com.huidu.farmersdelight.api.event.FarmersDelightBuffChangeEvent;
+import com.huidu.farmersdelight.api.food.FoodRegistry;
 import com.huidu.farmersdelight.manager.BuffParticleManager;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -36,6 +38,13 @@ public final class CustomBuffRegistry {
     // The reload path publishes this volatile value to region and tick threads.
     // Addons may still register buffs while disabled; only granting buffs is suppressed.
     private static volatile boolean systemEnabled = true;
+    private static final Map<UUID, Retry> RETRIES = new ConcurrentHashMap<>();
+
+    // Identity distinguishes a late callback from a new login with the same UUID.
+    private static final class Retry {
+        final Set<String> missing = ConcurrentHashMap.newKeySet();
+    }
+
     // Some addon restoreState implementations call syncState before returning.
     private static final ThreadLocal<UUID> RESTORING = new ThreadLocal<>();
 
@@ -46,6 +55,7 @@ public final class CustomBuffRegistry {
     public static void setSystemEnabled(boolean enabled) {
         systemEnabled = enabled;
         if (!enabled) {
+            RETRIES.clear();
             // EffectListener drops the built-ins on disable. Keep independent addon state intact.
             LAST_LEVELS.forEach((id, levels) -> {
                 swapLastLevel(id, "farmersdelight:comfort", 0);
@@ -65,7 +75,9 @@ public final class CustomBuffRegistry {
             ENTRIES.removeIf(existing -> existing.id().equals(id));
             ENTRIES.add(buff);
             BY_ID.put(id, buff);
+            RETRIES.values().forEach(retry -> retry.missing.remove(id));
         }
+        FoodRegistry.refresh();
     }
 
     /** Removes the buff only when it is the currently registered instance for its id. */
@@ -77,6 +89,7 @@ public final class CustomBuffRegistry {
             ENTRIES.removeIf(existing -> existing == buff);
             BY_ID.remove(id);
         }
+        FoodRegistry.refresh();
     }
 
     /** Removes the current registration for the id, regardless of which instance holds it. */
@@ -86,6 +99,7 @@ public final class CustomBuffRegistry {
             ENTRIES.removeIf(existing -> existing.id().equals(id));
             BY_ID.remove(id);
         }
+        FoodRegistry.refresh();
     }
 
     public static List<CustomBuff> all() {
@@ -121,6 +135,7 @@ public final class CustomBuffRegistry {
         if (explicit || level > 0) BuffParticleManager.sync(player, buff, level);
         Integer previous = swapLastLevel(player.getUniqueId(), buff.id(), level);
         int previousLevel = previous == null ? 0 : previous;
+        if (level > 0 || previousLevel != level) excludeRetry(player, buff.id());
         if (previousLevel == level) {
             return false;
         }
@@ -189,6 +204,7 @@ public final class CustomBuffRegistry {
 
     public static void forget(Player player) {
         if (player != null) {
+            cancelRetry(player);
             BuffParticleManager.forget(player);
             LAST_LEVELS.remove(player.getUniqueId());
         }
@@ -226,24 +242,60 @@ public final class CustomBuffRegistry {
         }
     }
 
+    private static void excludeRetry(Player player, String id) {
+        Retry retry = RETRIES.get(player.getUniqueId());
+        if (retry != null) retry.missing.remove(id);
+    }
+
+    @ApiStatus.Internal
+    public static void cancelRetry(Player player) {
+        RETRIES.remove(player.getUniqueId());
+    }
+
+    @ApiStatus.Internal
+    public static Runnable restoreOnJoin(Player player) {
+        UUID id = player.getUniqueId();
+        Retry retry = new Retry();
+        for (CustomBuff buff : ENTRIES) retry.missing.add(buff.id());
+        RETRIES.put(id, retry);
+        restoreAll(player);
+        if (!systemEnabled || retry.missing.isEmpty()) RETRIES.remove(id, retry);
+        return () -> {
+            if (RETRIES.get(id) != retry) return;
+            try {
+                restore(player, retry);
+            } finally {
+                RETRIES.remove(id, retry);
+            }
+        };
+    }
+
     public static void restoreAll(Player player) {
+        restore(player, null);
+    }
+
+    private static void restore(Player player, Retry retry) {
         // Restoring would put a buff straight back into play, so the master switch has to gate it too. The
         // saved state stays on the player, so nothing is lost if the system is switched on again.
         if (player == null || !systemEnabled) return;
         UUID previous = RESTORING.get();
         RESTORING.set(player.getUniqueId());
         try {
-            restoreEntries(player);
+            restoreEntries(player, retry);
         } finally {
             if (previous == null) RESTORING.remove();
             else RESTORING.set(previous);
         }
     }
 
-    private static void restoreEntries(Player player) {
+    private static void restoreEntries(Player player, Retry retry) {
+        UUID id = player.getUniqueId();
         for (CustomBuff buff : ENTRIES) {
+            if (retry != null && (RETRIES.get(id) != retry || !retry.missing.remove(buff.id()))) continue;
             try {
+                if (retry != null && buff.isActive(player)) continue;
                 buff.restoreState(player);
+                if (retry == null && RETRIES.containsKey(id) && buff.isActive(player)) excludeRetry(player, buff.id());
             } catch (RuntimeException | LinkageError ignored) {
                 // Per-buff isolation — see saveAll.
                 continue;
@@ -270,6 +322,7 @@ public final class CustomBuffRegistry {
         // Outside the try so a listener's exception can't be mistaken for a failed grant. syncState is
         // a no-op when the grant only refreshed an already-held level.
         if (applied) {
+            excludeRetry(player, id);
             syncState(player, buff);
         }
         return applied;
@@ -277,6 +330,7 @@ public final class CustomBuffRegistry {
 
     public static int clearAll(Player player) {
         if (player == null) return 0;
+        cancelRetry(player);
         int removed = 0;
         for (CustomBuff buff : ENTRIES) {
             try {
@@ -299,6 +353,7 @@ public final class CustomBuffRegistry {
         if (player == null || id == null) return false;
         CustomBuff buff = byId(id);
         if (buff == null) return false;
+        excludeRetry(player, id);
         try {
             if (!buff.isActive(player)) return false;
             buff.remove(player);

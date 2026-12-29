@@ -30,8 +30,10 @@ public final class RecipeBookListener implements Listener {
             return;
         }
         if (holder instanceof RecipeBookGui book) {
+            boolean denied = event.isCancelled();
             event.setCancelled(true);
-            if (event.getClickedInventory() == event.getInventory()) {
+            if (!denied && event.getInventory() == book.getInventory() && event.getClickedInventory() == event.getInventory()
+                    && (event.isLeftClick() || event.isRightClick())) {
                 book.handleClick(player, event.getRawSlot(), event.isShiftClick());
             }
             return;

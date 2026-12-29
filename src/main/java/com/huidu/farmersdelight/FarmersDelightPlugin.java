@@ -67,6 +67,12 @@ import com.huidu.farmersdelight.manager.TrayManager;
 import com.huidu.farmersdelight.recipe.AdvancedTagGroups;
 import com.huidu.farmersdelight.recipe.RecipeRegistrationDriver;
 import com.huidu.farmersdelight.recipe.CookingPotRecipeManager;
+import com.huidu.farmersdelight.command.RecipeLinks;
+import com.huidu.farmersdelight.food.FoodInformationService;
+import com.huidu.farmersdelight.gui.IngredientPolicy;
+import com.huidu.farmersdelight.gui.RecipePlanning;
+import com.huidu.farmersdelight.gui.StationInspection;
+import com.huidu.farmersdelight.manager.StationEffects;
 import com.huidu.farmersdelight.recipe.RecipeDiscoveryManager;
 import com.huidu.farmersdelight.recipe.CuttingBoardRecipeManager;
 import com.huidu.farmersdelight.recipe.RecipeFileLoader;
@@ -312,6 +318,27 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
     private Metrics metrics;
     // Held so a runtime disable can unregister the PlaceholderAPI expansion.
     private PlaceholderApiHook placeholderApiHook;
+    private final FoodInformationService foodInformation = new FoodInformationService(this);
+    private final RecipePlanning recipePlanning = new RecipePlanning(this);
+    private final RecipeLinks recipeLinks = new RecipeLinks(this);
+    public RecipeLinks recipeLinks() { return recipeLinks; }
+    private final StationEffects stationEffects = new StationEffects();
+    public StationEffects stationEffects() { return stationEffects; }
+    private final StationInspection inspection = new StationInspection(this);
+
+    public FoodInformationService foodInformation() { return foodInformation; }
+    public RecipePlanning recipePlanning() { return recipePlanning; }
+    public StationInspection inspection() { return inspection; }
+
+    private void reloadPlayerFeatures() {
+        IngredientPolicy.reload(getConfig());
+        foodInformation.reload();
+        recipePlanning.reload();
+        inspection.reload();
+        stationEffects.reload(this);
+        recipeLinks.reset();
+    }
+
     private final StatisticsLifecycle gameplayStatistics = new StatisticsLifecycle();
 
     // Required host platform; excluded from enchantment-conflict detection (it hooks the enchant event to manage
@@ -385,6 +412,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         recipeDiscoveryManager = new RecipeDiscoveryManager(this);
         recipeDiscoveryManager.load();
         gameplayStatistics.reload(configBootstrap.loadStatisticsConfig(), this);
+        reloadPlayerFeatures();
 
         specialRecipeRegistry = new SpecialRecipeRegistry();
         SpecialRecipeLoader.load(this, specialRecipeRegistry);
@@ -500,6 +528,12 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // Order inside ListenerRegistry#stop: event delivery is detached before any listener state is torn
         // down, then the listeners' own tasks stop, then the world/chunk handlers detach.
         runDisableStep("plugin.disable_step_unregister_listeners", listeners::stop);
+        recipeLinks.reset();
+        runDisableStep("plugin.disable_step_player_features", stationEffects::close);
+        runDisableStep("plugin.disable_step_player_features", inspection::close);
+        runDisableStep("plugin.disable_step_player_features", recipePlanning::shutdown);
+        runDisableStep("plugin.disable_step_player_features", IngredientPolicy::shutdown);
+        runDisableStep("plugin.disable_step_player_features", foodInformation::close);
         runDisableStep("plugin.disable_step_begin_statistics_shutdown", gameplayStatistics::beginShutdown);
         runDisableStep("plugin.disable_step_clear_viewer_tracker", InventoryViewerTracker::clear);
         runDisableStep("plugin.disable_step_clear_burning_tracker", BurningDeathTracker::clear);
@@ -821,6 +855,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         // setting, the stove and the skillet caches all read what CraftEngine registered or the server's
         // campfire recipes.
         if (ceDerivedReloadGate.needsRefresh()) {
+            foodInformation.refreshConsumptions();
             // Pet food is declared as a CraftEngine item setting, so the scan in loadConfigs() only sees
             // anything once CraftEngine has registered its items; it is repeated on the first pass that can see
             // them. PetFoodListener reads the config per interaction, so only the tempt list needs refreshing.
@@ -908,6 +943,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         phase = System.nanoTime();
         listeners.reload(buffSystem.isEnabled());
         gameplayStatistics.reload(configBootstrap.loadStatisticsConfig(), this);
+        reloadPlayerFeatures();
         if (recipeDiscoveryManager != null) {
             recipeDiscoveryManager.reloadConfig();
         }

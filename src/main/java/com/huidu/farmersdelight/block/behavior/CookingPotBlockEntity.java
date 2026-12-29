@@ -1114,6 +1114,23 @@ public class CookingPotBlockEntity {
         }
     }
 
+    public record ServingStatus(boolean missingContainer, boolean outputFull) {}
+
+    /** Does not move portions, trigger recipe checks or expose inventory contents. */
+    public ServingStatus servingStatus() {
+        synchronized (inventoryLock) {
+            for (int slot : layout.pendingOutputSlotsInternal()) {
+                ItemStack pending = inventory[slot];
+                if (pending == null || pending.isEmpty()) continue;
+                ItemStack required = mealContainerStack.get();
+                return new ServingStatus(required != null && !required.isEmpty()
+                        && getAvailableContainerAmount(required) <= 0,
+                        getAvailableSpace(layout.outputSlotsInternal(), pending) <= 0);
+            }
+            return new ServingStatus(false, false);
+        }
+    }
+
     private int getMovablePendingAmount(ItemStack pending) {
         ItemStack requiredContainer = mealContainerStack.get();
         int outputSpace = getAvailableSpace(layout.outputSlotsInternal(), pending);

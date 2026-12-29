@@ -68,6 +68,23 @@ public class CuttingBoardBlockEntity {
         return posKey.toBlockPos();
     }
 
+    private boolean cutting;
+    private long revision;
+
+    synchronized boolean beginCut() {
+        if (cutting || isInventoryLocked()) return false;
+        cutting = true;
+        return true;
+    }
+
+    synchronized void endCut() {
+        cutting = false;
+    }
+
+    long revision() {
+        return revision;
+    }
+
     public ItemStack getStoredItem() {
         if (storedItem == null) {
             return null;
@@ -113,6 +130,7 @@ public class CuttingBoardBlockEntity {
                                CuttingBoardStoredItemPose pose) {
         if (isInventoryLocked()) throw new IllegalStateException("Cutting board inventory is locked");
         this.world = world;
+        revision++;
         this.storedItem = cloneOrNull(item);
         this.itemCarved = pose.itemCarved();
         if (this.storedItem != null) {
@@ -123,6 +141,7 @@ public class CuttingBoardBlockEntity {
     }
 
     public void clearItem() {
+        revision++;
         storedItem = null;
         itemCarved = false;
         syncWorldlyContainer();

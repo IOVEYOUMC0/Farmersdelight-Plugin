@@ -46,6 +46,10 @@ public final class SeasonCropBehavior extends BukkitBlockBehavior implements Bon
         this.seasons = seasons;
     }
 
+    public double growthRate(String season) {
+        return growth.rate(season);
+    }
+
     public CropBlockBehavior crop() {
         return crop;
     }

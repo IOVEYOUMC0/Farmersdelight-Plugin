@@ -1,427 +1,260 @@
-# Do not edit; this value is maintained by the plugin.
+# FarmersDelight  |  首次设置 / First setup
+# 1. 默认即可游玩。进服执行 /fd recipe 打开配方书，手持食材执行 /fd info 查看用途。
+#    Start with the defaults. Try /fd recipe, then hold an ingredient and run /fd info.
+# 2. 想开启搜索？找到下方 recipe-search，把它下面的 enabled 改为 true。其他模块可独立选择。
+#    For search, set enabled to true under recipe-search. Enable only the modules you need.
+# 3. 保存后由管理员执行 /fd reload config，再用 /fd recipe search board carrot 验证搜索。
+#    As admin, run /fd reload config and test search with /fd recipe search board carrot.
+#
+# 按主题查找 / Find a section
+# 01 配方书与分享 / Recipe book     02 食物图鉴与检查 / Food & inspection
+# 03 材料计划与填锅 / Planning & filling     04 工作站与热源 / Stations & heat
+# 05 种植与绳索 / Placement & rope          06 奖励与联动 / Rewards & integrations
+# 07 资源与附魔 / Resources & enchanting    08 性能与排错 / Performance & diagnostics
+#
+# 其他文件在 plugins/FarmersDelight/ 下。改哪份就执行对应命令。
+# Other files under plugins/FarmersDelight/ and how to apply changes
+# /fd reload config   buff-config.yml 效果与图标 / buffs & HUD · statistics.yml 统计 / stats
+#                     world-data.yml 交易 / trades · drops.yml 草秆进度 / straw advancement
+#                     display-overrides.yml 砧板物品位置 / board item positions
+# /fd reload gui      gui.yml 界面布局和按钮 / layouts & buttons
+# /fd reload lang     lang/*.yml 消息翻译 / translations
+# /fd reload recipes  recipes/*.yml 配方与特殊卡片 / recipes & special cards
+# /fd reload tags     common-tags.yml 插件标签 / FD tags
+# 完整重启 / Restart  原版注册表标签、附魔和 damage-types.yml / registry tags, enchantments & damage types
+#
+# 改原有键，勿重复粘贴整段。用空格缩进，开关用 true 或 false。正常服速下 20 tick 约 1 秒。
+# Edit existing keys in place. Use spaces and unquoted booleans. At normal speed 20 ticks ≈ 1 second.
+# 请勿改动 config-version。物品用完整 ID，如 minecraft:bowl。标签引用要加引号，如 '#minecraft:axes'。
+# Use namespaced IDs. Quote tags starting with '#'. Keep config-version unchanged.
 config-version: 1
 
-# FarmersDelight configuration
-# Common options come first. Edit gui.yml for GUI layout, buttons and textures.
-# Item IDs support CraftEngine items and vanilla items, e.g. farmersdelight:flint_knife, minecraft:bowl.
-# Optional item outputs can be set to "", none, null, empty, air, minecraft:air to clear them.
-
-# Server log and console text language.
-# Leave empty to follow the JVM/system language; set zh_cn or en_us to force it.
-# Affects plugin logs, console text and text with no player context; player GUI/messages still prefer the player client language.
+# 控制台和日志语言。留空按 CraftEngine → 系统 → 可用回退语言选择。玩家优先使用客户端语言。
+# Logs and messages without a player. Empty follows CraftEngine, then the system and an available fallback.
+# 指定 zh_cn 或 en_us 后执行 /fd reload all。 / Apply language changes with /fd reload all.
 language: ''
 
-# Paper loads registry packs from plugins/FarmersDelight/datapacks before worlds start.
-# Tags, enchantments and damage types are server-wide. CraftEngine items keep their tags in CE configs.
-datapacks:
-  # Export vanilla common-tag members; new runtime addon registrations apply on the next start.
-  tags-enabled: true
+# ── 01 配方书与分享 / Recipe book & sharing ──────────────────────────────
 
-# Enchantments added by FarmersDelight. Knife and skillet enchantments are configured separately.
-# Registry properties (weight, valid cost range, conflicts and anvil cost) are read from Paper at runtime;
-# these lists only decide what each FarmersDelight item group may receive.
-enchantments:
-  enabled: true
-  # Paper discovers farmersdelight_enchant at startup. Use false for an externally supplied definition.
-  # Configure generated definitions below. The section is re-read by /fd reload config (or /fd reload);
-  # /fd reload enchant only regenerates the datapack files from the settings already loaded. New definitions
-  # take effect on the next server start.
-  install-datapack: true
-  compatibility:
-    # When another enchantment plugin is detected, stand down only FarmersDelight's custom backstab enchant so
-    # that plugin's own handling of special enchants is not stacked onto; the knife/skillet enchant filter stays on
-    # (the CraftEngine knives are otherwise un-enchantable). Detection is automatic and needs no plugin list:
-    # any plugin (other than CraftEngine, the required host) that hooks the enchanting table counts as a conflict.
-    # Set this to false to force the backstab enchant on regardless.
-    auto-disable-on-conflict: true
-    # Whether enchantments registered outside the minecraft:, farmersdelight: and craftengine: namespaces also
-    # count as a conflict. Off by default: content plugins often register one or two enchantments of their own
-    # (a maid's debuff, a mod's utility enchant) without competing with FarmersDelight, and treating them as a
-    # conflict silently removed the backstab enchant from every knife. Turn this on for the old, strict rule.
-    disable-on-custom-enchantments: false
-  
-  groups:
-    knives:
-      table:
-        enabled: true
-        # true replaces the three offers with vanilla-style rolls from this group's list.
-        # false keeps vanilla/other-plugin offers and appends a compatible configured roll.
-        override-offers: true
-        # Fallback enchantability for items without farmersdelight:sword settings in their CE YAML.
-        default-enchantability: 12
-        enchantments:
-        - minecraft:sharpness
-        - minecraft:smite
-        - minecraft:bane_of_arthropods
-        - minecraft:unbreaking
-        - minecraft:fire_aspect
-        - minecraft:knockback
-        - minecraft:looting
-        - minecraft:fortune
-        - $backstabbing
-      # The anvil accepts everything the table offers, plus extra-enchantments below. Listing an enchant
-      # here and NOT in the table list makes it anvil-only: applicable from a book, never offered by the
-      # enchanting table. That is how vanilla treats mending. An empty list means the anvil accepts
-      # exactly the table list and nothing more.
-      anvil:
-        enabled: true
-        extra-enchantments:
-        - minecraft:mending
-        - minecraft:vanishing_curse
-    
-    skillet:
-      table:
-        enabled: true
-        override-offers: true
-        # Enchantability the table sees for a group member that does not declare its own
-        # farmersdelight:enchantability tool setting; vanilla uses it to decide how many offers and at
-        # what level. The skillet and durable groups below take the same option.
-        default-enchantability: 14
-        enchantments:
-        - minecraft:sharpness
-        - minecraft:smite
-        - minecraft:bane_of_arthropods
-        - minecraft:unbreaking
-        - minecraft:fire_aspect
-        - minecraft:knockback
-        - minecraft:looting
-      # Anvil-only additions on top of the table list; see the knives group above.
-      anvil:
-        enabled: true
-        extra-enchantments:
-        - minecraft:mending
-        - minecraft:vanishing_curse
-    
-    # Durability-only custom items (the farmersdelight:durable setting). They are not weapons, so the
-    # whitelist defaults to just unbreaking and vanishing_curse; the anvil inherits both and also allows
-    # mending. Enchantments that are not listed here cannot be applied to these items.
-    durable:
-      table:
-        enabled: true
-        override-offers: true
-        default-enchantability: 14
-        enchantments:
-        - minecraft:unbreaking
-        - minecraft:vanishing_curse
-      # Anvil-only additions on top of the table list; see the knives group above.
-      anvil:
-        enabled: true
-        extra-enchantments:
-        - minecraft:mending
-  
-  backstabbing:
-    enabled: true
-    id: farmersdelight:backstabbing
-    definition:
-      # Cost/anvil_cost/slots are defined in the built-in datapack (datapack/enchantment/).
-      weight: 5
-      max-level: 3
-    combat:
-      players-only: true
-      require-knife: true
-      # Backstab damage is multiplied by base + (level - 1) * per-level, so the default gives 1.4x at
-      # level 1 and 1.8x at level 3.
-      multiplier-base: 1.4
-      multiplier-per-level: 0.2
-
-# Debug logging.
-# enabled=true is the master switch; an empty categories list outputs no per-category logs.
-# Available categories and their purpose:
-#   startup    - Boot sequence details (i18n, behaviors, tick manager, PAPI, advancements, datapack writes, etc.)
-#   recipe     - Per-recipe-type load counts
-#   loot       - Knife drop rule and loot injection details
-#   cooking_pot - Cooking pot behavior
-#   stove      - Stove behavior
-#   skillet    - Skillet behavior
-#   tray       - Tray behavior
-#   gui        - GUI rendering
-#   interact   - Player interaction events
-#   config     - Config file integrity checks
-#   reload     - Per-phase timings for /fd reload, so a stall can be attributed
-#   resource   - Resource auto-completion details (+ added / = skipped)
-#   block      - Block behavior and state diagnostics
-#   enchant    - Enchantment lookup / conflict diagnostics
-#   handheld   - Handheld cooking sessions and models
-#   tags       - Tag resolution details
-# Set to ["all"] or ["*"] to temporarily enable every category. A name that is not in this list
-# is reported once at load and otherwise ignored.
-debug:
+recipe-search:
+  # 开启文字和手持搜索。手持食材执行 /fd recipe hand pot 查询可用的厨锅配方。
+  # Enable text and held-item searches in recipe menus. Try /fd recipe hand pot.
   enabled: false
-  categories: []
-# Paper loads farmersdelight_damage at startup, including stove_burn and its vanilla damage tags.
-# /fd reload damage saves files for the next start. Legacy world packs are backed up on migration.
-damage-type:
-  install-datapack: true
 
-# /fd reload guards. A full reload runs synchronously on the server thread: FarmersDelight itself takes
-# roughly 200ms, then every installed addon rebuilds on the following tick for another 100-200ms. Running it
-# twice in quick succession therefore stacks two stalls back to back, so a request that arrives while a reload
-# is still running, or within the cooldown below, is refused with a message instead of being queued.
-# Only one reload ever runs at a time; the cooldown additionally covers the addon pass that follows it.
-reload:
-  # Seconds to refuse a second reload after the previous one finished. 0 keeps the one-at-a-time rule but
-  # removes the spacing. Raise this if you drive /fd reload from a script.
-  cooldown-seconds: 2
+recipe-favorites:
+  # 右键收藏厨锅或砧板配方，同时记录最近查看。关闭后保留已有数据。
+  # Right-click to favorite pot or board recipes. Also tracks recent views. Disabling keeps saved data.
+  enabled: false
 
-# Advancement system. When disabled, the built-in advancement datapack is not synced.
-advancements:
+recipe-navigation:
+  # 在配方间点击跳转，查原料来源和成品用途。 / Follow links to sources and uses.
+  jumps: true
+
+recipe-sharing:
+  # /fd recipe share pot beef_stew 仅自己预览，末尾加在线玩家名才会发送。接收方仍需有权查看。
+  # Append a player's name to send a private card. Without a name only the sender sees it.
   enabled: true
-  # Hide advancements whose CraftEngine items/blocks were deleted from the CraftEngine configuration, and drop
-  # the matching subtasks of multi-step advancements so they stay completable. Children of a hidden advancement
-  # re-attach to the nearest visible ancestor; the tab root is never hidden. Gating is skipped entirely while the
-  # CraftEngine registries are still empty, so a slow start never looks like deleted content.
-  auto-disable-missing: true
-  # Always keep these advancements visible, even when their CraftEngine content is missing.
-  # Entries are the advancement id (master_chef) or tab-qualified (farmersdelight:master_chef).
-  # A bare id applies to every registered tab, so prefer the tab-qualified form when addons add tabs.
-  force-enable: []
-  # Always hide these advancements. Beats force-enable and automatic detection.
-  force-disable: []
-# With auto-completion true, missing bundled CraftEngine resources are installed into CraftEngine/resources/farmersdelight
-# on startup. Set it false to disable resource extraction entirely, including the first startup.
-# Same name and meaning as the addons' craftengine-resources setting; each plugin only manages its own namespace,
-# so the settings do not interact.
-craftengine-resources:
-  auto-completion: true
+  # 每位发送者的发送间隔，预览不计。 / Seconds between sends per player (1–600). Previews are free.
+  cooldown-seconds: 5
 
-# Recipe settings: which bundled recipes are written to disk, and how recipes are revealed in the books.
+recipe-editor:
+  # 允许有权限的服主使用 /fd recipe edit pot。关闭后仍可编辑 recipes/ 下的文件。
+  # Enable the editor for authorized users. Manual recipe file edits remain available.
+  enabled: true
+
 recipes:
-  # Bundled recipe files.
-  # A recipe file is only written when it is missing entirely, so recipes added by a plugin update never
-  # reach a server that already has recipes/*.yml. On startup the ids that exist in the jar but not on
-  # disk are listed once in the console.
-  # merge-missing-bundled=true adds those ids back to the file, including ids deleted from it on purpose.
-  # An id that already exists on disk is never overwritten under either setting.
-  # The same switch governs the bundled cards in recipes/special_recipes.yml: with it off, a card deleted
-  # from that file stays deleted.
+  # 启动时缺整份文件会补齐。设为 true 还会补回已有文件里缺失的内置配方，包括主动删除的条目。
+  # Missing files are installed at startup. True also restores missing bundled IDs, including intentional
+  # deletions in special_recipes.yml. Existing IDs keep their definitions.
   merge-missing-bundled: false
-  
-  # Recipe discovery: when enabled, recipes start LOCKED in the recipe books (FarmersDelight's own cooking-pot /
-  # cutting-board viewer AND the addon recipe book) and are revealed per-player as they unlock them. Locking only
-  # affects the books' display -- it never blocks actual crafting at a station. Off by default (books behave as before).
+
+  # 配方发现只限制配方书查看，不阻止手动制作。与进度页和品尝记录彼此独立。
+  # Discovery locks recipe views per player. Manual crafting, advancements and tasting are independent.
   discovery:
     enabled: false
-    # How locked recipes appear in a book: 'placeholder' shows a locked icon; 'hidden' omits them until unlocked.
+    # placeholder 用图标占位，hidden 完全隐藏。 / Show a locked icon or omit the recipe.
     locked-display: placeholder
     # Item id used for the 'placeholder' locked icon.
     locked-icon: BARRIER
-    # Discover recipes when the relevant items enter the inventory.
+    # 获得相关物品时解锁。 / Unlock when matching items enter the inventory.
     unlock-on-obtain: true
-    # Use bundled upstream inventory criteria where available.
-    # Other station recipes use their result, exact ingredients, and any explicit discover-on-tags.
+    # 优先读取内置发现条件，其他工作站配方按成品、精确原料及 discover-on-tags 判断。
+    # Use bundled triggers when available, otherwise results, exact inputs and discover-on-tags.
     use-upstream-triggers: true
-    # Also grant matching recipes in the vanilla book. Requires use-upstream-triggers.
-    # Disable CraftEngine's own auto-unlock for these recipes to use only upstream criteria.
+    # 同步到原版配方书需要上方开关。若只按这些条件解锁，请同时检查 CE 自动解锁。
+    # Vanilla book sync requires use-upstream-triggers. Check CE auto-unlock for competing grants.
     sync-vanilla-book: false
-    # Notify the player when an FD workstation recipe unlocks.
+    # 解锁通知。toast 不可用时自动用聊天栏。 / Use toast with chat fallback, or choose chat.
     notify: true
-    # toast or chat. If the native toast is unavailable, send the chat notification.
     notification: toast
 
-# Global performance budget. Per-block tick budgets live in each block's config; this keeps cross-feature maintenance tasks.
-performance:
-  # Total budget in milliseconds for best-effort shutdown persistence (recipe discovery, player buffs,
-  # block data and asynchronous work). ONE deadline is shared across these steps, not a wait each.
-  # Statistics stop accepting new counts at shutdown start and write in the background while these saves run.
-  # FD waits for the statistics writer at the end, using only the time left. If the deadline expires, remaining
-  # waits are skipped with a warning so the server can finish stopping. Structural teardown is never skipped.
-  # Minimum 200.
-  shutdown-wait-millis: 5000
-  
-  # Console performance warnings. Logs only, never blocks blocks from working.
-  warnings:
-    enabled: true
-    cooldown-seconds: 600
-    # Warn when the active plugin block count exceeds this value; only affects the warning threshold, not the
-    # actual tick queue capacity.
-    active-block-threshold: 1000
-    # Warn when one world holds more cooking pots than this in total.
-    cooking-pot-total-threshold: 1000
-    # Warn when a single chunk holds more cooking pots than this. Checked only once the world total is
-    # above the threshold above, so a small world stays quiet.
-    cooking-pot-density-threshold: 64
-    # Warn when CraftEngine server block states remaining drop below this value; 0 warns only when fully exhausted.
-    craftengine-free-state-threshold: 32
-  
-  # Per-tick work budgets. Each one caps how much of a cross-feature maintenance task runs in one tick.
-  budgets:
-    # Max cutting board/skillet display reconstructions scheduled per tick after a CraftEngine or plugin reload.
-    reload-visual-refreshes-per-tick: 32
-    # Max recipe entries a reload rebuilds/registers per tick. The pass resumes on the next tick, so a big
-    # recipe file no longer registers everything in one tick and no longer dips the TPS. Higher finishes
-    # sooner with a bigger per-tick cost; 1 is smoothest, 0 is treated as 1.
-    reload-recipe-registrations-per-tick: 32
-    # Max player/entity relationships processed per tick for pet food tempting.
-    pet-tempt-tick-budget: 128
-    # Max plugin block data entries reloaded per tick from already-loaded chunks during plugin startup.
-    # Increase to shorten post-startup recovery time, decrease to ease startup-instant load.
-    startup-chunk-loads-per-tick: 16
-    # Hard cap on particle + sound packets a single chunk's cooking pots / skillets / stoves may emit in one
-    # server tick. Prevents a dense pocket of heat blocks from flooding the packet queue. Lower on a struggling
-    # server; the per-block emission chances (in each block's effects section) still gate individual visuals.
-    chunk-effect-packet-budget: 50
-    # How often (ticks) the Comfort / Nourishment effect task runs per tracked player: drives duration
-    # countdown and the bossbar push. Higher = smoother CPU under many buffed
-    # players at the cost of bar smoothness; durations self-correct since they decrement by this interval.
-    effect-tick-interval-ticks: 4
-  # Display visibility: how far proxy item displays stay visible and how often their near/far state is
-  # refreshed. CE native culling controls occlusion inside this tracking range when enabled.
-  # CE uses its own culling threads and rate limit; these settings bound FD tracking work.
-  proxy-display:
-    view-distance: 64.0
-    sync-interval-ticks: 20
-    sync-batch-size: 256
+# ── 02 食物图鉴与检查 / Food, effects & inspection ───────────────────────
 
-# Master switch for the vanilla container bridge between hoppers and plugin blocks.
-# When enabled=false, the bridge is fully disabled for every plugin block at once, avoiding hoppers eating
-# items, duplicate container creation or write errors.
-# Whether each block takes part is set by that block's own allow-hopper option in the cooking-pot /
-# cutting-board / skillet sections.
+# 下列三个食物模块共用索引，全部关闭才停止构建。 / Food indexing stops when all three modules are off.
+food-information:
+  # 手持物品执行 /fd info。空手时对准支持的作物或工作站。 / Inspect a held item or aim empty-handed.
+  enabled: true
+  # AUTO 按服务端资源包加载状态选择，PACK 适合玩家自装包，VANILLA 强制使用原版预览。
+  # AUTO follows server pack status. PACK assumes local assets. VANILLA uses plain preview icons.
+  # 只影响预览，背包物品不变。 / Inventory items stay unchanged.
+  icon-mode: AUTO
+  # 自定义分类。启用示例时把 categories: [] 改成以下三行，勿重复添加键。
+  # To add a category, replace the empty list with the following block.
+  # categories:
+  #   - id: myserver:stew
+  #     name: Stew
+  categories: []
+  # 只改展示信息和收录规则，不改变实际食用效果。覆盖示例同样替换 overrides: []。
+  # Replace overrides: [] to edit metadata. This does not change what eating the item does.
+  # listed 控制收录，tracked 控制品尝记录。effects 省略则沿用检测结果，写 [] 清空展示效果。
+  # listed controls visibility, tracked controls tasting. Supplying effects replaces the entire list.
+  # 等级从 1 开始，时长用 tick，概率用 0–1。 / Use player levels, ticks and probability from 0 to 1.
+  # overrides:
+  #   - id: farmersdelight:beef_stew
+  #     category: farmersdelight:soup
+  #     listed: true
+  #     tracked: true
+  #     effects:
+  #       - id: farmersdelight:nourishment
+  #         level: 1
+  #         duration-ticks: 3600
+  #         probability: 1
+  overrides: []
+  # 每 tick 索引的物品数。 / Items indexed per tick (1–128).
+  index-items-per-tick: 32
+
+food-collection:
+  # /fd collection 浏览图鉴。图鉴内搜索独立于配方搜索。 / The collection has its own search.
+  enabled: false
+  # 开启图鉴后可单独记录品尝次数，无需启用完整统计。 / Record tastings even with full stats off.
+  track-consumption: true
+  # 未解锁时 HIDDEN 隐藏，UNKNOWN 显示占位，NO_RECIPE 隐藏做法，FULL 展示完整条目。
+  # Locked foods can be hidden, masked, shown without recipes or listed in full.
+  # 打开配方仍检查权限与解锁条件。 / Opening a recipe always checks access and discovery.
+  locked: NO_RECIPE
+
+food-effects-browser:
+  # /fd effects 按效果查食物。 / Browse foods by effect, e.g. /fd effects farmersdelight:nourishment.
+  enabled: true
+
+station-inspection:
+  # 空手 /fd info 查看工作站状态。 / Aim at a station with an empty hand to check its status.
+  enabled: true
+  # 作物和工作站共用的检查距离。 / Reach in blocks for both crops and stations (1–8).
+  max-distance: 5
+
+crop-inspection:
+  # 额外快捷操作，主手持指定工具潜行右键作物。 / Optional sneak-right-click shortcut for crops.
+  enabled: false
+  tool: minecraft:stick
+
+# ── 03 材料计划与填锅 / Planning, tracking & pot filling ─────────────────
+
+recipe-tracking:
+  # /fd track pot beef_stew 追踪一份配方，/fd track amount 8 调整数量，/fd track clear 取消。
+  # Track one recipe per player. Use /fd track show to check the list.
+  enabled: false
+  # 追踪与规划共用成品数量上限，并非制作次数。 / Shared limit on finished items (1–256).
+  max-amount: 64
+  # GUI_ONLY 只看菜单，CHAT 聊天，ACTION_BAR 快捷栏，BOSS_BAR 顶部条，PLACEHOLDER 外部 HUD。
+  # Choose one display. PLACEHOLDER supplies data for an external HUD via PlaceholderAPI.
+  display: GUI_ONLY
+  # 重新登录时恢复目标。 / Restore the goal across sessions.
+  persist: false
+  # 背包变化后合并刷新和低频复查的间隔，单位 tick。 / Debounce (1–20) and fallback (20–1200) in ticks.
+  debounce-ticks: 4
+  refresh-ticks: 100
+
+recipe-planner:
+  # /fd recipe plan pot beef_stew 8 展开 8 份成品所需材料。可以单独开启，不扣背包物品。
+  # Plan materials for 8 finished items without consuming any. Tracking is optional.
+  enabled: false
+  # 展开深度、节点数、计算预算（毫秒）。 / Limit depth (1–12), nodes (16–512) and time (1–40 ms).
+  max-depth: 8
+  max-nodes: 256
+  budget-millis: 15
+
+recipe-repeat:
+  # “再做一次”记住本次在线期间上一次完整填充。缺料填充或失败不会覆盖记录。
+  # Repeat the last successful full fill this session. Partial or failed fills keep the previous recipe.
+  enabled: true
+
+ingredient-preference:
+  # 标签或多选原料预览中，右键优先使用，Shift + 右键严格限定，找不到时不替换。
+  # Right-click a tag or choice candidate to prefer it, Shift + right-click to require it.
+  enabled: false
+
+ingredient-protection:
+  # 开启后，自动选料跳过下列物品。手动放入和漏斗行为不变。
+  # Skip protected items during automatic selection. Manual cooking and hoppers stay unchanged.
+  enabled: false
+  # 保护自定义名称和附魔物品。 / Protect renamed or enchanted items.
+  custom-name: true
+  enchanted: true
+  # 只填明确的保护标记，如 myserver:keep。勿填 CE 通用身份键，否则普通自定义物品也会被排除。
+  # List specific PDC markers, not shared CE identity keys.
+  pdc-keys: []
+  # 整个命名空间（如 myserver）或完整物品 ID（如 myserver:rare_apple），每项一行。
+  # List namespaces or full item IDs, one per line.
+  namespaces: []
+  items: []
+
+# ── 04 工作站与热源 / Stations, hoppers & heat ───────────────────────────
+
+# 漏斗总开关。还需对应工作站的 allow-hopper 为 true。煎锅只进料，成品向上弹出。
+# Hopper access requires both this switch and the station's allow-hopper. Skillets accept input only.
 hopper-interactions:
   enabled: true
 
-# Cutting board interaction and item display on the board.
-cutting-board:
-  # true = when hopper-interactions.enabled is on, the cutting board allows hopper input/output.
-  allow-hopper: true
-  
-  # Cutting board interaction mode:
-  # stacking = enable 64 stacking, disable offhand interaction
-  # offhand  = enable offhand interaction, disable 64 stacking
-  interaction-mode: stacking
-  
-  # true = only items with a cutting recipe or tools can be placed on the board, all others rejected; false = any item allowed (default).
-  # Detection matches cutting/tool logic, compatible with vanilla and CraftEngine custom items.
-  recipe-only-placement: false
-  
-  # true = a dispenser facing a cutting board uses the dispensed item as a cutting tool on the board's stored
-  # item (results drop, the tool takes durability and is kept in the dispenser). A dispenser facing a board
-  # never ejects its item. Set false to restore vanilla dispenser behavior in front of cutting boards.
-  dispenser-behavior: true
-  
-  sounds:
-    # Volume and pitch when retrieving a board item by hand.
-    retrieve-volume: 0.25
-    retrieve-pitch: 0.5
-    
-    # Cut sound chosen by the tool in hand, for recipes that do not name a sound of their own.
-    # (A recipe's own sound always wins; this only fills the gap.)
-    # Keys are item IDs (minecraft:shears, farmersdelight:flint_knife) or tags ("#minecraft:axes",
-    # "#farmersdelight:tools/knives"); CraftEngine custom items and tags work as keys too.
-    # First match wins, so list a specific item above the tag it belongs to.
-    # Value is a bare sound key, or a map of {sound, volume, pitch} / {sound, pitch-min, pitch-max}.
-    tool-sounds:
-      minecraft:shears:
-        sound: minecraft:entity.sheep.shear
-        volume: 1.0
-        pitch: 1.0
-      '#farmersdelight:tools/knives':
-        sound: farmersdelight:block.cutting_board.knife_cut
-        volume: 0.8
-        pitch-min: 0.9
-        pitch-max: 1.1
-    # Used when neither the recipe, the tool-sounds table nor the ingredient block provided a sound.
-    fallback:
-      sound: minecraft:block.wood.break
-      volume: 1.0
-      pitch: 0.8
-  
-  # Global default offset for item display entities on the board, format x,y,z.
-  # x/z control horizontal position, y controls height above the board surface.
-  # After replacing the board model, adjust this if all items sit too far left/right or sink into the model.
-  # Special positions for individual items should use display-overrides.
-  default-display-offset: 0,-0.03,0
-  # You can also set a global default transformation as needed. rotation overrides the automatic facing, usually only used when the whole model orientation needs redoing.
-  # default-display-translation: 0,0,0
-  # default-display-rotation: 90,180,0
-  # default-display-scale: 0.6
-
-    # Random spread for stacked board items. A value of 0.15 allows X/Z offsets up to +/-0.075 blocks.
-  # Reduce it for a tighter pile or increase it to separate copies.
-  display-item-spread: 0.1
-
-# Per-item and per-tag display tables live in display-overrides.yml (items / tags).
-knife-items:
-  tags:
-  - farmersdelight:tools/knives
-  items:
-  - farmersdelight:flint_knife
-  - farmersdelight:iron_knife
-  - farmersdelight:golden_knife
-  - farmersdelight:diamond_knife
-  - farmersdelight:netherite_knife
-
-# Cooking pot configuration. Configure custom pot slots and GUI in the CraftEngine block behavior and gui.yml.
+# 厨锅。槽位由 CE 方块行为和 gui.yml 配合配置。 / Match CE slot definitions to gui.yml.
 cooking-pot:
   cooking:
-    # Default cook time used when a recipe has no cooking_time / cooking-time / cook-time.
+    # 配方未指定耗时时使用默认值，上下限约束全部厨锅配方。单位为 tick。
+    # Default time for recipes without a time. Bounds apply to all pot recipes, in ticks.
     default-cook-time: 200
-    # Safe lower/upper bounds for all pot recipe cook times, to prevent accidental 0 or huge values.
     min-cook-time: 20
     max-cook-time: 6000
-  
-  # A pot recipe without a "container:" field takes its required container from its result item's own remainder
-  # (a soup's bowl, a drink's bottle) through the same resolution the pot uses for ingredient returns. Set
-  # enabled to false to require an explicit "container:" (or "container: none") on every recipe.
+
+  # 成品用什么盛？配方省略 container 时，从成品的剩余物推断碗或瓶。显式 container: none 可跳过。
+  # Infer a serving container from the output's remainder unless the recipe sets container explicitly.
   container-inference:
     enabled: true
-    # Remainders that are tools instead of containers, so they are never taken as a recipe's container (a corn
-    # dog's stick, a ham's bone). Ids may be vanilla or CraftEngine custom; letters are matched case-insensitively.
+    # 排除棍、骨头等非餐具。 / Ignore non-container remainders such as sticks and bones.
     excluded-remainders:
     - minecraft:stick
     - minecraft:bone
-  
-  # Max active cooking pots processed every 4 ticks. Increase for faster response, decrease for stability under stress tests.
-  tick-budget: 512
-  
-  # true = when hopper-interactions.enabled is on, the pot allows hopper input/output.
-  allow-hopper: true
-  
-  # true = pack pot contents into the dropped pot item; false = drop an empty pot and scatter the contents.
-  pack-contents-on-break: true
-  
-  # A pot in hand makes right-clicking a pot place it (against or on top of the one being clicked) instead of
-  # opening it; holding anything else opens the pot as usual, and so does sneaking where the pot allows that.
-  # There used to be no such rule and a one-second timer instead, which also swallowed the owner's own click
-  # on the pot they had just placed.
 
-    # Floating TextDisplay during pot cooking.
+  # 每 4 tick 最多处理的活跃厨锅数。 / Active pots processed per 4 ticks.
+  tick-budget: 512
+  # 允许漏斗进出。 / Allow hopper input and output.
+  allow-hopper: true
+  # 拆除时 true 把内容打包进厨锅物品，false 分别掉落空锅和内容物。
+  # Pack contents into the broken pot item, or drop them separately when false.
+  pack-contents-on-break: true
+
+  # 锅上方的进度浮字，独立于厨锅菜单。 / Floating progress text above a working pot.
   progress-display:
-    # false = fully disable the pot cooking progress TextDisplay. Off by default (little value, and the packet displays add overhead); set true to re-enable.
     enabled: false
-    
-    # false shows only progress/status; true also shows the name of the recipe being cooked.
+    # 同时显示配方名称。 / Include the recipe name.
     show-recipe-name: false
-    
-    # TextDisplay height relative to the bottom of the pot block.
-    # After swapping to a tall or short pot model, adjust this if the text sinks into the pot or floats too high.
+    # 离方块底部的高度和文字缩放。 / Height from block base and text scale.
     y-offset: 1.2
-    
-    # TextDisplay scale. Only affects the floating progress text, not the GUI.
     scale: 0.5
-    
-    # How many blocks away a player can possibly see the progress text.
-    # On Paper, the player must also look at the pot; on Folia, to avoid cross-region display control, it is visible directly by default.
+    # 可见距离（格）。Paper 还会判断视线朝向。 / Range in blocks. Paper also checks aim.
     visibility-distance: 10.0
-    
-    # Dot product threshold between the player's line of sight and the pot direction. Closer to 1 requires more precise aiming.
-    # 0.95 roughly means the player must clearly look at the pot; lower to 0.90 if the hint is too hard to trigger.
+    # 越接近 1 越需要对准厨锅。 / Reduce towards 0.90 for easier targeting.
     look-dot-threshold: 0.95
-    
-    # Refresh interval of the floating progress text. Only affects TextDisplay update frequency, never slows the pot's real cook time.
+    # 仅控制浮字刷新间隔，不改变烹饪速度。 / Text update interval in ticks.
     update-interval-ticks: 8
-    
-    # Auto-disable the floating TextDisplay when active pot count exceeds this value; 0 = do not auto-disable by count.
+    # 活跃厨锅数超过此值时隐藏浮字，0 不按数量隐藏。 / Hide above this pot count, 0 disables this limit.
     disable-above-active-pots: 512
-  
-  # Cooking pot world particle effects.
+
+  # 蒸汽、气泡及声音。chance 为每次尝试的概率（0–1）。 / Steam, bubbles and sounds. Chance is 0–1.
   effects:
-    # How many blocks away a player must be for the pot to broadcast its particles/sounds. 32 = vanilla
-    # particle/sound range. Lower it to shrink the broadcast radius for dense pot farms (matches stove.effects.viewer-distance).
+    # 发送半径（格）。 / Broadcast radius in blocks.
     viewer-distance: 32.0
-    # Emit particles/sounds only every Nth cooking-pot tick pass (a pass runs every 4 server ticks, so 1 =
-    # ~5 emissions/second). Raise to 2 or 3 to roughly halve/third the particle + getPlayersSeeingChunk cost
-    # for dense pot farms; cooking speed/progress is unaffected. 1 = every pass (default, smoothest visuals).
+    # 每隔几轮尝试一次，每轮 4 tick。调大可减少特效，不改变产量。
+    # Attempt effects every N passes of 4 ticks. A larger interval reduces effects only.
     interval: 1
     bubble:
       enabled: true
@@ -453,87 +286,22 @@ cooking-pot:
         offset-z: 0.0
         speed: 0.02
 
-# How recipe experience is settled when a station hands a finished result to the player.
-# vanilla = vanilla orbs; auraskills = legacy AuraSkills; levelers = CE providers; both = orbs + skills; none = no rewards.
-# Base experience is still decided by each recipe's experience field in recipes/cooking_pot_recipes.yml.
-# Applies to the cooking pot and to every addon station that credits experience through the FarmersDelight API,
-# such as the Brewin' and Chewin' keg, so setting none here silences those addons too.
-experience-reward:
-  mode: vanilla
-  
-  # Applies when mode is auraskills or both. Skill ID can be farming, auraskills/farming, or namespace/custom_skill.
-  # multiplier uses "recipe experience x multiplier" as AuraSkills experience; if amount is set, instead gives a fixed amount per pickup.
-  # raw=false goes through AuraSkills' own multipliers/modifiers; raw=true adds raw experience directly.
-  auraskills:
-    skill: farming
-    multiplier: 1.0
-    raw: false
-  
-  # Used by levelers/both. Targets retain provider-specific spelling. A generic auraskills entry
-  # replaces the legacy auraskills section in both mode, preventing duplicate rewards.
-  # levelers:
-  #   - plugin: mmocore
-  #     target: cooking
-  #     multiplier: 1.0
-  levelers: []
-
-# CE sources referenced by recipes bind automatically. Add source names here to also recognize
-# held items in the editor before any recipe references them. MMOItems is always recognized.
-# Example: [itemsadder, nexo, oraxen]
-external-item-sources: []
-
-# Kaleidoscope Cookery integration. Only active when that plugin is installed: its recipe item is a CraftEngine
-# item, and the recording (which ingredients that particular item holds) lives on the stack itself. The
-# switches default to on; turn one off to keep the plugin installed but stop that part of the integration.
-compatibility:
-  kaleidoscope:
-    # Master switch for every Kaleidoscope integration.
-    enabled: true
-    # Right-clicking the cooking pot with a Kaleidoscope recipe item moves the ingredients recorded on that item
-    # from the player's inventory into the pot. Nothing moves unless every recorded ingredient is present and the
-    # pot holds no other ingredients; the recipe item itself is never consumed, and the creative-mode check
-    # still requires the items to be carried.
-    recipe-auto-fill: true
-    # Import that plugin's item tags into this plugin's tag resolver, so recipes and knife checks can reference
-    # #kaleidoscopecookery:<tag>. Nothing is imported while that plugin is absent or disabled.
-    item-tags: true
-    # Register this plugin's knives on that plugin's chopping board and accept the knives it registered.
-    knives: true
-    # That plugin's tags whose members count as knives here. Expanded recursively.
-    knife-tags:
-    - kaleidoscopecookery:kitchen_knife
-    # Let that plugin's stockpot cook a FarmersDelight cooking-pot recipe when its own registry matched nothing.
-    # Requires a Kaleidoscope build that publishes StockpotMatchRecipeEvent.
-    stockpot-recipes: true
-    # Treat a lit Kaleidoscope stove as a heat source for FarmersDelight pots, skillets and trays.
-    stove-heat-source: true
-
-# Return table after a station consumes container-type items.
-# Key is the container item ID consumed (a CraftEngine custom id or a vanilla id), value is the item ID returned
-# after use. This table is an override, not the only source: when an item is missing here the plugin resolves its
-# return item from the item itself, in this order:
-#   1. the item's CraftEngine craft-remainder (CE item setting craft-remainder),
-#   2. the item's use-remainder component (what drinking/eating it leaves behind),
-#   3. the vanilla crafting remainder of its material (for a CraftEngine item that is its base material's, so a
-#      custom drink built on minecraft:honey_bottle returns a glass bottle with no entry here),
-#   4. the bucket/bottle fallback for containers vanilla declares no remainder for.
-# Set a value to "" to disable a return, and a key that appears in the item's own configuration to override it.
-# Read by the cooking pot and by the shared remainder helper the API exposes to addon stations.
+# 原料消耗后返还什么？左侧是原料，右侧是返还物，写 "" 可禁止该项返还。
+# Input remainder overrides, also used by addon stations. Set a value to "" to suppress that return.
+# 未列出时依次检查 CE craft-remainder、食用剩余物、原版合成剩余物及桶瓶回退。
+# Fallback order is CE craft-remainder, use-remainder, vanilla crafting remainder, then bucket/bottle rules.
 container-returns:
   farmersdelight:milk_bottle: minecraft:glass_bottle
 
-# Heat source detection. Used by the pot, the skillet (placed and handheld), the tray and the stove; the skillet's
-# hopper heat conduction can be disabled separately.
-# One question is answered from this table: is the block hot RIGHT NOW? A heat source with an on/off state
-# (campfire, stove) therefore only counts while it is lit, for every caller -- including the handheld skillet,
-# which asks about the 3x3x3 around the player instead of the block below.
+# 厨锅、煎锅等共用的热源判断。 / Shared heat detection for cooking stations.
 heat-sources:
-  # Unified rules, evaluated IN ORDER, first match wins. Each entry says both what to match and what
-  # matching means, so a narrower negative entry can carve a state out of a broader entry below it.
-  #   match with exactly one of: vanilla-block / vanilla-block-tag / custom-block / custom-block-tag
-  #   states:       optional; narrows the match to those block-state values (works for vanilla too)
-  #   heat-source:  default true; set false to declare "matches, but is NOT a heat source"
-  #   conductor:    default false; true = passes a heat source below it up to the pot (e.g. hopper)
+  # 从上到下首次匹配生效。熄灭营火的排除规则必须在营火标签前。漏斗只导热。
+  # First match wins. Keep unlit exclusions above campfire tags. A hopper conducts heat from below.
+  # 禁用内置热源请在前面明确设 heat-source: false。只删条目时仍可能命中内置回退规则。
+  # To disable a built-in source, deny it explicitly before broader rules. Deleting a row allows fallback.
+  # 每项只选一种匹配方式，可用 states 限定点燃状态。状态值使用带引号的字符串。
+  # Choose one of vanilla-block, vanilla-block-tag, custom-block or custom-block-tag. Quote state values.
+  # heat-source 默认为 true，conductor 默认为 false。 / Defaults are a heat source and no conduction.
   entries:
   - vanilla-block: minecraft:campfire
     states:
@@ -556,75 +324,103 @@ heat-sources:
   - vanilla-block: minecraft:hopper
     heat-source: false
     conductor: true
-  
-  # Legacy lists, kept for configurations written before the entries table above existed: they are only
-  # consulted when no entry matches, so an entry always wins. New heat sources belong in entries; an unlit
-  # block that can be switched off needs a custom-block entry with its lit state, not a tag.
+
+  # 兼容旧列表，只有 entries 没命中时使用。新规则请加在上方。
+  # Legacy fallback lists. Use entries above for new rules, including states for switchable heat sources.
   tags: []
   vanilla-blocks: []
   vanilla-tags: []
   custom-blocks: []
   conductors: []
   conductor-tags: []
-# Mushroom colony block placement rules. Growth speed, age and drops are still configured in CraftEngine mushrooms.yml.
-mushroom-colonies:
-  placement:
-    # These support blocks (and custom blocks carrying minecraft:mushroom_grow_block) ignore the light limit.
-    always-valid-supports:
-    - minecraft:mycelium
-    - minecraft:podzol
-    - minecraft:crimson_nylium
-    - minecraft:warped_nylium
-    - minecraft:mushroom_stem
-    # true = other full solid blocks also allow placement under low light.
-    allow-solid-supports-below-max-light: true
-    # Other solid supports allow placement only if the target light is at or below this value.
-    max-light: 12
 
-# Rope block behavior.
-rope:
-  # How many blocks up a rope column is searched for a bell when right-clicked with an empty hand.
-  # The search stops early at any gap or non-rope block. Minimum 1.
-  bell-ring-max-distance: 24
+# 砧板放置、切割与展示。 / Cutting board placement, cutting & display.
+cutting-board:
+  # 允许漏斗进出。 / Allow hopper input and output.
+  allow-hopper: true
+  # stacking 允许堆叠，offhand 允许副手交互，两种模式互斥。
+  # Choose stacking (up to 64) or offhand interaction.
+  interaction-mode: stacking
+  # 只允许有切割配方的原料或工具上板。 / Restrict placement to cutting ingredients and tools.
+  recipe-only-placement: false
+  # 正对砧板的发射器使用工具切割并消耗耐久，不弹出工具。false 恢复原版行为。
+  # Dispensers facing the board use and retain the tool. False restores vanilla dispensing.
+  dispenser-behavior: true
 
-# Skillet configuration.
+  sounds:
+    # 手动取回物品时的音量与音高。 / Volume and pitch on manual retrieval.
+    retrieve-volume: 0.25
+    retrieve-pitch: 0.5
+    # 配方未指定音效时，从上到下匹配工具。具体物品放在所属标签之前。
+    # First matching tool wins unless the recipe specifies a sound. List exact items before tags.
+    # Use a sound ID or a section with sound, volume and pitch or pitch-min/pitch-max.
+    tool-sounds:
+      minecraft:shears:
+        sound: minecraft:entity.sheep.shear
+        volume: 1.0
+        pitch: 1.0
+      '#farmersdelight:tools/knives':
+        sound: farmersdelight:block.cutting_board.knife_cut
+        volume: 0.8
+        pitch-min: 0.9
+        pitch-max: 1.1
+    # 配方、工具和原料方块均未提供声音时使用。 / Fallback if no other sound is available.
+    fallback:
+      sound: minecraft:block.wood.break
+      volume: 1.0
+      pitch: 0.8
+
+  # 砧板物品整体偏移 x,y,z，y 为高度。单个物品或标签请改 display-overrides.yml。
+  # Global board offset. Adjust y for height. Per-item and per-tag tweaks belong in display-overrides.yml.
+  default-display-offset: 0,-0.03,0
+  # 可选变换，rotation 会覆盖自动朝向。 / Optional transforms. Rotation overrides automatic facing.
+  # default-display-translation: 0,0,0
+  # default-display-rotation: 90,180,0
+  # default-display-scale: 0.6
+  # 堆叠物品水平散布，越小越集中。 / Smaller values keep stacked items closer together.
+  display-item-spread: 0.1
+
+# 刀具判定。标签无需 #，也可直接列物品 ID。 / Knife tags (without #) and individual item IDs.
+knife-items:
+  tags:
+  - farmersdelight:tools/knives
+  items:
+  - farmersdelight:flint_knife
+  - farmersdelight:iron_knife
+  - farmersdelight:golden_knife
+  - farmersdelight:diamond_knife
+  - farmersdelight:netherite_knife
+
+# 煎锅。 / Skillet.
 skillet:
   handheld:
-    # Enables portable cooking by right-clicking a skillet near a configured heat source.
-    # Also gates automatic handheld model generation and merging into the CE resource pack.
+    # 靠近热源右键进行手持烹饪，也控制手持模型生成。 / Portable cooking and generated handheld models.
     enabled: true
     progress-display:
-      # Sends a client-only durability bar every 4 ticks; real item durability is never replaced.
-      # When disabled, unchanged cooking models need no periodic display packets.
+      # 用客户端耐久条显示进度，真实耐久不变。 / Show progress without altering actual durability.
       enabled: true
-  
-  # Allow hopper ingredient input when hopper-interactions.enabled is on.
-  # Results pop out above the skillet; there is no hopper output slot.
+  # 漏斗只输入原料，成品弹出。 / Hopper input only. Results pop out above the skillet.
   allow-hopper: true
-  
-  # Max active skillets processed every 4 ticks.
+  # 每 4 tick 的活跃煎锅处理上限。 / Active skillets processed per 4 ticks.
   tick-budget: 512
-  
+
   cooking:
-    # Default cook time used when a vanilla campfire recipe has no cooking time.
+    # 营火配方没有耗时时的默认值及换算后的最短时间。 / Fallback campfire time and minimum in ticks.
     default-cook-time: 600
-    # The skillet multiplies the campfire recipe time by the multiplier below; this caps how low (in ticks) it can go.
     min-cook-time: 60
-    # Skillet cook time multiplier. 0.2 means about 20% of the vanilla campfire time.
+    # 0.2 表示营火耗时的 20%。 / Fraction of the campfire cooking time.
     cook-time-multiplier: 0.2
-    # When placing a skillet with Fire Aspect, the extra multiplier subtracted from cook-time-multiplier per Fire Aspect level.
+    # 每级火焰附加从上方倍率中扣除的值。 / Subtract per Fire Aspect level.
     fire-aspect-bonus: 0.05
-    # How much cooking progress reverts per tick when the skillet loses its heat source; set to 0 for no revert.
+    # 失去热源后的进度回退，0 保留进度。 / Cooling decrement, 0 keeps progress.
     cooling-decrement: 2
-  
+
   heat:
-    # When true, heat can pass through a heat-sources.conductors block such as a hopper
-    # from a source two blocks below the skillet. When false, require heat directly below.
+    # 允许中间隔一层导热方块，如漏斗。 / Allow a single conductor above a heat source.
     allow-conductors: true
-  
+
+  # 烟雾与煎制声，距离单位为格。 / Smoke and sizzling, viewer distance in blocks.
   effects:
-    # How many blocks away a player must be for the skillet to broadcast its particles/sounds. 32 = vanilla
-    # particle/sound range. Lower it to shrink the broadcast radius for dense skillet farms (matches stove.effects.viewer-distance).
     viewer-distance: 32.0
     smoke:
       enabled: true
@@ -641,42 +437,31 @@ skillet:
       chance: 0.03
       volume: 0.5
       pitch: 1.0
-  
-  display:
-    # Scale of food displayed in the skillet. After swapping the model, adjust this first if food is too big or too small.
-    scale: 0.5
-    # Supports the same position/translation/rotation/scale/display-overrides/display-tag-overrides as the cutting board.
-    # rotation overrides the automatic facing; for per-item or per-tag tweaks, prefer writing them in overrides.
-    # rotation: 90,0,0
-    # Base height of the food display entity in blocks.
-    # If food sinks into the skillet, raise it slightly; if it floats noticeably, lower it slightly.
-    y-offset: 0.1
-    # Random spread for multiple skillet items. A value of 0.15 allows offsets up to +/-0.075 blocks.
-    # Reduce it if the pile spreads too far along X/Z.
-    item-spread: 0.15
-# display-overrides: {}
-# display-tag-overrides: {}
 
-# Stove configuration.
+  # 锅内食物的缩放、高度、水平散布。 / Food scale, height and horizontal spread.
+  display:
+    scale: 0.5
+    # rotation: 90,0,0
+    y-offset: 0.1
+    item-spread: 0.15
+
+# 炉灶。 / Stove.
 stove:
-  # Max active stoves processed every 4 ticks.
+  # 每 4 tick 的活跃炉灶处理上限。 / Active stoves processed per 4 ticks.
   tick-budget: 512
-  
+
   cooking:
-    # Default cook time used when a vanilla campfire recipe has no cooking time.
+    # 营火配方默认耗时（tick）。熄火后的进度回退设为 0 可保留进度。
+    # Fallback campfire time in ticks. Set cooling-decrement to 0 to keep progress when unlit.
     default-cook-time: 600
-    # How much cooking progress reverts per tick when the stove goes out; set to 0 for no revert.
     cooling-decrement: 2
-  
+
+  # 烟雾、燃烧声和火焰。 / Smoke, crackling and flame effects.
   effects:
-    # How many blocks away a player must be for the stove to broadcast its particles/sounds. 32 = vanilla
-    # particle/sound range. Lower it to shrink the broadcast radius for dense stove farms.
     viewer-distance: 32.0
     smoke:
       enabled: true
       type: SMOKE
-      # Emitted every dispatch (every 4 ticks) per lit stove when a player is near.
-      # The chance is the independent per-stove rate.
       chance: 0.05
       count: 1
       y-offset: 0.0
@@ -692,17 +477,13 @@ stove:
     fire:
       enabled: true
       chance: 0.125
-  
+
+  # 食物缩放和六个槽位的位置。 / Food scale and six slot positions.
   display:
-    # Scale of food displayed on the stove.
     scale: 0.375
-    # Supports the same position/translation/rotation/scale/display-overrides/display-tag-overrides as the cutting board.
-    # position is added to each slot offset; rotation overrides the automatic facing.
     # rotation: 90,0,0
-    # Default offsets of the stove's 6 food display slots, format x,y,z.
-    # Coordinates are based on north facing: x left/right, y height, z front/back; the plugin auto-rotates by stove facing.
-    # After switching to another stove model, you usually only need to adjust this if food is not on the cooking surface.
-    # Slot order is front row right/center/left, back row right/center/left (viewed from north).
+    # 面北时 x 左右、y 高度、z 前后，随炉灶旋转。顺序为前排右中左，再后排右中左。
+    # North-facing x,y,z, auto-rotated. Front right/center/left, then back right/center/left.
     slot-offsets:
     - 0.3,1.02,0.2
     - 0.0,1.02,0.2
@@ -710,62 +491,300 @@ stove:
     - 0.3,1.02,-0.2
     - 0.0,1.02,-0.2
     - -0.3,1.02,-0.2
-# display-overrides: {}
-# display-tag-overrides: {}
 
-# ---------------------------------------------------------------------------
-# Feature switches.
-#
-# Enable or disable these features independently per server.
-# ---------------------------------------------------------------------------
-recipe-search:
-  # Text and held-item searches in the recipe commands, viewer, editor and addon recipe book.
-  enabled: false
-
-recipe-favorites:
-  # Right-click favorites and recent views for the cooking pot and cutting board.
-  # Disabling this stops tracking and keeps existing player data for later use.
-  enabled: false
-
-recipe-editor:
-  # Enable the in-game recipe editor ('/fd recipe edit' and the edit button in the recipe viewer).
-  # When false, the command answers that the editor is disabled; the recipe files stay hand-editable.
-  enabled: true
-
-# Jumping between a recipe and the recipes that produce or use its items (and between a special recipe and
-# the recipes it belongs to), in the recipe viewer and the addon recipe book.
-recipe-navigation:
-  # When false, clicking a linked item does nothing and the jump icons are inert.
-  jumps: true
-
-# Rewriting item ids that addons declared as legacy (see com.huidu.farmersdelight.api.migration).
-# The table is empty until an addon registers an id, so these switches cost nothing by default.
-legacy-id-migration:
-  # false = the automatic hooks (join, container open, GUI open, item drop, startup sweep) do nothing.
-  # The api call LegacyIdMigration.migrate(stack) stays available either way, so an addon can always
-  # migrate a stack at its own storage boundary.
-  enabled: true
-  # true = log one line per run with how many stacks were rewritten. The line is only written when the
-  # total grew since the last one, so a busy server does not get a line per inventory.
-  log-summary: true
-
-# Handheld skewers: hold a raw Meat Skewer / Vegetable Skewer near a heat source and it cooks one skewer
-# after 6 seconds (120 ticks), exactly like Farmer's Delight 1.4. Both hands work, sneaking is not required,
-# and the heat source is only checked when the cooking starts.
-# Turning this off disables ONLY the handheld path: the campfire, furnace and smoker recipes are separate
-# and keep working.
+# 手持烤串靠近热源右键。关闭仅停用手持路径，营火和熔炉等配方保留。
+# Right-click near heat to cook in hand. Disabling this leaves campfire and furnace recipes available.
 handheld-skewer:
   enabled: true
-  # Set to true to require sneaking while right-clicking (1.4 does not require it).
+  # 要求潜行，单串耗时以 tick 计。 / Require sneaking and set cook time per skewer (120 ticks ≈ 6 s).
   require-sneak: false
-  # How long one skewer takes, in ticks. 120 = 6 seconds, the 1.4 constant.
   cooking-time-ticks: 120
   progress-display:
-    # Rewrites the held skewer for that viewer only, showing the cooking as a client-only durability bar
-    # and its hand_cooking_display model when available. Real item data is unchanged; five updates per second.
+    # 仅为当前玩家显示手持进度。 / Client-only progress bar and cooking model.
     enabled: true
-  # Only items tagged farmersdelight:hand_cookable can cook in hand.
-  # These overrides precede campfire recipes; tagged items still need a result.
+  # 仅限 farmersdelight:hand_cookable 标签内物品，以下产物映射优先于营火配方。
+  # Only tagged items qualify. Resolve these results before campfire recipes.
   results:
     farmersdelight:meat_skewer: farmersdelight:cooked_meat_skewer
     farmersdelight:vegetable_skewer: farmersdelight:cooked_vegetable_skewer
+
+# ── 05 种植与绳索 / Placement & rope ────────────────────────────────────
+
+# 蘑菇群放置条件。生长与掉落见 CE 的 mushrooms.yml。 / Colony placement. CE handles growth and drops.
+mushroom-colonies:
+  placement:
+    # 以下基底不受亮度限制。 / These supports bypass the light limit.
+    always-valid-supports:
+    - minecraft:mycelium
+    - minecraft:podzol
+    - minecraft:crimson_nylium
+    - minecraft:warped_nylium
+    - minecraft:mushroom_stem
+    # 其他实心方块是否允许放置，以及允许的最高亮度。 / Allow other solid supports up to max-light.
+    allow-solid-supports-below-max-light: true
+    max-light: 12
+
+rope:
+  # 空手右键沿连续绳索向上找钟的最大格数。 / Empty-hand bell search up a rope, at least 1 block.
+  bell-ring-max-distance: 24
+
+# ── 06 奖励与联动 / Rewards & integrations ───────────────────────────────
+
+# 进度页需要 UltimateAdvancementAPI。改显示规则后重启，或先 /fd reload config 再 /fd reload advancements。
+# Advancement tabs require UltimateAdvancementAPI. After editing visibility reload config, then advancements.
+advancements:
+  enabled: true
+  # 隐藏缺失 CE 内容的进度和子任务。 / Omit unavailable CE objectives and reparent visible children.
+  auto-disable-missing: true
+  # 强制保留指定进度。建议写完整 ID，短名匹配所有页。 / Prefer farmersdelight:master_chef over master_chef.
+  force-enable: []
+  # 强制隐藏，优先级最高。 / Always hide these IDs, even if also listed above.
+  force-disable: []
+
+# 领取成品的经验结算。基数来自配方 experience，使用同一 API 的附属也受此设置影响。
+# Experience at pickup for the pot and participating addon stations. Recipes define the base experience.
+experience-reward:
+  # vanilla 经验球，auraskills 技能，levelers 通过 CE 发放，both 经验球和技能，none 不奖励。
+  # vanilla orbs, auraskills skill XP, levelers CE providers, both orbs + skills, none disables rewards.
+  mode: vanilla
+
+  # 技能经验 = 配方经验 × multiplier。可用 amount 指定固定值。raw 跳过 AuraSkills 修正。
+  # Skill ID may be farming, auraskills/farming or namespace/custom_skill. Fixed amount overrides multiplier.
+  auraskills:
+    skill: farming
+    multiplier: 1.0
+    raw: false
+
+  # levelers 和 both 使用以下列表。both 下同名 auraskills 提供方替代上方设置以免重复发放。
+  # In both mode, an auraskills provider here supersedes the section above. Replace the empty list to use.
+  # levelers:
+  #   - plugin: mmocore
+  #     target: cooking
+  #     multiplier: 1.0
+  levelers: []
+
+# 配方引用的 CE 来源自动绑定。要让编辑器提前识别其他来源，在此列出名称，如 itemsadder。
+# Recipe references bind CE sources automatically. List additional editor sources here. MMOItems is built in.
+external-item-sources: []
+
+# 森罗物语联动，仅在对方插件可用时生效。 / Optional Kaleidoscope Cookery integration.
+compatibility:
+  kaleidoscope:
+    # 总开关。 / Master switch.
+    enabled: true
+    # 手持菜谱右键厨锅。锅内相符的原料可抵扣，有多余原料或背包不够补齐时不移动物品。
+    # Right-click a pot with a recipe item. Reuse matching inputs and require all missing items.
+    # 菜谱不消耗。 / Extra pot inputs block the fill. The recipe item is kept.
+    recipe-auto-fill: true
+    # 导入物品标签。 / Import item tags such as '#kaleidoscopecookery:kitchen_knife'.
+    item-tags: true
+    # 互认刀具，下方标签递归展开。 / Share knives across boards and expand knife tags recursively.
+    knives: true
+    knife-tags:
+    - kaleidoscopecookery:kitchen_knife
+    # 森罗高汤锅未命中自身配方时尝试 FD 配方，需要对方提供 StockpotMatchRecipeEvent。
+    # Fall back to FD recipes on a stockpot miss. Requires StockpotMatchRecipeEvent.
+    stockpot-recipes: true
+    # 允许点燃的森罗炉灶供热。 / Accept lit Kaleidoscope stoves as heat sources.
+    stove-heat-source: true
+
+# 附属声明过旧 ID 时自动迁移物品。 / Migrate legacy IDs declared by addons.
+legacy-id-migration:
+  # 关闭仅停用自动检查，附属仍可主动迁移。 / Addons may still request manual migration.
+  enabled: true
+  # 仅当迁移计数增加时记录摘要。 / Log a summary when more stacks were migrated.
+  log-summary: true
+
+# ── 07 资源与附魔 / Resources & enchanting ──────────────────────────────
+
+# 启动时补齐 CraftEngine/resources/farmersdelight 下的缺失资源，关闭也会跳过首次安装。
+# Install missing FD resources at startup. False skips even first installation. Addons use their own settings.
+craftengine-resources:
+  auto-completion: true
+
+# 下列注册表定义由 Paper 启动时读取。改源文件后完整重启，避免直接编辑 datapacks/ 下生成的 JSON。
+# Paper loads registry definitions at startup. Edit the source settings and restart the server.
+datapacks:
+  # 将公共标签中的原版成员导出到数据包。 / Export vanilla common-tag members.
+  tags-enabled: true
+
+# 炉灶灼伤等伤害类型见 damage-types.yml。 / See damage-types.yml for stove burns and damage tags.
+damage-type:
+  install-datapack: true
+
+# 刀、煎锅和耐久物品各用一组规则。 / Separate rules for knives, skillets and durable items.
+enchantments:
+  enabled: true
+  # 使用外部附魔定义时可关闭。 / Disable when supplying registry definitions externally.
+  # /fd reload enchant 使用已加载的设置，注册表变动仍需重启。 / Reloading does not replace a restart.
+  install-datapack: true
+  compatibility:
+    # 其他插件接管附魔台时自动停用背刺，保留刀和煎锅的附魔筛选。
+    # Disable Backstabbing on enchanting table conflicts while keeping knife and skillet filters.
+    auto-disable-on-conflict: true
+    # 严格检测时，其他命名空间的自定义附魔也算冲突。
+    # Also count enchantments outside minecraft, farmersdelight and craftengine as conflicts.
+    disable-on-custom-enchantments: false
+
+  groups:
+    knives:
+      table:
+        enabled: true
+        # true 替换附魔台候选，false 保留原候选并追加兼容选项。
+        # Replace all offers or append a compatible roll to existing offers.
+        override-offers: true
+        # 物品未配置附魔能力时的回退值。 / Fallback enchantability for this group.
+        default-enchantability: 12
+        enchantments:
+        - minecraft:sharpness
+        - minecraft:smite
+        - minecraft:bane_of_arthropods
+        - minecraft:unbreaking
+        - minecraft:fire_aspect
+        - minecraft:knockback
+        - minecraft:looting
+        - minecraft:fortune
+        - $backstabbing
+      # 铁砧继承附魔台列表。仅允许通过铁砧添加的附魔放进 extra-enchantments。
+      # Anvils accept table entries plus extra-enchantments. Use an empty list for no additions.
+      anvil:
+        enabled: true
+        extra-enchantments:
+        - minecraft:mending
+        - minecraft:vanishing_curse
+
+    skillet:
+      table:
+        enabled: true
+        override-offers: true
+        default-enchantability: 14
+        enchantments:
+        - minecraft:sharpness
+        - minecraft:smite
+        - minecraft:bane_of_arthropods
+        - minecraft:unbreaking
+        - minecraft:fire_aspect
+        - minecraft:knockback
+        - minecraft:looting
+      anvil:
+        enabled: true
+        extra-enchantments:
+        - minecraft:mending
+        - minecraft:vanishing_curse
+
+    # 仅带耐久的非武器物品。 / Non-weapon items with the farmersdelight:durable setting.
+    durable:
+      table:
+        enabled: true
+        override-offers: true
+        default-enchantability: 14
+        enchantments:
+        - minecraft:unbreaking
+        - minecraft:vanishing_curse
+      anvil:
+        enabled: true
+        extra-enchantments:
+        - minecraft:mending
+
+  backstabbing:
+    enabled: true
+    id: farmersdelight:backstabbing
+    definition:
+      # Cost/anvil_cost/slots are defined in the built-in datapack (datapack/enchantment/).
+      weight: 5
+      max-level: 3
+    combat:
+      players-only: true
+      require-knife: true
+      # 背刺倍率 = 基础值 + (等级 - 1) × 每级增量。 / Default damage is 1.4× at level 1 and 1.8× at level 3.
+      multiplier-base: 1.4
+      multiplier-per-level: 0.2
+
+# ── 08 性能与排错 / Performance & diagnostics ───────────────────────────
+
+# 可选的额外限流，按每位玩家计算。关闭后仍有各站 effects 和区块预算。仅影响粒子与声音。
+# Optional per-viewer limits on top of station and chunk budgets. No change to cooking or output.
+station-effects:
+  enabled: false
+  # 最远距离 1–128 格。超过 far-distance 后每 far-divisor 次保留一次。
+  # Distance in blocks. Beyond far-distance admit one in every far-divisor attempts (1–64).
+  max-distance: 32
+  far-distance: 16
+  far-divisor: 3
+  # 每 tick 粒子数和工作站数上限。粒子设 0 只关粒子，工作站设 0 同时拦截受管声音。
+  # Per tick, allow 0–4096 particles and 0–256 stations. Zero stations also mutes managed sounds.
+  particles-per-tick: 48
+  stations-per-tick: 16
+  # 同类声音最短间隔，0 不限。 / Minimum interval per sound group in ticks (0–200). Zero removes the delay.
+  sound-interval: 8
+
+performance:
+  # 停服保存共用的等待上限（毫秒，至少 200）。过短可能无法写完数据。
+  # Shared shutdown deadline for saves in milliseconds. Short timeouts can leave pending writes.
+  shutdown-wait-millis: 5000
+
+  # 以下只控制控制台告警，不限制实际数量。 / Warning thresholds only.
+  warnings:
+    enabled: true
+    cooldown-seconds: 600
+    # 活跃方块数以及单世界厨锅总数。 / Active blocks and total pots per world.
+    active-block-threshold: 1000
+    cooking-pot-total-threshold: 1000
+    # 超过世界总数阈值后再检查单区块厨锅数。 / Check chunk density only above the world threshold.
+    cooking-pot-density-threshold: 64
+    # CE 剩余方块状态，0 表示耗尽时才提醒。 / Remaining CE block states. Zero warns on exhaustion.
+    craftengine-free-state-threshold: 32
+
+  # 每 tick 分批处理上限。减小可分散开销，任务会更久才完成。
+  # Lower work limits spread processing across more ticks.
+  budgets:
+    # 重载后重建砧板及煎锅展示。 / Display rebuilds after reload.
+    reload-visual-refreshes-per-tick: 32
+    # 重载时分批注册配方，最少 1 条。 / Recipe registrations per tick, minimum 1.
+    reload-recipe-registrations-per-tick: 32
+    # 宠物食物吸引关系数。 / Pet temptation checks.
+    pet-tempt-tick-budget: 128
+    # 启动时从已加载区块恢复方块数据。 / Startup recovery from loaded chunks.
+    startup-chunk-loads-per-tick: 16
+    # 单区块内厨锅、煎锅、炉灶共用的粒子和声音发包预算。
+    # Particle and sound packet budget shared by pots, skillets and stoves in one chunk.
+    chunk-effect-packet-budget: 50
+    # Buff 计时和显示更新间隔，单位 tick。 / Buff update interval in ticks.
+    effect-tick-interval-ticks: 4
+  # 虚拟物品展示的可见距离（格）、同步间隔（tick）和每批数量。
+  # Proxy item view range in blocks, sync interval in ticks and batch size.
+  proxy-display:
+    view-distance: 64.0
+    sync-interval-ticks: 20
+    sync-batch-size: 256
+
+# 重载互斥，完成后等待指定秒数。0 只取消冷却，仍不能并行执行。
+# Only one reload may run at a time. Zero removes the delay between completed reloads.
+reload:
+  cooldown-seconds: 2
+
+# 仅排错时开启，同时指定分类。空列表不输出分类日志。 / Enable briefly and select categories.
+# Available categories and their purpose:
+#   startup    - Boot sequence details (i18n, behaviors, tick manager, PAPI, advancements, datapack writes, etc.)
+#   recipe     - Per-recipe-type load counts
+#   loot       - Knife drop rule and loot injection details
+#   cooking_pot - Cooking pot behavior
+#   stove      - Stove behavior
+#   skillet    - Skillet behavior
+#   tray       - Tray behavior
+#   gui        - GUI rendering
+#   interact   - Player interaction events
+#   config     - Config file integrity checks
+#   reload     - Per-phase timings for /fd reload, so a stall can be attributed
+#   resource   - Resource auto-completion details (+ added / = skipped)
+#   block      - Block behavior and state diagnostics
+#   enchant    - Enchantment lookup / conflict diagnostics
+#   handheld   - Handheld cooking sessions and models
+#   tags       - Tag resolution details
+# 临时查看全部分类可用 all，排查后请关闭。 / Select all only for short investigations.
+debug:
+  enabled: false
+  # 查看重载耗时可用以下两行替换空列表。 / Replace the empty list to log reload timings.
+  # categories:
+  #   - reload
+  categories: []

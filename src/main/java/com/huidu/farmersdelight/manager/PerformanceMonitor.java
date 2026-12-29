@@ -30,7 +30,13 @@ public final class PerformanceMonitor {
         SERIALIZATION("serialization"), ITEM_SERIALIZATION("item_serialization"),
         SERIALIZATION_LOCK("serialization_lock"), INVENTORY_HOLDER("inventory_holder"),
         RECIPE_MATCH("recipe_match"), STATION_TICK("station_tick"), GUI_REFRESH("gui_refresh"),
-        RECIPE_FILL("recipe_fill");
+        RECIPE_FILL("recipe_fill"),
+        FOOD_INDEX_BUILD("food_index_build"),
+        FOOD_COLLECTION_LOAD("food_collection_load"),
+        RECIPE_PLAN("recipe_plan"),
+        RECIPE_TRACKING_REFRESH("recipe_tracking_refresh"),
+        RECIPE_SHARE("recipe_share"),
+        CROP_INSPECTION("crop_inspection");
 
         private final String id;
 

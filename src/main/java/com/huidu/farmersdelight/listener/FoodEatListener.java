@@ -3,11 +3,13 @@ package com.huidu.farmersdelight.listener;
 import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.advancement.AdvancementManager;
 import com.huidu.farmersdelight.api.event.FarmersDelightMealConsumedEvent;
+import com.huidu.farmersdelight.api.food.FoodEffectInfo;
+import com.huidu.farmersdelight.api.food.FoodRegistry;
+import com.huidu.farmersdelight.statistics.TasteHistory;
 import com.huidu.farmersdelight.effect.EffectManager;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -17,8 +19,9 @@ import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.EnumMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -104,7 +107,7 @@ public class FoodEatListener implements Listener {
 
         if (item == null || item.getType().isAir()) return;
 
-        String itemId = getItemId(item);
+        String itemId = ItemUtils.resolveItemId(item);
         if (itemId == null) return;
 
         AdvancementManager advancementManager = plugin.getAdvancementManager();
@@ -129,7 +132,10 @@ public class FoodEatListener implements Listener {
 
         if (isMealFamily(itemId, item)) {
             Bukkit.getPluginManager().callEvent(new FarmersDelightMealConsumedEvent(player, itemId, item));
+        } else if (TasteHistory.enabled() && plugin.foodInformation().tracks(itemId, item)) {
+            TasteHistory.record(player.getUniqueId(), itemId, false);
         }
+        if (TasteHistory.enabled()) plugin.foodInformation().onTaste(player, itemId);
     }
 
     private static boolean isMealFamily(String itemId, ItemStack item) {
@@ -163,25 +169,26 @@ public class FoodEatListener implements Listener {
     private void registerFood(BuffKind kind, String itemId, int durationSeconds) {
         if (itemId != null && durationSeconds > 0) {
             externalDurations.get(kind).put(itemId, durationSeconds);
+            FoodRegistry.refresh();
         }
     }
 
     private void unregisterFood(BuffKind kind, String itemId) {
         if (itemId != null) {
-            externalDurations.get(kind).remove(itemId);
+            if (externalDurations.get(kind).remove(itemId) != null) FoodRegistry.refresh();
         }
     }
 
-    private String getItemId(ItemStack item) {
-        String customItemId = ItemUtils.getCustomItemId(item);
-        if (customItemId != null) {
-            return customItemId;
+    public List<FoodEffectInfo> descriptions(String id) {
+        var effects = new ArrayList<FoodEffectInfo>();
+        for (BuffKind kind : BuffKind.values()) {
+            Integer duration = externalDurations.get(kind).get(id);
+            if (duration == null && enabled.get(kind)) duration = configDurations.get(kind).get(id);
+            if (duration != null && duration > 0) {
+                effects.add(new FoodEffectInfo("farmersdelight:" + kind.configPath, 1,
+                        duration > Integer.MAX_VALUE / 20 ? null : duration * 20, 1d, false));
+            }
         }
-
-        Material type = item.getType();
-        if (type.isAir()) {
-            return null;
-        }
-        return "minecraft:" + type.name().toLowerCase(Locale.ROOT);
+        return List.copyOf(effects);
     }
 }

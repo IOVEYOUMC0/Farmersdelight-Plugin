@@ -17,16 +17,24 @@ class StationDeliveryReceiptContractTest {
         int receipt = source.indexOf("ItemDelivery.tryGiveOrDrop(bukkitPlayer,", clear);
         int restore = source.indexOf("blockEntity.setStoredItem(storedItem, world, posKey, facing, carved);", receipt);
         assertTrue(clear >= 0 && receipt > clear && restore > receipt);
+        String guard = source.substring(receipt, restore);
+        assertTrue(guard.contains("getBlockEntity(world, posKey) == blockEntity"));
+        assertTrue(guard.contains("!blockEntity.isInventoryLocked()") && guard.contains("!blockEntity.hasItem()"));
+        assertTrue(source.indexOf("StationDropRecovery.archiveDelivery(", restore) > restore);
     }
 
     @Test
     void heldContainerServingRestoresMealAndDoesNotConsumeContainerOnRefusal() throws IOException {
         String source = read("src/main/java/com/huidu/farmersdelight/block/behavior/CookingPotBlockBehavior.java");
         int reserve = source.indexOf("blockEntity.deliverHeldServing(heldItem,");
-        int receipt = source.indexOf("ItemDelivery.tryGiveOrDrop(player, posKey.toLocation(world).add(0.5, 0.7, 0.5), portion)", reserve);
-        int refusal = source.indexOf("if (meal == null) return true;", receipt);
-        int consumeContainer = source.indexOf("heldItem.setAmount(heldItem.getAmount() - 1);", receipt);
-        assertTrue(reserve >= 0 && receipt > reserve && refusal > receipt && consumeContainer > refusal);
+        int binding = source.indexOf("portion -> deliverWithContainer(player,", reserve);
+        int refusal = source.indexOf("if (meal == null) return true;", binding);
+        int debitSlot = source.indexOf("inventory.setItem(slot, reserved);", refusal);
+        int receipt = source.indexOf("paid = ItemDelivery.tryGiveOrDrop(player, at, portion)", debitSlot);
+        int refund = source.indexOf("inventory.setItem(slot, original);", receipt);
+        assertTrue(reserve >= 0 && binding > reserve && refusal > binding && debitSlot > refusal
+                && receipt > debitSlot && refund > receipt);
+        assertTrue(source.substring(receipt, refund).contains("if (!paid)"));
         String entity = read("src/main/java/com/huidu/farmersdelight/block/behavior/CookingPotBlockEntity.java");
         int deliver = entity.indexOf("delivered = delivery.test(portion.clone())");
         int confirmed = entity.indexOf("if (delivered)", deliver);

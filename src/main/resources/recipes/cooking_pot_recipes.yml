@@ -2,22 +2,25 @@
 # Cooking pot recipe configuration
 # ========================================
 #
+# 厨锅配方入门 | Copy beef_stew under cooking_pot_recipes and give the copy a unique ID.
+# 在 cooking_pot_recipes 下复制 beef_stew 并改成新 ID，保留缩进。管理员也可用 /fd recipe edit pot [id] [group] 编辑。
+# ingredients 每项占一个原料格，默认锅有 6 格。标签如 "#c:crops/carrot" 必须加引号。同格多选用 | 分隔。
+# result 直接填物品 ID 时用 result-count 指定产量，写成对象时用对象内的 count。cook-time 为游戏刻，正常速度下 200 刻约 10 秒。
+# 省略 container 时按 config.yml 的 cooking-pot.container-inference 推断容器。明确不需要容器请写 container: none。
+# 手改后执行 /fd reload recipes。若启用 recipes.merge-missing-bundled，删除的内置 ID 会被补回。
+# Reload edits with /fd reload recipes. Enable recipes.merge-missing-bundled only to restore missing bundled IDs.
+#
 # Format:
 #   <recipe_id>:
 #     ingredients:           # ingredient list, up to 6 entries
 #       - <item_id_or_tag>   # tags must start with #; MMOItems ids use "mmoitems:<TYPE>:<ID>"
 #                            # tag exclusion: "#namespace:tag,!namespace:item,!#namespace:other_tag"
 #                            # alternatives for the same slot: "item_a|item_b|#namespace:tag"
-#     container: <item_id>   # optional when the result declares its own remainder (bowl/bottle/etc.): the plugin
-#                            # infers the required container from the result through the same use_remainder /
-#                            # craft-remainder / vanilla remainder resolution the pot uses for ingredient returns,
-#                            # so the field only has to be written to override the inference; write
-#                            # "container: none" to require no container at all. Tool remainders (a corn dog's
-#                            # stick, a ham's bone) are never taken as a container — see
-#                            # cooking-pot.container-inference in config.yml, including the switch that turns
-#                            # the whole inference off
+#     container: <item_id>   # omit to infer from the result's use_remainder, craft-remainder or vanilla remainder
+#                            # under cooking-pot.container-inference in config.yml (stick and bone excluded by default).
+#                            # Set an explicit item to override inference, or none to require no container.
 #     result: <item_id>      # vanilla, CraftEngine custom, or MMOItems ("mmoitems:<TYPE>:<ID>")
-#     result-count: <count>  # optional, default 1
+#     result-count: <count>  # optional, default 1 for a result ID. For a result object use its own count.
 #     experience: <number>   # optional, default 0
 #     cook-time: <ticks>     # optional; default and bounds are in cooking-pot.cooking in config.yml
 #     category: <type>       # optional: meals, drinks, misc
@@ -44,7 +47,7 @@
 #   the default recipe in the recipe GUI.
 # Example:
 # custom_cooking_pot_recipes:
-#   custom:
+#   large_pot:
 #     large_stew:
 #       ingredients:
 #         - "minecraft:beef"

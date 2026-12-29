@@ -67,6 +67,10 @@ public final class CampfireRecipeCache {
         return null;
     }
 
+    private volatile int recipeCount;
+
+    public int recipeCount() { return recipeCount; }
+
     public void rebuild() {
         List<CampfireRecipe> recipes = new ArrayList<>();
         Iterator<Recipe> it = Bukkit.recipeIterator();
@@ -84,6 +88,7 @@ public final class CampfireRecipeCache {
         byMaterial.set(buildMaterialBucket(recipes));
         ingredients.set(buildIngredients(recipes));
         built.set(true);
+        recipeCount = recipes.size();
         debug.accept(() -> "Loaded " + recipes.size() + " cached campfire recipes for " + debugName);
     }
 

@@ -12,7 +12,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Item;
+import com.huidu.farmersdelight.api.util.ItemDelivery;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
@@ -35,10 +35,8 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -79,6 +77,10 @@ public final class HandCookedSkewerHooks implements Listener {
         Player player(UUID id);
 
         void dispatch(Player player, Runnable task);
+
+        default void dispatch(Player player, Runnable task, Runnable retired) {
+            dispatch(player, task);
+        }
     }
 
     private final FarmersDelightPlugin plugin;
@@ -98,6 +100,8 @@ public final class HandCookedSkewerHooks implements Listener {
      */
     static final class SkewerSession {
 
+        private Player owner;
+        private final java.util.concurrent.atomic.AtomicBoolean pending = new java.util.concurrent.atomic.AtomicBoolean();
         private final EquipmentSlot hand;
         private final int slot;
         @Nullable
@@ -166,6 +170,7 @@ public final class HandCookedSkewerHooks implements Listener {
     /** Which hand and slot started the session, so finishing consumes the skewer that was used. */
     private final Map<UUID, SkewerSession> hands = new ConcurrentHashMap<>();
     private volatile HandCookedSkewerService service;
+    private Consumer<UUID> completion;
     private volatile SkewerResultTable results = new SkewerResultTable(null);
     // Configured overrides precede campfire recipes. The production source is installed in
     // start(); tests drive it directly through setResultSource.
@@ -261,10 +266,14 @@ public final class HandCookedSkewerHooks implements Listener {
 
             @Override
             public void dispatch(Player player, Runnable task) {
+                dispatch(player, task, () -> {});
+            }
+
+            @Override
+            public void dispatch(Player player, Runnable task, Runnable retired) {
                 FarmersDelightPlugin owner = plugin;
-                if (owner != null) {
-                    owner.scheduler().runForEntity(player, task);
-                }
+                if (owner == null) retired.run();
+                else owner.scheduler().runForEntity(player, task, retired);
             }
         };
     }
@@ -372,6 +381,7 @@ public final class HandCookedSkewerHooks implements Listener {
                 if (previous != null) {
                     previous.setEnabled(false);
                 }
+                completion = null;
                 service = null;
                 for (UUID id : hands.keySet()) {
                     progressDisplay.close(id);
@@ -391,6 +401,7 @@ public final class HandCookedSkewerHooks implements Listener {
                 progressDisplay.close(id);
             }
             hands.clear();
+            completion = onCooked;
             service = new HandCookedSkewerService(true, () -> Math.max(1, cookingTicks), id -> {
                 // The session entry goes first, whoever handles the conversion: the loop decides whether it is
                 // still needed from this map, so a session that ended must never leave an entry behind.
@@ -704,9 +715,10 @@ public final class HandCookedSkewerHooks implements Listener {
             if (active == null) {
                 return SessionStart.REFUSED;
             }
+            Player owner = loopSeam.player(player);
             SkewerSession running = hands.get(player);
             if (running != null) {
-                if (matchesTarget(running, target)) {
+                if (running.owner == owner && matchesTarget(running, target)) {
                     running.refreshInput(nowMillis());
                     return SessionStart.CONTINUED;
                 }
@@ -717,8 +729,10 @@ public final class HandCookedSkewerHooks implements Listener {
             if (!active.tryStart(player)) {
                 return SessionStart.REFUSED;
             }
-            hands.put(player, new SkewerSession(target.hand(), target.slot(), target.rawId(), target.stack(),
-                    nowMillis()));
+            SkewerSession started = new SkewerSession(target.hand(), target.slot(), target.rawId(), target.stack(),
+                    nowMillis());
+            started.owner = owner;
+            hands.put(player, started);
             ensureTaskLocked();
             return SessionStart.STARTED;
         }
@@ -838,29 +852,52 @@ public final class HandCookedSkewerHooks implements Listener {
                 cancelTaskLocked();
                 return;
             }
-            LoopSeam seam = loopSeam;
-            for (Map.Entry<UUID, SkewerSession> entry : hands.entrySet()) {
-                Player player = seam.player(entry.getKey());
-                if (player == null) {
-                    hands.remove(entry.getKey());
-                    active.cancel(entry.getKey());
-                    continue;
-                }
-                UUID id = entry.getKey();
-                SkewerSession session = entry.getValue();
-                // Dispatched while the lock is held on purpose: on Paper the task runs inline and Java monitors are
-                // reentrant, so the short hands.remove is safe; releasing the lock here would let the loop be cancelled
-                // between the check above and the work it decided to do. The gate and bar update share one task because
-                // both read that player's hand state, and on Folia this loop runs on the global scheduler while the task
-                // runs on the player's entity scheduler.
+        }
+        HandCookedSkewerService active = service;
+        if (active == null) return;
+        LoopSeam seam = loopSeam;
+        for (Map.Entry<UUID, SkewerSession> entry : hands.entrySet()) {
+            Player player = seam.player(entry.getKey());
+            if (player == null) {
+                endSession(entry.getKey(), entry.getValue());
+                continue;
+            }
+            UUID id = entry.getKey();
+            SkewerSession session = entry.getValue();
+            if (session.owner != null && session.owner != player) {
+                endSession(id, session);
+                continue;
+            }
+            if (!session.pending.compareAndSet(false, true)) continue;
+            try {
                 seam.dispatch(player, () -> {
-                    if (!mayAdvance(player, session) || !sessionStillHolds(player, session)) {
-                        endSession(id, session);
-                        return;
+                    try {
+                        if (service != active || hands.get(id) != session || seam.player(id) != player) return;
+                        if (!mayAdvance(player, session) || !sessionStillHolds(player, session)) {
+                            endSession(id, session);
+                            return;
+                        }
+                        Consumer<UUID> callback;
+                        boolean finished;
+                        synchronized (taskLock) {
+                            if (service != active || hands.get(id) != session) return;
+                            finished = active.advance(id);
+                            if (finished) hands.remove(id);
+                            callback = completion;
+                        }
+                        if (finished) {
+                            if (callback == null) convert(id, session);
+                            else callback.accept(id);
+                        } else if (hands.get(id) == session) {
+                            updateProgressDisplay(id, active);
+                        }
+                    } finally {
+                        session.pending.set(false);
                     }
-                    active.tick(id);
-                    updateProgressDisplay(id, active);
-                });
+                }, () -> session.pending.set(false));
+            } catch (RuntimeException | LinkageError failure) {
+                session.pending.set(false);
+                throw failure;
             }
         }
     }
@@ -921,8 +958,8 @@ public final class HandCookedSkewerHooks implements Listener {
         // The loop's own way of finding the player: the same lookup in production, and the seam the wiring
         // tests replace, so the conversion can be driven without a server.
         Player player = session == null ? null : loopSeam.player(id);
-        if (player == null) {
-            progressDisplay.close(id);
+        if (player == null || session.owner != null && session.owner != player) {
+            if (!hands.containsKey(id)) progressDisplay.close(id);
             return;
         }
         try {
@@ -940,41 +977,22 @@ public final class HandCookedSkewerHooks implements Listener {
             if (cooked == null) {
                 return;
             }
-            ItemStack[] before = snapshotContents(player);
-            List<Item> drops = new ArrayList<>();
-            try {
-                int left = held.getAmount() - 1;
-                if (left > 0) {
-                    held.setAmount(left);
-                    setHeld(player, session.hand(), held);
-                } else {
-                    setHeld(player, session.hand(), null);
-                }
-                for (ItemStack rest : player.getInventory().addItem(cooked).values()) {
-                    drops.add(player.getWorld().dropItem(player.getLocation(), rest));
-                }
-            } catch (RuntimeException | LinkageError failure) {
-                for (Item drop : drops) {
-                    drop.remove();
-                }
-                player.getInventory().setContents(before);
-                throw failure;
-            }
+            if (!sessionStillHolds(player, session)) return;
+            var inventory = player.getInventory();
+            int slot = session.slot() >= 0 ? session.slot()
+                    : session.hand() == EquipmentSlot.HAND ? inventory.getHeldItemSlot() : 40;
+            ItemStack before = inventory.getItem(slot);
+            if (before == null || before.getAmount() < 1 || !held.isSimilar(before)) return;
+            before = before.clone();
+            ItemStack left = before.clone();
+            left.setAmount(before.getAmount() - 1);
+            inventory.setItem(slot, before.getAmount() == 1 ? null : left);
+            ItemDelivery.settleHandheld(player, inventory, slot, before, cooked, true);
         } finally {
             // The bar goes away after the stack changed: closing it resends the player's current slot, so the
             // client ends on the real item and never on the cooking copy.
-            progressDisplay.close(id);
+            if (!hands.containsKey(id)) progressDisplay.close(id);
         }
-    }
-
-    private static ItemStack[] snapshotContents(Player player) {
-        ItemStack[] before = player.getInventory().getContents();
-        for (int index = 0; index < before.length; index++) {
-            if (before[index] != null) {
-                before[index] = before[index].clone();
-            }
-        }
-        return before;
     }
 
     private void cancel(Player player) {
@@ -986,6 +1004,8 @@ public final class HandCookedSkewerHooks implements Listener {
             if (active == null) {
                 return;
             }
+            SkewerSession current = hands.get(player.getUniqueId());
+            if (current != null && current.owner != null && current.owner != player) return;
             hands.remove(player.getUniqueId());
             active.cancel(player.getUniqueId());
             progressDisplay.close(player.getUniqueId());
@@ -1022,14 +1042,6 @@ public final class HandCookedSkewerHooks implements Listener {
         return hand == EquipmentSlot.OFF_HAND
                 ? player.getInventory().getItemInOffHand()
                 : player.getInventory().getItemInMainHand();
-    }
-
-    private static void setHeld(Player player, EquipmentSlot hand, @Nullable ItemStack stack) {
-        if (hand == EquipmentSlot.OFF_HAND) {
-            player.getInventory().setItemInOffHand(stack);
-        } else {
-            player.getInventory().setItemInMainHand(stack);
-        }
     }
 
     /**
@@ -1194,6 +1206,8 @@ public final class HandCookedSkewerHooks implements Listener {
                 progressDisplay.close(id);
             }
             hands.clear();
+            service = null;
+            completion = null;
             cancelTaskLocked();
         }
         reportedEntryPoints.clear();

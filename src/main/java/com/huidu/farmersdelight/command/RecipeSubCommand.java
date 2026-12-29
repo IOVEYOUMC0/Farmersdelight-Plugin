@@ -56,7 +56,8 @@ final class RecipeSubCommand extends SubCommand {
     // type whose short name collides with any of these is only reachable by its full prefixed id.
     private static final Set<String> RESERVED_SUBCOMMANDS = Set.of(
             "book", "addon", "addons", "recipebook", "special", "special_recipes",
-            "edit", "discovery", "cooking_pot", "cutting_board", "search", "hand", "favorites", "recent");
+            "edit", "discovery", "cooking_pot", "cutting_board", "search", "hand", "favorites", "recent",
+            "view", "share", "plan", "effect", "save");
 
     private final FarmersDelightPlugin plugin;
     private final Map<UUID, CompletableFuture<Void>> discoveryCommands = new HashMap<>();
@@ -84,11 +85,20 @@ final class RecipeSubCommand extends SubCommand {
 
     static Component helpUsage(CommandSender sender) {
         RecipeModules modules = RecipeModules.current();
-        if (modules.search() && modules.favorites()) return message(sender, "command.help_recipe_usage");
-        Component usage = message(sender, "command.help_recipe_basic", optionalActions(modules));
-        return modules.favorites()
-                ? usage.appendNewline().append(message(sender, "command.recipe_favorites_clear_usage"))
-                : usage;
+        Component usage = modules.search() && modules.favorites() ? message(sender, "command.help_recipe_usage")
+                : message(sender, "command.help_recipe_basic", optionalActions(modules));
+        if (modules.favorites() && !modules.search()) {
+            usage = usage.appendNewline().append(message(sender, "command.recipe_favorites_clear_usage"));
+        }
+        var plugin = com.huidu.farmersdelight.api.PluginAccess.pluginOrNull();
+        if (plugin != null && sender instanceof Player player) {
+            for (String action : RecipeLinks.ACTIONS) {
+                if (plugin.recipeLinks().enabled(player, action)) {
+                    usage = usage.appendNewline().append(message(player, "links.usage_" + action));
+                }
+            }
+        }
+        return usage;
     }
 
     private static Map<String, String> optionalActions(RecipeModules modules) {
@@ -111,6 +121,10 @@ final class RecipeSubCommand extends SubCommand {
             return;
         }
 
+        if (RecipeLinks.ACTIONS.contains(sub) && plugin != null) {
+            plugin.recipeLinks().execute(player, sub, args);
+            return;
+        }
         if (sub.equals("edit")) {
             executeRecipeEdit(player, args);
             return;
@@ -666,6 +680,11 @@ final class RecipeSubCommand extends SubCommand {
             List<String> base = new ArrayList<>(List.of(
                     "farmersdelight:cooking_pot", "cooking_pot",
                     "farmersdelight:cutting_board", "cutting_board", "book", "special"));
+            if (plugin != null && sender instanceof Player player) {
+                for (String action : RecipeLinks.ACTIONS) {
+                    if (plugin.recipeLinks().enabled(player, action)) base.add(action);
+                }
+            }
             if (modules.search()) base.addAll(SEARCH_ACTIONS);
             if (modules.favorites()) base.addAll(FAVORITE_ACTIONS);
             List<RecipeType> types = FarmersDelightApi.get().recipeTypes();
@@ -704,6 +723,9 @@ final class RecipeSubCommand extends SubCommand {
         }
 
         String sub = args.length >= 3 ? normalize(args[1]) : "";
+        if (plugin != null && sender instanceof Player player && RecipeLinks.ACTIONS.contains(sub)) {
+            return plugin.recipeLinks().complete(player, sub, args);
+        }
         if (disabledMessage(sub, modules) != null) return List.of();
         if (args.length == 3 && (SEARCH_ACTIONS.contains(sub) || FAVORITE_ACTIONS.contains(sub))) {
             List<String> choices = new ArrayList<>(List.of("pot", "board"));

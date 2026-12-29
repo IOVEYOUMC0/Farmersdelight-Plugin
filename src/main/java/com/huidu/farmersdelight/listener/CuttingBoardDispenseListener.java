@@ -71,13 +71,19 @@ public final class CuttingBoardDispenseListener implements Listener {
         }
 
         BlockFace boardFacing = CustomBlockUtils.getFacing(target);
-        ItemStack toolCopy = tool.clone();
+        if (!(dispenser.getState(false) instanceof Dispenser original)) return;
+        var source = original.getInventory();
+        int slot = event.getSlot();
+        ItemStack expected = tool.clone();
+        if (!expected.equals(source.getItem(slot))) return;
+        ItemStack toolCopy = expected.clone();
         boolean cut = behavior.tryDispenserCut(world, boardPos, boardFacing, toolCopy);
-        if (cut && dispenser.getState(false) instanceof Dispenser dispenserState) {
+        if (cut && dispenser.getState(false) instanceof Dispenser dispenserState
+                && source.equals(dispenserState.getInventory()) && expected.equals(source.getItem(slot))) {
             if (toolCopy.isEmpty() || toolCopy.getAmount() <= 0) {
-                dispenserState.getInventory().clear(event.getSlot());
+                source.clear(slot);
             } else {
-                dispenserState.getInventory().setItem(event.getSlot(), toolCopy);
+                source.setItem(slot, toolCopy);
             }
         }
     }

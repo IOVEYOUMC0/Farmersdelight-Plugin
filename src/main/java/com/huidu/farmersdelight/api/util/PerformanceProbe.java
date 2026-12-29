@@ -14,7 +14,8 @@ public final class PerformanceProbe {
         /** One cooking-pot tick pass for a registered pot. */
         STATION_TICK,
         /** One list/detail screen refresh in the recipe viewer. */
-        GUI_REFRESH
+        GUI_REFRESH,
+        FOOD_INDEX_BUILD, FOOD_COLLECTION_LOAD, RECIPE_PLAN, RECIPE_TRACKING_REFRESH, RECIPE_SHARE, CROP_INSPECTION
     }
 
     @FunctionalInterface

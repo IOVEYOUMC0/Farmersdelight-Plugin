@@ -503,6 +503,12 @@ public class TickManager {
             case INVENTORY_HOLDER -> PerformanceMonitor.Feature.INVENTORY_HOLDER;
             case RECIPE_MATCH -> PerformanceMonitor.Feature.RECIPE_MATCH;
             case STATION_TICK -> PerformanceMonitor.Feature.STATION_TICK;
+            case FOOD_INDEX_BUILD -> PerformanceMonitor.Feature.FOOD_INDEX_BUILD;
+            case FOOD_COLLECTION_LOAD -> PerformanceMonitor.Feature.FOOD_COLLECTION_LOAD;
+            case RECIPE_PLAN -> PerformanceMonitor.Feature.RECIPE_PLAN;
+            case RECIPE_TRACKING_REFRESH -> PerformanceMonitor.Feature.RECIPE_TRACKING_REFRESH;
+            case RECIPE_SHARE -> PerformanceMonitor.Feature.RECIPE_SHARE;
+            case CROP_INSPECTION -> PerformanceMonitor.Feature.CROP_INSPECTION;
             case GUI_REFRESH -> PerformanceMonitor.Feature.GUI_REFRESH;
         });
     }

@@ -15,6 +15,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -72,7 +74,8 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
     private final CookingPotBlockBehavior blockBehavior;
     private final GuiConfig config;
-    private final CookingPotItemDistributor itemDistributor;
+    private CookingPotItemDistributor itemDistributor;
+    private RecipePreview fallback;
     private final CookingPotOutputTaker outputTaker;
 
     private final int[] ingredientSlots;
@@ -82,6 +85,12 @@ public class CookingPotGui extends AbstractInventoryGui {
     private final int heatSlot;
     private final int progressSlot;
     private final int recipeSlot;
+    private final int repeatSlot;
+    private final CookingPotFiller filler;
+    private PotRepeat repeat;
+    private boolean repeatDirty;
+    private final Supplier<PotRepeat> redrawRepeat = this::drawRepeat;
+    private boolean filling;
     private final Map<Integer, Integer> slotMapping;
     private final Map<Integer, Integer> writableSlotMapping;
 
@@ -123,6 +132,9 @@ public class CookingPotGui extends AbstractInventoryGui {
         this.heatSlot = config.getHeatSlot();
         this.progressSlot = config.getProgressSlot();
         this.recipeSlot = config.getRecipeSlot();
+        int[] repeatSlots = config.slotsOf("repeat");
+        this.repeatSlot = PotRepeat.slot(repeatSlots.length == 0 ? -1 : repeatSlots[0], 18, config.getSlotType(18));
+        this.filler = new CookingPotFiller(plugin, cookingPotLocation, customId, blockEntity);
         this.slotMapping = new HashMap<>();
         this.writableSlotMapping = new HashMap<>();
         this.openedLayout = blockEntity.getLayout();
@@ -132,10 +144,22 @@ public class CookingPotGui extends AbstractInventoryGui {
         mapSlots(bufferSlots, layout.pendingOutputSlots(), false);
         mapSlots(outputSlots, layout.outputSlots(), false);
 
-        this.inventory = Bukkit.createInventory(this, config.getSize(), resolveTitleComponent());
-        this.itemDistributor = new CookingPotItemDistributor(blockEntity, plugin, inventory,
-                writableSlotMapping, ingredientSlots, containerSlots, this::writeWritableSlot);
         this.outputTaker = new CookingPotOutputTaker(blockEntity, slotMapping);
+    }
+
+    // Bukkit binds the title when creating the inventory. Bind it and the distributor together once,
+    // after open supplies the viewer, while retaining the pre-open InventoryHolder contract.
+    @Override
+    public Inventory getInventory() {
+        if (inventory == null) {
+            var preview = new RecipePreview(player, plugin.foodInformation());
+            if (preview.fallback()) fallback = preview;
+            inventory = Bukkit.createInventory(this, config.getSize(),
+                    CookingPotTitle.resolve(blockBehavior, config, plugin, fallback));
+            itemDistributor = new CookingPotItemDistributor(blockEntity, plugin, inventory,
+                    writableSlotMapping, ingredientSlots, containerSlots, this::writeWritableSlot);
+        }
+        return inventory;
     }
 
     @Override
@@ -157,6 +181,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         this.player = player;
         this.playerId = player.getUniqueId();
         if (!potRegion().isOwned(potLocation())) return;
+        getInventory();
         doOpen(this::refreshInventory);
     }
 
@@ -198,9 +223,10 @@ public class CookingPotGui extends AbstractInventoryGui {
         if (recipeSlot >= 0) {
             GuiConfig.GuiItem recipeItem = config.getItem("recipe");
             if (recipeItem != null) {
-                inventory.setItem(recipeSlot, recipeItem.createItem());
+                inventory.setItem(recipeSlot, button(recipeItem.createItem(), Material.BOOK));
             }
         }
+        repeat = drawRepeat();
 
         for (int ingredientSlot : ingredientSlots) {
             inventory.setItem(ingredientSlot, null);
@@ -223,8 +249,21 @@ public class CookingPotGui extends AbstractInventoryGui {
         updateDisplayItems();
     }
 
-    private Component resolveTitleComponent() {
-        return CookingPotTitle.resolve(blockBehavior, config, plugin);
+    private ItemStack button(ItemStack icon, Material material) {
+        if (fallback == null || icon == null || icon.isEmpty()) return icon;
+        return fallback.decoration(icon, icon.getItemMeta(), material);
+    }
+
+    private PotRepeat drawRepeat() {
+        if (repeatSlot < 0 || repeatSlot >= inventory.getSize() || slotMapping.containsKey(repeatSlot)) return null;
+        var next = filler.drawRepeat(player, inventory, repeatSlot, config.getItem("repeat"));
+        if (next != null && fallback != null) {
+            inventory.setItem(repeatSlot, button(inventory.getItem(repeatSlot), Material.CLOCK));
+        } else if (next == null && repeat != null) {
+            var base = getGuiItemForType(config.getSlotType(repeatSlot));
+            inventory.setItem(repeatSlot, base == null ? null : base.createItem());
+        }
+        return next;
     }
 
     private boolean isPlayerInputSlot(int slot) {
@@ -235,7 +274,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         if (type == null) {
             return null;
         }
-        if (!config.isFillersEnabled() && ("background".equals(type) || "decoration".equals(type))) {
+        if ((!config.isFillersEnabled() || fallback != null) && ("background".equals(type) || "decoration".equals(type))) {
             return null;
         }
         return switch (type) {
@@ -251,17 +290,19 @@ public class CookingPotGui extends AbstractInventoryGui {
             refreshInputSlotsFromBlockEntity();
             lastSeenInventoryVersion = version;
         }
+        if (repeat != null) {
+            boolean redraw = repeatDirty;
+            repeatDirty = false;
+            repeat = redraw ? drawRepeat() : repeat.refreshed(playerId, plugin.getCookingPotRecipes().recipeGeneration(), version, redrawRepeat);
+        }
 
         if (heatSlot >= 0) {
             boolean hasHeat = blockEntity.hasHeatSource();
             if (cachedHeatState == null || cachedHeatState != hasHeat) {
-        String heatKey = "heat-inactive";
-        if (hasHeat) {
-            heatKey = "heat-active";
-        }
+                String heatKey = hasHeat ? "heat-active" : "heat-inactive";
                 GuiConfig.GuiItem heatItem = config.getItem(heatKey);
                 if (heatItem != null) {
-                    inventory.setItem(heatSlot, heatItem.createItem());
+                    inventory.setItem(heatSlot, button(heatItem.createItem(), hasHeat ? Material.CAMPFIRE : Material.COAL));
                 }
                 cachedHeatState = hasHeat;
             }
@@ -276,7 +317,7 @@ public class CookingPotGui extends AbstractInventoryGui {
                     reusablePlaceholders.clear();
                     reusablePlaceholders.put("progress", String.valueOf(progressPercent));
                     reusablePlaceholders.put("time", String.valueOf(remainingSeconds));
-                    inventory.setItem(progressSlot, progressItem.createItem(reusablePlaceholders));
+                    inventory.setItem(progressSlot, button(progressItem.createItem(reusablePlaceholders), Material.CLOCK));
                 }
                 cachedProgressPercent = progressPercent;
                 cachedRemainingSeconds = remainingSeconds;
@@ -337,6 +378,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     private ItemStack placeholderItem() {
+        if (fallback != null) return null;
         GuiConfig.GuiItem background = config.getItem("background");
         if (background == null) {
             return null;
@@ -522,7 +564,8 @@ public class CookingPotGui extends AbstractInventoryGui {
 
     void onClick(InventoryClickEvent event) {
         if (PerformanceProbe.holder(event.getInventory()) != this) return;
-        if (closed || !ensureOwner()) {
+        if (closed || filling || event.getWhoClicked() != player || event.getInventory() != inventory
+                || activeGuis.get(playerId) != this || !ensureOwner()) {
             event.setCancelled(true);
             return;
         }
@@ -568,6 +611,23 @@ public class CookingPotGui extends AbstractInventoryGui {
         }
         if (rawSlot == heatSlot || rawSlot == progressSlot || config.isBufferSlot(rawSlot)) {
             event.setCancelled(true);
+            return;
+        }
+
+        if (clickedTop && repeat != null && rawSlot == repeat.slot()) {
+            boolean cancelled = event.isCancelled();
+            event.setCancelled(true);
+            var mode = PotRepeat.mode(click);
+            if (cancelled || mode == null || event.getWhoClicked() != player
+                    || event.getCursor() != null && !event.getCursor().isEmpty()) return;
+            filling = true;
+            try {
+                filler.repeat(player, repeat, mode, () -> !closed && activeGuis.get(playerId) == this
+                        && player.getOpenInventory().getTopInventory() == inventory);
+                if (!closed && activeGuis.get(playerId) == this && ensureOwner()) refreshInventory();
+            } finally {
+                filling = false;
+            }
             return;
         }
 
@@ -638,7 +698,8 @@ public class CookingPotGui extends AbstractInventoryGui {
     @Override
     public void onDrag(InventoryDragEvent event) {
         if (PerformanceProbe.holder(event.getInventory()) != this) return;
-        if (closed || !ensureOwner()) {
+        if (closed || filling || event.getWhoClicked() != player || event.getInventory() != inventory
+                || activeGuis.get(playerId) != this || !ensureOwner()) {
             event.setCancelled(true);
             return;
         }
@@ -780,6 +841,8 @@ public class CookingPotGui extends AbstractInventoryGui {
         // a concurrent cook tick (which consumes ingredients under the same lock) cannot interleave between the
         // authoritative-state refresh and the write-back and get clobbered — a Folia cross-region dupe.
         blockEntity.withInventoryLock(() -> handleTopInventoryInteractionLocked(event, player, rawSlot));
+        // Repeat previews can invoke protection and matching callbacks. Keep them outside the pot lock.
+        updateDisplayItems();
     }
 
     private void handleTopInventoryInteractionLocked(InventoryClickEvent event, Player player, int rawSlot) {
@@ -791,7 +854,6 @@ public class CookingPotGui extends AbstractInventoryGui {
         if (event.isShiftClick()) {
             handleTopShiftClick(player, rawSlot);
             syncToBlockEntity();
-            updateDisplayItems();
             return;
         }
 
@@ -823,7 +885,6 @@ public class CookingPotGui extends AbstractInventoryGui {
             }
 
             syncToBlockEntity();
-            updateDisplayItems();
             return;
         }
 
@@ -838,7 +899,6 @@ public class CookingPotGui extends AbstractInventoryGui {
             }
             writeWritableSlot(rawSlot, placed);
             syncToBlockEntity();
-            updateDisplayItems();
             return;
         }
 
@@ -849,7 +909,6 @@ public class CookingPotGui extends AbstractInventoryGui {
                 writeWritableSlot(rawSlot, cursor.clone());
                 player.setItemOnCursor(slotItem.clone());
                 syncToBlockEntity();
-                updateDisplayItems();
                 return;
             }
 
@@ -859,14 +918,12 @@ public class CookingPotGui extends AbstractInventoryGui {
             writeWritableSlot(rawSlot, slotItem);
             player.setItemOnCursor(cursor.getAmount() > 0 ? cursor : null);
             syncToBlockEntity();
-            updateDisplayItems();
             return;
         }
 
         writeWritableSlot(rawSlot, cursor.clone());
         player.setItemOnCursor(slotItem.clone());
         syncToBlockEntity();
-        updateDisplayItems();
     }
 
     private void handleCollectToCursor(InventoryClickEvent event, Player player) {
@@ -1042,6 +1099,13 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     public static class EventDispatcher implements Listener {
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        public void onSlotChange(io.papermc.paper.event.player.PlayerInventorySlotChangeEvent event) {
+            if (activeGuis.isEmpty()) return;
+            var gui = activeGuis.get(event.getPlayer().getUniqueId());
+            if (gui != null && gui.player == event.getPlayer() && gui.repeat != null) gui.repeatDirty = true;
+        }
+
         @EventHandler(priority = EventPriority.HIGHEST)
         public void onClick(InventoryClickEvent event) {
             if (PerformanceProbe.holder(event.getInventory()) instanceof CookingPotGui gui) {
@@ -1058,7 +1122,7 @@ public class CookingPotGui extends AbstractInventoryGui {
 
         @EventHandler(priority = EventPriority.MONITOR)
         public void onClose(InventoryCloseEvent event) {
-            if (PerformanceProbe.holder(event.getInventory()) instanceof CookingPotGui gui) {
+            if (PerformanceProbe.holder(event.getInventory()) instanceof CookingPotGui gui && event.getPlayer() == gui.player) {
                 gui.onClose(event);
             }
         }
@@ -1067,6 +1131,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         public void onPlayerQuit(PlayerQuitEvent event) {
             // PlayerQuit must iterate activeGuis directly rather than the holder
             UUID uuid = event.getPlayer().getUniqueId();
+            IngredientPolicy.forget(uuid);
             CookingPotGui gui = activeGuis.remove(uuid);
             if (gui != null && !gui.closed) {
                 gui.close();

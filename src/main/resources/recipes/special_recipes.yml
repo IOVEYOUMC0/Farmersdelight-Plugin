@@ -1,3 +1,10 @@
+# 特殊配方展示 | Special recipe cards
+# 这里控制 /fd recipe special 的说明卡片。更改卡片不会改变作物生成、堆肥速度等实际玩法。
+# 参考 organic_compost 配置输入、输出和条件。只显示列表说明可参考 wild_cabbages 的 display-type: item_description。
+# title 和 description 填客户端资源包翻译键，icon 填物品 ID。新增译名还需同步资源包语言文件。
+# 手改后执行 /fd reload recipes。若启用 config.yml 的 recipes.merge-missing-bundled，删除的内置卡片会被补回。
+# These cards describe mechanics without changing them. Use resource pack translation keys for titles and descriptions.
+# Use item_description for list-only cards. Reload with /fd reload recipes.
 special_recipes:
   # Organic Compost breaks down into Rich Soil, sped up by sunlight, adjacent water and nearby
   # activators (mushrooms, podzol/mycelium, other compost-family blocks, mushroom colonies...).

@@ -10,11 +10,9 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
+import com.huidu.farmersdelight.api.util.ItemDelivery;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,57 +21,52 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SkilletHandheldDeliveryTest {
 
     @Test
-    void cancelledSecondOverflowDropRemovesTheFirstAndRestoresInventory() {
-        ItemStack[] slots = {new Stack(64), new Stack(1)};
-        Player player = player(slots);
-        AtomicBoolean firstEntityValid = new AtomicBoolean(true);
-        List<Item> spawned = new ArrayList<>();
-        int[] calls = {0};
-
-        var result = SkilletHandheldCooking.settleHandheldOutputs(player,
-                new ItemStack[]{new Stack(64), new Stack(1)}, List.of(new Stack(2), new Stack(3)),
-                (at, stack, entities) -> {
-                    if (++calls[0] == 2) return false;
-                    Item entity = proxy(Item.class, (object, method, args) -> switch (method.getName()) {
-                        case "isValid" -> firstEntityValid.get();
-                        case "remove" -> { firstEntityValid.set(false); yield null; }
-                        default -> throw new AssertionError(method.getName());
-                    });
-                    spawned.add(entity);
-                    entities.add(entity);
-                    return true;
-                });
-
-        assertFalse(result.delivered());
-        assertTrue(result.rolledBack());
-        assertEquals(64, slots[0].getAmount());
-        assertEquals(1, slots[1].getAmount());
-        assertFalse(firstEntityValid.get());
+    void rejectedPartialMergeRestoresOnlyPaymentAndInsertedAmount() {
+        ItemStack[] slots = {new Stack(63), new Stack(1), new Stack(9)};
+        Player player = player(slots, false);
+        assertFalse(ItemDelivery.settleHandheld(player, player.getInventory(), 1, new Stack(2), new Stack(5), true));
+        assertEquals(63, slots[0].getAmount());
+        assertEquals(2, slots[1].getAmount());
+        assertEquals(8, slots[2].getAmount());
     }
 
     @Test
-    void acceptedOverflowDropsAllRemainders() {
-        ItemStack[] slots = {new Stack(64)};
-        Player player = player(slots);
-        int[] delivered = {0};
-        var result = SkilletHandheldCooking.settleHandheldOutputs(player,
-                new ItemStack[]{new Stack(64)}, List.of(new Stack(2), new Stack(3)),
-                (at, stack, entities) -> { delivered[0] += stack.getAmount(); return true; });
-        assertTrue(result.delivered());
-        assertEquals(5, delivered[0]);
+    void acceptedOverflowAfterExceptionCommitsOnce() {
+        ItemStack[] slots = {new Stack(63), new Stack(1), new Stack(9)};
+        Player player = player(slots, true);
+        assertTrue(ItemDelivery.settleHandheld(player, player.getInventory(), 1, new Stack(2), new Stack(5), true));
+        assertEquals(64, slots[0].getAmount());
+        assertEquals(1, slots[1].getAmount());
+        assertEquals(8, slots[2].getAmount());
     }
 
-    private static Player player(ItemStack[] slots) {
+    @SuppressWarnings("unchecked")
+    private static Player player(ItemStack[] slots, boolean accepted) {
         PlayerInventory inventory = proxy(PlayerInventory.class, (object, method, args) -> switch (method.getName()) {
-            case "getInventory" -> null;
-            case "setContents" -> { ItemStack[] next = (ItemStack[]) args[0]; System.arraycopy(next, 0, slots, 0, slots.length); yield null; }
+            case "getStorageContents" -> slots.clone();
+            case "getItem" -> slots[(int) args[0]];
+            case "setItem" -> { slots[(int) args[0]] = (ItemStack) args[1]; yield null; }
+            case "addItem" -> {
+                slots[0].setAmount(64);
+                yield new HashMap<>(Map.of(0, new Stack(4)));
+            }
             default -> throw new AssertionError(method.getName());
         });
-        World world = proxy(World.class, (object, method, args) -> null);
+        World world = proxy(World.class, (object, method, args) -> {
+            if (!method.getName().equals("dropItemNaturally")) throw new AssertionError(method.getName());
+            slots[2].setAmount(8);
+            Item item = proxy(Item.class, (entity, operation, params) -> switch (operation.getName()) {
+                case "isValid" -> accepted;
+                case "getItemStack" -> args[1];
+                default -> throw new AssertionError(operation.getName());
+            });
+            ((java.util.function.Consumer<Item>) args[2]).accept(item);
+            if (accepted) throw new IllegalStateException("after spawn");
+            return item;
+        });
         return proxy(Player.class, (object, method, args) -> switch (method.getName()) {
             case "getInventory" -> inventory;
             case "getLocation" -> new Location(world, 0, 64, 0);
-            case "getWorld" -> world;
             default -> throw new AssertionError(method.getName());
         });
     }

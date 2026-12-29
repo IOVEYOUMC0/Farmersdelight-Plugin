@@ -691,6 +691,16 @@ public class SkilletManager {
                 || Constants.BLOCK_SKILLET.equals(CustomBlockUtils.getId(state));
     }
 
+    public StationProgress inspection(Location location, UUID viewer) {
+        SkilletData data = skillets.get(ManagerSupport.normalize(location));
+        if (data == null) return null;
+        synchronized (data) {
+            if (!viewer.equals(data.ownerId) || data.currentRecipe == null) return null;
+            return new StationProgress(data.currentRecipe.getResult(), data.cookingProgress,
+                    data.cookingDuration, data.lastHeatState);
+        }
+    }
+
     public boolean hasTrackedSkilletAt(Location location) {
         return !skillets.isEmpty() && skillets.containsKey(ManagerSupport.normalize(location));
     }

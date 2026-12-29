@@ -78,29 +78,16 @@ public class CookingPotOutputTaker {
             return ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal);
         }
 
+        // A normal click is cursor-only. Reject a stale capacity check before changing either side.
         ItemStack cursor = event.getCursor();
-        if (cursor == null || cursor.getType().isAir()) {
-            player.setItemOnCursor(meal);
-            return true;
-        }
-
-        ItemStack previousCursor = cursor.clone();
-        int space = Math.min(cursor.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize())
-                - cursor.getAmount();
-        if (cursor.isSimilar(meal) && space > 0) {
-            int moved = Math.min(space, meal.getAmount());
-            cursor.setAmount(cursor.getAmount() + moved);
-            meal.setAmount(meal.getAmount() - moved);
-            player.setItemOnCursor(cursor);
-            if (meal.getAmount() <= 0) {
-                return true;
-            }
-        }
-
-        if (!ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal)) {
-            player.setItemOnCursor(previousCursor);
-            return false;
-        }
+        boolean empty = cursor == null || cursor.getType().isAir();
+        int limit = empty ? Math.min(meal.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize())
+                : Math.min(cursor.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize());
+        if (meal.getAmount() > limit || !empty && (!cursor.isSimilar(meal)
+                || cursor.getAmount() > limit - meal.getAmount())) return false;
+        ItemStack next = meal.clone();
+        if (!empty) next.setAmount(cursor.getAmount() + meal.getAmount());
+        player.setItemOnCursor(next);
         return true;
     }
 }

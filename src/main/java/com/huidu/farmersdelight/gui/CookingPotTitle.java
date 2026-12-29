@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.block.behavior.CookingPotBlockBehavior;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.momirealms.craftengine.bukkit.api.CraftEngineImages;
 import net.momirealms.craftengine.core.font.Image;
 import net.momirealms.craftengine.core.util.Key;
@@ -21,15 +22,25 @@ final class CookingPotTitle {
     private static final Pattern SHIFT_TAG_PATTERN = Pattern.compile("<shift:([+-]?\\d+)>");
     private static final Pattern IMAGE_TAG_PATTERN = Pattern.compile("<image:([a-z0-9_./-]+:[a-z0-9_./-]+)>");
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
+    private static final Pattern PACK_LAYOUT = Pattern.compile("(?i)<offset>|<icon>|</?font(?::[^>]*)?>|\\p{Co}");
 
     private CookingPotTitle() {
     }
 
-    static Component resolve(CookingPotBlockBehavior blockBehavior, GuiConfig config, FarmersDelightPlugin plugin) {
+    static Component resolve(CookingPotBlockBehavior blockBehavior, GuiConfig config, FarmersDelightPlugin plugin,
+                             RecipePreview fallback) {
         String rawTitle = blockBehavior != null && blockBehavior.getTitleOverride() != null
                 ? blockBehavior.getTitleOverride()
                 : config.getTitle();
+        if (fallback != null) return fallback.title(plain(rawTitle));
         return MINI_MESSAGE.deserialize(resolveLayout(rawTitle, config, plugin));
+    }
+
+    static Component plain(String title) {
+        String stripped = PACK_LAYOUT.matcher(RecipePreview.plainTitle(title == null ? "" : title)).replaceAll("");
+        Component result = MINI_MESSAGE.deserialize(stripped);
+        return PlainTextComponentSerializer.plainText().serialize(result).isBlank()
+                ? Component.translatable("gui.cooking_pot.title") : result;
     }
 
     private static String resolveLayout(String rawTitle, GuiConfig config, FarmersDelightPlugin plugin) {

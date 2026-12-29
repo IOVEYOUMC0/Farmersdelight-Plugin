@@ -6,6 +6,7 @@ import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.momirealms.craftengine.core.util.Key;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -302,22 +303,16 @@ public class EffectListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        // Central buff-config persistence restore for EVERY registered buff (FD's own Comfort / Nourishment
-        // and any addon buff, e.g. BAC Tipsy). Each buff pulls its own state back and starts tracking.
-        CustomBuffRegistry.restoreAll(player);
-        // Retry once after a configurable delay to catch whole-profile sync plugins (HuskSync /
-        // MySQLPlayerDataBridge etc.) that apply the synced PDC a moment after join. restoreState is
-        // gap-filling, so this is a no-op when the immediate restore already succeeded or the player
-        // gained a buff since joining. <= 0 disables the retry (single-server needs no retry).
         long retryDelay = plugin.getBuffConfigInt(DEFAULT_RESTORE_RETRY_DELAY_TICKS,
                 "persistence.restore-retry-delay-ticks");
-        if (retryDelay > 0) {
-            plugin.scheduler().runLaterForEntity(player, () -> {
-                if (player.isOnline()) {
-                    CustomBuffRegistry.restoreAll(player);
-                }
-            }, retryDelay);
+        if (retryDelay <= 0) {
+            CustomBuffRegistry.restoreAll(player);
+            return;
         }
+        Runnable retry = CustomBuffRegistry.restoreOnJoin(player);
+        plugin.scheduler().runLaterForEntity(player, () -> {
+            if (player.isOnline() && Bukkit.getPlayer(player.getUniqueId()) == player) retry.run();
+        }, retryDelay);
     }
 
     // Persist every registered buff before the MONITOR handler below wipes FD's live maps. LOWEST so
@@ -342,6 +337,7 @@ public class EffectListener implements Listener {
     public void onPlayerDeath(PlayerDeathEvent event) {
         // Death clears the live buff (vanilla clears effects on death). The next quit's saveAll writes
         // the now-empty state, wiping the PDC copy — so no explicit death-wipe is needed here.
+        CustomBuffRegistry.cancelRetry(event.getEntity());
         untrackPlayer(event.getEntity().getUniqueId());
         EffectManager.clearPlayer(event.getEntity());
         // Unlike disconnect, death leaves this session alive. Clear only the two built-in baselines.

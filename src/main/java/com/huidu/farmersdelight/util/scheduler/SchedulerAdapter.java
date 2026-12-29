@@ -131,13 +131,26 @@ public final class SchedulerAdapter implements RegionDispatcher {
     public void runForEntity(Entity entity, Runnable task, Runnable retired) {
         if (refusesEntityDispatch(folia, entity)) {
             refusedEntity();
+            runRetired(retired);
             return;
         }
         if (!folia) {
-            run(task);
+            if (Bukkit.isPrimaryThread()) task.run();
+            else {
+                try {
+                    Bukkit.getScheduler().runTask(plugin, task);
+                } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
+                    runRetired(retired);
+                }
+            }
             return;
         }
         FoliaTasks.entityRun(plugin, entity, task, retired);
+    }
+
+    public void cleanupForEntity(Entity entity, Runnable cleanup) {
+        if (isOwnedByCurrentRegion(entity)) cleanup.run();
+        else if (plugin.isEnabled()) runForEntity(entity, cleanup);
     }
 
     public PluginTask runLater(Runnable task, long delayTicks) {
@@ -214,15 +227,25 @@ public final class SchedulerAdapter implements RegionDispatcher {
     }
 
     public void runLaterForEntity(Entity entity, Runnable task, long delayTicks) {
+        runLaterForEntity(entity, task, delayTicks, null);
+    }
+
+    public void runLaterForEntity(Entity entity, Runnable task, long delayTicks, Runnable retired) {
         if (refusesEntityDispatch(folia, entity)) {
             refusedEntity();
+            runRetired(retired);
             return;
         }
         if (!folia) {
-            runLater(task, delayTicks);
+            try {
+                runLater(task, delayTicks);
+            } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
+                if (retired == null) throw failure;
+                runRetired(retired);
+            }
             return;
         }
-        FoliaTasks.entityRunLater(plugin, entity, task, delayTicks);
+        FoliaTasks.entityRunLater(plugin, entity, task, delayTicks, retired);
     }
 
     public PluginTask runRepeating(Runnable task, long delayTicks, long periodTicks) {
@@ -454,24 +477,21 @@ public final class SchedulerAdapter implements RegionDispatcher {
         }
 
         private static void entityRun(FarmersDelightPlugin plugin, Entity entity, Runnable task, Runnable retired) {
-            try {
-                ScheduledTask scheduled = entity.getScheduler().run(plugin, ignored -> task.run(), retired);
-                // An already-retired entity rejects scheduling without invoking its callback.
-                if (scheduled == null && retired != null) retired.run();
-            } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
-                refused(plugin, failure);
-                if (retired != null) retired.run();
-            }
+            entityRunLater(plugin, entity, task, 0L, retired);
         }
 
-        private static void entityRunLater(FarmersDelightPlugin plugin, Entity entity, Runnable task, long delayTicks) {
+        private static void entityRunLater(FarmersDelightPlugin plugin, Entity entity, Runnable task,
+                                           long delayTicks, Runnable retired) {
+            ScheduledTask scheduled;
             try {
                 var scheduler = entity.getScheduler();
-                if (delayTicks <= 0L) scheduler.run(plugin, ignored -> task.run(), null);
-                else scheduler.runDelayed(plugin, ignored -> task.run(), null, delayTicks);
+                scheduled = delayTicks <= 0L ? scheduler.run(plugin, ignored -> task.run(), retired)
+                        : scheduler.runDelayed(plugin, ignored -> task.run(), retired, delayTicks);
             } catch (IllegalPluginAccessException | IllegalArgumentException failure) {
                 refused(plugin, failure);
+                scheduled = null;
             }
+            if (scheduled == null && retired != null) retired.run();
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.huidu.farmersdelight.recipe;
 
 import com.huidu.farmersdelight.api.recipe.SpecialRecipeInfo;
+import com.huidu.farmersdelight.api.food.FoodRegistry;
 import com.huidu.farmersdelight.util.ItemUtils;
 import org.bukkit.inventory.ItemStack;
 
@@ -20,20 +21,20 @@ public class SpecialRecipeRegistry {
     public synchronized void register(SpecialRecipeInfo info) {
         if (info != null && info.id() != null) {
             recipes.put(info.id(), info);
-            linkIndex = null;
+            invalidateIndex();
         }
     }
 
     public synchronized void unregister(String id) {
         if (id != null) {
             recipes.remove(id);
-            linkIndex = null;
+            invalidateIndex();
         }
     }
 
     public synchronized void clear() {
         recipes.clear();
-        linkIndex = null;
+        invalidateIndex();
     }
 
     public synchronized SpecialRecipeInfo get(String id) {
@@ -58,6 +59,7 @@ public class SpecialRecipeRegistry {
 
     public synchronized void invalidateIndex() {
         linkIndex = null;
+        FoodRegistry.refresh();
     }
 
     private String find(Map<String, String> index, ItemStack item) {

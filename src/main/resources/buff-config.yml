@@ -1,27 +1,25 @@
-# Buff system. Master switch for every custom buff: Comfort, Nourishment and any buff an addon registers
-# through the buff API.
-# enabled=false turns the whole system off — no buff is applied or ticked, the effect ticker never starts,
-# nothing is shown on any display channel, and the /fd buff subcommand is hidden from help and
-# tab-completion and rejected when typed. Addon API calls stay safe no-ops, so an addon keeps working.
-# display.enabled controls the HUD. Ambient particles have their own switch below.
+# 关闭后停用舒适、滋养、FD 公共授予与存取，并隐藏 /fd buff。修改后执行 /fd reload config。
+# Disables Comfort, Nourishment, FD grants and persistence, and hides /fd buff. Apply with /fd reload config.
+# 附属可独立管理效果。例如饮酒作乐的饮用效果由其自己的 booze-effects.enabled 控制。
+# Addons may manage effects separately. BrewinAndChewin controls drink effects with its own booze-effects.enabled.
+# 只隐藏界面改 display.enabled，只隐藏环境粒子改 particles.enabled。正常速度下 20 ticks 约为 1 秒。
+# Hide the HUD with display.enabled or ambient particles with particles.enabled. At normal speed, 20 ticks ≈ 1 second.
 enabled: true
 
-# Buff persistence. Comfort / Nourishment remaining time is mirrored into player PDC on quit and
-# restored on join, so the buff survives relog / restart (and rides whole-PDC sync plugins like
-# HuskSync / MySQLPlayerDataBridge across a proxy network). Because those sync plugins apply the
-# synced PDC a moment AFTER join, the restore is retried once this many ticks later — gap-filling,
-# so it never overwrites a buff gained since join. Set to 0 to skip the retry (single-server only).
+# 舒适与滋养的剩余时间随玩家数据保存。进服后延迟重试一次，兼容跨服数据同步。设为 0 只关闭重试。
+# Comfort and Nourishment persist in player data. Retry restoration once after join for late data sync. Set 0 to skip the retry.
 persistence:
   restore-retry-delay-ticks: 40
 
-# Ambient particles around players. Independent of the HUD backend, vanilla potions and ability cues.
-# Every 1-1200 ticks, select one active effect and roll its chance. Invisible players are hidden by default.
+# 玩家周围的 Buff 粒子。原版药水粒子独立显示。每隔 1–1200 ticks 选一个效果，再按概率决定是否显示。
+# Buff particles are separate from vanilla potion particles. Every 1–1200 ticks, select one buff and roll its chance.
 particles:
   enabled: true
   interval-ticks: 5
+  # 玩家隐身时隐藏粒子。 / Hide particles while invisible.
   hide-when-invisible: true
-  # Optional overrides by full ID. Color is a quoted RGB value. Chance ranges from 0 to 1.
-  # Enable a normally hidden buff to use its registered color, or provide a color of your own.
+  # 按完整 Buff ID 覆写，颜色需加引号，chance 为 0–1（0.5 即 50%）。
+  # Optional overrides by full buff ID. Quote RGB colors. Use a chance from 0 to 1 (0.5 means 50%).
   # buffs:
   #   farmersdelight:comfort:
   #     enabled: true
@@ -30,56 +28,49 @@ particles:
   #   fruitsdelight:brightening:
   #     enabled: false
 
-# Buff display — registered CustomBuff states are shared with FD's selected display backend.
-# Legacy bossbar feeds remain supported by the bossbar backend.
-# Set enabled: false to suppress every buff display globally regardless of per-addon toggles.
+# 效果显示。此处关闭后仍保留 Buff 玩法。 / Buff display. Turning this off keeps the gameplay effects.
 display:
   enabled: true
+  # icon_hud 每行占一条 BossBar，需要 CraftEngine 资源包。无包选 bossbar（文字），关闭显示选 none。
+  # icon_hud uses one BossBar per row and needs the CraftEngine pack. Choose bossbar for text or none to hide.
+  # 由别的插件绘制时选 external，也支持 betterhud、mythichud、custom-nameplates。
+  # Choose external, betterhud, mythichud or custom-nameplates to let another plugin draw the HUD.
+  # PlaceholderAPI 纯文本 / Plain text: %farmersdelight_buff_hud%
+  # 先解析占位符，再解析 MiniMessage / Resolve placeholders before MiniMessage: %farmersdelight_buff_hud_mini%
+  # 图标数量与首项剩余时间 / Count and first timer: %farmersdelight_buff_hud_count%, %farmersdelight_buff_hud_slot_1_time_fmt%
   backend: icon_hud
-  # icon_hud = FD draws icons, progress and clocks in one BossBar per row.
-  # Requires the updated CraftEngine resource pack. Use bossbar for a text-only installation.
-  # Existing explicit backend choices are preserved. No other plugin's bar or texture is replaced.
-  # bossbar = honor each addon's existing BossBar feed and layout-mode.
-  # external (aliases betterhud, mythichud, custom-nameplates) = publish the same state without drawing anything.
-  # Use %farmersdelight_buff_hud% for plain text or %farmersdelight_buff_hud_mini% as a full
-  # BossBar title where PlaceholderAPI is resolved before MiniMessage. Hide when buff_hud_count is 0.
-  # Individual values: %farmersdelight_buff_hud_slot_1_time_fmt%, ..._progress% (0-100), ..._id%.
-  # none = suppress every buff display.
-  # 1-8 icons per row. Higher priority first. On overflow, ties favor harmful effects,
-  # then visible clocks with 1-10 seconds left, then ID. Slot placeholders always use priority and ID.
+  # 每行 1–8 个图标，优先级高的排在前面。 / 1–8 icons per row, highest priority first.
   hud-max-icons: 8
-  # Applies to icon_hud and the graphical MiniMessage placeholders. Plain text and slot data are unchanged.
+  # 适用于 icon_hud 和图形占位符。 / Applies to icon_hud and graphical MiniMessage placeholders.
   background:
-    # Opacity of the shared frame and fill: 0 (off), 25, 50, 75 or 100. Icons keep their original colors.
+    # 背景与边框不透明度，保留图标原色。 / Frame and fill opacity only: 0, 25, 50, 75 or 100.
     icon-opacity: 100
     color: '#414144'
     border-color: '#29292C'
-    # Optional category overrides. Unset entries use border-color.
+    # 可按效果类别覆写边框颜色。 / Optional category overrides for border-color.
     # beneficial-border-color: '#418359'
     # harmful-border-color: '#A14048'
     # neutral-border-color: '#62667A'
-    # FD's own strip behind the clocks. To hide the vanilla strip as well, use a color that
-    # your existing resource pack makes transparent. FD never replaces vanilla BossBar sprites.
+    # FD 计时条底带，原版 BossBar 仍保留。 / FD timer strip. The vanilla BossBar remains.
     rail: true
-    # icon_hud only. For external displays set the color in the plugin drawing the bar.
+    # 仅影响 icon_hud。 / Used by icon_hud only.
     bossbar-color: WHITE
+  # 图标超出一行时的处理方式。 / When there are more icons than fit on one row.
   overflow:
-    # rotating = keep the first icons and cycle the rest. A short final page wraps to fill the row.
-    # compact = keep the first row only. multiple_rows = one BossBar per row, subject to client limits.
-    # PAPI: %farmersdelight_buff_hud_page%, ..._pages%, ..._rows%, ..._row_2%, ..._row_2_mini%.
-    # Page and row numbers start at 1. The original text and MiniMessage placeholders return row 1.
+    # rotating 固定前几项并轮换其余图标，compact 只显示首行，multiple_rows 分多行显示。
+    # rotating cycles the remaining icons, compact keeps only row one and multiple_rows draws extra bars.
+    # 页码和第二行示例 / Page and second row: %farmersdelight_buff_hud_page%, %farmersdelight_buff_hud_row_2%
     mode: rotating
-    # Clamped to 0 through hud-max-icons minus one to leave room to rotate.
+    # 固定数量最多为每行图标数减一。 / Leave at least one slot free to rotate.
     fixed-icons: 4
-    # Minimum 20 ticks. The HUD samples changes once per second and on explicit updates.
+    # 轮换间隔至少 20 ticks。 / At least 20 ticks per rotation.
     rotation-interval-ticks: 80
-    # Append +N for effects outside the current row in rotating or compact mode.
+    # rotating 和 compact 模式显示未列出的数量。 / Show +N for hidden icons in rotating and compact modes.
     show-count: true
-  # HUD images use <namespace>:buff_hud_<path>. Transparent 18x18 icons use height/ascent 9
-  # and font <namespace>:buff_icons_9 or buff_icons_10 according to the measured advance.
-  # Older 16x13 framed images (advance 17) keep their baked background. Override with hud-icon.
-  # The legacy icon remains available for combined and PAPI.
-  # Overrides are optional. Add an entry by full buff ID to replace the metadata registered by an addon.
+  # 按完整 Buff ID 覆写显示。priority 越大越靠前，visible: false 只隐藏该效果。
+  # Override display settings by full buff ID. Higher priority comes first. Set visible: false to hide one buff.
+  # icon 用于合并显示和占位符。自定义图形可加 hud-icon，默认查找 <namespace>:buff_hud_<path>。
+  # Use icon for combined bars and placeholders. hud-icon overrides the default <namespace>:buff_hud_<path> image.
   buffs:
     farmersdelight:comfort:
       icon: default:emoji_smiley
@@ -95,29 +86,23 @@ display:
       show-amplifier: false
       category: beneficial
       visible: true
-  # Display channels used by the bossbar backend. List any combination to route around another plugin
-  # that occupies a channel. The icon_hud backend uses the bossbar channel regardless of this list.
-  #   bossbar    = one boss bar per active buff (laid out via layout-mode below). Stacks with other bars.
-  #   actionbar  = all active buffs joined on the action bar line (above the hotbar); auto-refreshed so
-  #                it never fades. Last writer wins, so avoid it if another plugin owns the action bar.
-  #   tab_footer = active buffs listed in the player-list (TAB) footer; only the footer is touched.
+  # 以下设置仅用于 backend: bossbar。可组合 bossbar（顶部）、actionbar（快捷栏上方）、tab_footer（玩家列表底部）。
+  # Only for backend: bossbar. Combine bossbar (top), actionbar (above the hotbar) and tab_footer (player list footer).
+  # 其他插件占用动作栏时避免选 actionbar。 / Avoid actionbar if another plugin writes there.
   channels:
   - bossbar
-  # Separator placed between buffs on the action bar (actionbar channel only).
+  # 动作栏中的效果分隔符。 / Separator between buffs on the action bar.
   actionbar-separator: '   '
-  # stacked = every active buff gets its own bossbar simultaneously.
-  # rotating = exactly one bossbar visible at a time, cycles to the next active buff every rotation-interval-ticks.
-  # combined = one bossbar title with a compact icon-and-time entry for each registered active buff.
+  # stacked 每个效果一条，rotating 轮流显示，combined 合并在一条。
+  # stacked gives each buff a bar, rotating cycles one at a time and combined shares one bar.
   layout-mode: stacked
-  # Ticks between switches in rotating mode. Lower bound 20 (1 second). Ignored in stacked mode.
+  # 仅用于 rotating，至少 20 ticks。 / For rotating only, minimum 20 ticks.
   rotation-interval-ticks: 80
-  # How often (ticks) the action bar buff line is re-sent so it doesn't fade (~3s vanilla fade). Only used
-  # when the actionbar channel is enabled; raise if another plugin fights over the action bar.
+  # 动作栏重发间隔，过长会淡出。 / Resend interval for actionbar. Long intervals let the text fade.
   actionbar-refresh-ticks: 30
-  # Per-buff visual. color ∈ {PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE};
-  # overlay ∈ {PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20}. Case-insensitive,
-  # hyphen/underscore tolerant. Addons (e.g. BrewinAndChewin) configure their own buff styles in
-  # their own config.yml; this section only covers FD's two built-in buffs.
+  # 内置效果的条形样式。附属可自行定义。 / Built-in bar styles. Addons may define their own.
+  # color: PINK, BLUE, RED, GREEN, YELLOW, PURPLE, WHITE
+  # overlay: PROGRESS, NOTCHED_6, NOTCHED_10, NOTCHED_12, NOTCHED_20
   styles:
     nourishment:
       color: GREEN
@@ -126,19 +111,16 @@ display:
       color: BLUE
       overlay: PROGRESS
 
-# Comfort mechanics. Assign Comfort to a CraftEngine food with an on-consume
-# farmersdelight:comfort function in that item's CE configuration.
+# 食物赋予的效果及时长在 CraftEngine 物品的 on-consume 中设置。
+# Set food effects and durations in CraftEngine item on-consume functions (farmersdelight:comfort or farmersdelight:nourishment).
+#
+# 舒适 / Comfort
 comfort:
-  # How many ticks between each comfort heal tick; set to 0 to disable comfort healing and keep only the status display.
+  # 每次治疗的间隔，设为 0 停止周期治疗。 / Ticks between heals. Set 0 to disable periodic healing.
   heal-interval-ticks: 80
-  # How much health (in HP; 1.0 = half a heart) each comfort heal tick restores.
+  # 每次恢复的生命值，1.0 为半颗心。 / HP per heal. 1.0 is half a heart.
   heal-amount: 1.0
 
-# Nourishment mechanics. Upstream makes every food edible while Nourishment is active, even at full
-# hunger. Paper has no Player#canEat hook, so FD lowers the food level by one for the interaction tick
-# and restores it on the next tick; the consumed food still settles through the normal vanilla path.
-# Set false to keep only Nourishment's exhaustion prevention and display.
+# 滋养生效时允许满饥饿值进食。设为 false 仍保留抑制饥饿消耗的效果。
+# Allow eating at full hunger while Nourishment is active. Set false to keep exhaustion prevention alone.
 nourishment-always-eat: true
-
-# Built-in Nourishment food assignments and durations live in the CraftEngine item configuration.
-# Use farmersdelight:nourishment as an on-consume function to add it to another CE food.

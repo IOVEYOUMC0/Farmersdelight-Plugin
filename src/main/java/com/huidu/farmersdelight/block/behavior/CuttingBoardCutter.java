@@ -22,7 +22,10 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Item;
+import com.huidu.farmersdelight.storage.StationDropRecovery;
+import com.huidu.farmersdelight.api.util.ItemDelivery;
+import com.huidu.farmersdelight.api.util.ItemDelivery.Outcome;
+import java.util.ArrayList;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
@@ -73,18 +76,17 @@ final class CuttingBoardCutter {
 
     boolean processCutting(CuttingBoardBlockEntity blockEntity, ItemStack tool, Player player,
                            BlockFace facing, World world, BlockPosKey posKey, boolean toolIsOffhand) {
-        // Wrap the whole cut in the entity monitor so two concurrent tool-right-clicks (different
-        // regions) can't each grab a clone of the same stored item and both drop the recipe's result.
-        // The api experience event is built inside the monitor (so it snapshots the same state it
-        // always did) but handed back here to be dispatched after the monitor is released, so
-        // third-party listener code never runs while this board is locked.
+        // Claim the board before any condition or spawn callback, including same-thread reentry.
+        if (!blockEntity.beginCut()) return false;
         CutReceipt receipt;
-        synchronized (blockEntity) {
-            receipt = processCuttingLocked(blockEntity, tool, player, facing, world, posKey, toolIsOffhand);
+        try {
+            receipt = processReservedCut(blockEntity, tool, player, facing, world, posKey, toolIsOffhand);
+        } finally {
+            blockEntity.endCut();
         }
         if (receipt == null) return false;
         if (receipt.delivered()) {
-            GameplayCounters.record(player.getUniqueId(), "farmersdelight:cutting_board", 1);
+            GameplayCounters.record(player == null ? null : player.getUniqueId(), "farmersdelight:cutting_board", 1);
         }
         if (receipt.experience() != null) {
             Bukkit.getPluginManager().callEvent(receipt.experience());
@@ -94,8 +96,11 @@ final class CuttingBoardCutter {
 
     private record CutReceipt(ProfessionCookingExperienceEvent experience, boolean delivered) {}
 
-    private CutReceipt processCuttingLocked(CuttingBoardBlockEntity blockEntity, ItemStack tool, Player player,
+    private CutReceipt processReservedCut(CuttingBoardBlockEntity blockEntity, ItemStack tool, Player player,
                                             BlockFace facing, World world, BlockPosKey posKey, boolean toolIsOffhand) {
+        long revision = blockEntity.revision();
+        int slot = player == null ? -1 : toolIsOffhand ? 40 : player.getInventory().getHeldItemSlot();
+        ItemStack expectedTool = tool.clone();
         ItemStack storedItem = blockEntity.getStoredItem();
         if (storedItem == null) {
             return null;
@@ -109,23 +114,16 @@ final class CuttingBoardCutter {
             return null;
         }
 
-        if (RecipeConditions.hasConditions()) {
-            Location station = new Location(world, posKey.x(), posKey.y(), posKey.z());
-            if (!RecipeConditions.allMatch(RecipeContext.of(
-                    player, station, List.of(recipeInput), null, tool,
-                    "cutting_board", recipe.getId()))) {
-                return null;
-            }
-        }
+        if (!permitted(player, world, posKey, recipeInput, tool, recipe.getId())) return null;
 
-        Location location = player.getLocation();
+        Location location = player == null ? posKey.toLocation(world).add(0.5, 0.5, 0.5) : player.getLocation();
         int fortuneLevel = tool.getEnchantmentLevel(Enchantment.FORTUNE);
         // Fortune raises the chance of keeping each unit without exceeding the configured result count.
         double fortuneBonus = FORTUNE_BONUS_PER_LEVEL * fortuneLevel;
 
         ItemStack firstResult = null;
         boolean hasPossibleResult = false;
-        boolean delivered = true;
+        List<ItemStack> outputs = new ArrayList<>();
         for (CuttingBoardRecipe.ResultEntry resultEntry : recipe.getResults()) {
             ItemStack configuredResult = resultEntry.item();
             if (configuredResult == null || configuredResult.getType().isAir() || configuredResult.getAmount() <= 0) {
@@ -137,7 +135,7 @@ final class CuttingBoardCutter {
             // and prevent Fortune from increasing the retained portion of a stack.
             int outputAmount = configuredResult.getAmount();
             for (int roll = 0; roll < configuredResult.getAmount(); roll++) {
-                if (ThreadLocalRandom.current().nextDouble() > resultEntry.chance() + fortuneBonus) {
+                if (ThreadLocalRandom.current().nextDouble() >= resultEntry.chance() + fortuneBonus) {
                     outputAmount--;
                 }
             }
@@ -151,7 +149,7 @@ final class CuttingBoardCutter {
                 firstResult = result.clone();
             }
             // A rejected spawn must not suppress the remaining outputs.
-            delivered &= spawnItemEntity(world, posKey, result, facing);
+            outputs.add(result);
         }
 
         if (!hasPossibleResult) {
@@ -159,14 +157,47 @@ final class CuttingBoardCutter {
                     + " matched input=" + formatItem(storedItem)
                     + " tool=" + formatItem(tool)
                     + " but produced no output");
-            player.sendActionBar(I18n.getComponent("messages.cutting_board.no_output", player));
-            player.playSound(location, Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
+            if (player != null) player.sendActionBar(I18n.getComponent("messages.cutting_board.no_output", player));
+            world.playSound(location, Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
             return new CutReceipt(null, false);
         }
 
-        // Constructed here, dispatched by processCutting once the monitor is released. The event
-        // clones its result on construction, so it still carries the pre-decrement stored item — the
-        // same snapshot the immediate call took.
+        if (blockEntity.revision() != revision || blockEntity.isInventoryLocked()
+                || CuttingBoardBlockBehavior.getBlockEntity(world, posKey) != blockEntity
+                || player != null && !expectedTool.equals(player.getInventory().getItem(slot))) return null;
+        boolean carved = blockEntity.isItemCarved();
+        if (storedItem.getAmount() == 1) {
+            blockEntity.clearItem();
+        } else {
+            ItemStack left = storedItem.clone();
+            left.setAmount(left.getAmount() - 1);
+            blockEntity.setStoredItem(left, world, posKey, facing, carved);
+        }
+        CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
+        Drops drops = new Drops();
+        for (ItemStack output : outputs) spawn(world, posKey, output, facing, drops);
+        if (drops.refundable()) {
+            if (blockEntity.revision() == revision + 1 && !blockEntity.isInventoryLocked()
+                    && CuttingBoardBlockBehavior.getBlockEntity(world, posKey) == blockEntity) {
+                blockEntity.setStoredItem(storedItem, world, posKey, facing, carved);
+                CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
+            } else {
+                StationDropRecovery.archiveDelivery(plugin, posKey.toLocation(world), null, recipeInput, 1);
+            }
+            return null;
+        }
+        for (ItemStack missing : drops.review) {
+            StationDropRecovery.archiveDelivery(plugin, posKey.toLocation(world), null, missing, missing.getAmount());
+        }
+        if (player == null) {
+            ToolAttackListener.consumeDurability(tool, location);
+        } else if (player.getGameMode() != GameMode.CREATIVE) {
+            ItemStack live = player.getInventory().getItem(slot);
+            if (expectedTool.equals(live)) ToolAttackListener.consumeDurability(live, location);
+        }
+        if (!drops.review.isEmpty()) return new CutReceipt(null, false);
+        playCuttingFeedback(world, posKey, storedItem, recipe, expectedTool);
+        if (player == null) return new CutReceipt(null, true);
         var experience = new ProfessionCookingExperienceEvent(
                 player.getUniqueId(),
                 player.getName(),
@@ -176,32 +207,14 @@ final class CuttingBoardCutter {
                 posKey.toLocation(world)
         );
 
-        playCuttingFeedback(world, posKey, storedItem, recipe, tool);
-        if (toolIsOffhand) {
-            player.swingOffHand();
-        } else {
-            player.swingMainHand();
-        }
-
-        if (player.getGameMode() != GameMode.CREATIVE) {
-            ToolAttackListener.consumeDurability(tool, player.getLocation());
-        }
-
-        if (storedItem.getAmount() > 1) {
-            storedItem.setAmount(storedItem.getAmount() - 1);
-            blockEntity.setStoredItem(storedItem, world, posKey, facing);
-            CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
-        } else {
-            blockEntity.clearItem();
-            CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
-        }
-
+        if (toolIsOffhand) player.swingOffHand();
+        else player.swingMainHand();
         var advancementManager = plugin.getAdvancementManager();
         if (advancementManager != null) {
             advancementManager.award(player, "use_cutting_board");
         }
 
-        return new CutReceipt(experience, delivered);
+        return new CutReceipt(experience, true);
     }
 
     boolean tryDispenserCut(World world, BlockPosKey posKey, BlockFace facing, ItemStack tool) {
@@ -212,71 +225,27 @@ final class CuttingBoardCutter {
         if (blockEntity == null) {
             return false;
         }
-        boolean delivered = true;
-        // Same monitor the player cut takes, so a dispenser and a player can't both grab a clone of the same
-        // stored item and each drop the recipe result.
-        synchronized (blockEntity) {
-            ItemStack storedItem = blockEntity.getStoredItem();
-            if (storedItem == null || storedItem.getType().isAir()) {
-                return false;
-            }
-            ItemStack recipeInput = storedItem.clone();
-            recipeInput.setAmount(1);
-            CuttingBoardRecipe recipe = plugin.getCuttingBoardRecipes()
-                    .matchRecipe(recipeInput, tool);
-            if (recipe == null) {
-                return false;
-            }
+        return processCutting(blockEntity, tool, null, facing, world, posKey, false);
+    }
 
-            // Output rolling mirrors processCuttingLocked (one roll per output unit; Fortune raises the keep
-            // chance). Kept as its own path so the dispenser cut carries none of the player-side effects
-            // (action bar, swing, advancement, profession experience) that the manual cut adds.
-            double fortuneBonus = FORTUNE_BONUS_PER_LEVEL
-                    * tool.getEnchantmentLevel(Enchantment.FORTUNE);
-            boolean hasPossibleResult = false;
-            for (CuttingBoardRecipe.ResultEntry resultEntry : recipe.getResults()) {
-                ItemStack configuredResult = resultEntry.item();
-                if (configuredResult == null || configuredResult.getType().isAir() || configuredResult.getAmount() <= 0) {
-                    continue;
-                }
-                hasPossibleResult = true;
-                int outputAmount = configuredResult.getAmount();
-                for (int roll = 0; roll < configuredResult.getAmount(); roll++) {
-                    if (ThreadLocalRandom.current().nextDouble() > resultEntry.chance() + fortuneBonus) {
-                        outputAmount--;
-                    }
-                }
-                if (outputAmount <= 0) {
-                    continue;
-                }
-                ItemStack result = configuredResult.clone();
-                result.setAmount(outputAmount);
-                delivered &= spawnItemEntity(world, posKey, result, facing);
-            }
+    static boolean permitted(Player player, World world, BlockPosKey pos, ItemStack input, ItemStack tool, String id) {
+        return !RecipeConditions.hasConditions() || RecipeConditions.allMatch(RecipeContext.of(
+                player, new Location(world, pos.x(), pos.y(), pos.z()), List.of(input), null, tool,
+                "cutting_board", id));
+    }
 
-            Location effectLocation = posKey.toLocation(world).add(0.5, 0.5, 0.5);
-            if (!hasPossibleResult) {
-                world.playSound(effectLocation, Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
-                return true;
-            }
+    static final class Drops {
+        final List<ItemStack> review = new ArrayList<>();
+        boolean committed;
 
-            playCuttingFeedback(world, posKey, storedItem, recipe, tool);
-
-            // A dispenser has no creative exemption, so its tool always takes durability, exactly like a
-            // survival player's. A broken tool is emptied; the caller then clears the dispenser slot.
-            ToolAttackListener.consumeDurability(tool, effectLocation);
-
-            if (storedItem.getAmount() > 1) {
-                storedItem.setAmount(storedItem.getAmount() - 1);
-                blockEntity.setStoredItem(storedItem, world, posKey, facing);
-                CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
-            } else {
-                blockEntity.clearItem();
-                CuttingBoardBlockBehavior.saveBlockEntityData(world, posKey);
-            }
+        void record(ItemStack stack, Outcome outcome) {
+            if (outcome != Outcome.ACCEPTED) review.add(stack);
+            if (outcome != Outcome.REFUSED) committed = true;
         }
-        if (delivered) GameplayCounters.record(null, "farmersdelight:cutting_board", 1);
-        return true;
+
+        boolean refundable() {
+            return !committed && !review.isEmpty();
+        }
     }
 
     private void playCuttingFeedback(World world, BlockPosKey posKey, ItemStack storedItem,
@@ -337,6 +306,12 @@ final class CuttingBoardCutter {
             return false;
         }
 
+        Drops drops = new Drops();
+        spawn(world, posKey, item, facing, drops);
+        return drops.review.isEmpty();
+    }
+
+    private void spawn(World world, BlockPosKey posKey, ItemStack item, BlockFace facing, Drops drops) {
         BlockFace ejectFace = getCounterClockWise(facing);
         double offsetX = ejectFace.getModX() * 0.2;
         double offsetZ = ejectFace.getModZ() * 0.2;
@@ -348,21 +323,14 @@ final class CuttingBoardCutter {
 
         int remaining = item.getAmount();
         int maxStackSize = Math.max(1, item.getMaxStackSize());
-        boolean delivered = true;
+        Vector velocity = new Vector(ejectFace.getModX() * 0.2, 0, ejectFace.getModZ() * 0.2);
         while (remaining > 0) {
             ItemStack droppedStack = item.clone();
             droppedStack.setAmount(Math.min(remaining, maxStackSize));
             remaining -= droppedStack.getAmount();
 
-            Item droppedItem = world.dropItem(location, droppedStack);
-            droppedItem.setVelocity(new Vector(
-                    ejectFace.getModX() * 0.2,
-                    0.0,
-                    ejectFace.getModZ() * 0.2
-            ));
-            delivered &= GameplayCounters.delivered(droppedItem);
+            drops.record(droppedStack, ItemDelivery.spawn(world, location, droppedStack, velocity));
         }
-        return delivered;
     }
 
     private BlockFace getCounterClockWise(BlockFace facing) {

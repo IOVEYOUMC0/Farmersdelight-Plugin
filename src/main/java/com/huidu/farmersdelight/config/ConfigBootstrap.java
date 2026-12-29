@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.i18n.I18n;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -156,7 +157,11 @@ public final class ConfigBootstrap {
             for (ManagedFile file : MANAGED_FILES) {
                 Path path = dataFolder.resolve(file.fileName());
                 if (Files.notExists(path)) {
-                    file.install(plugin, path);
+                    if (configExistedAtStartup && DROPS_FILE.equals(file.fileName())) {
+                        installDropsForUpgrade(plugin, path);
+                    } else {
+                        file.install(plugin, path);
+                    }
                 }
                 // A file that is unreadable (truncated, wrong encoding) is replaced with the bundled copy after
                 // taking a backup, so a broken hand edit cannot take the plugin down on the next start.
@@ -373,6 +378,27 @@ public final class ConfigBootstrap {
         }
     }
 
+    // A server with its own straw table must not acquire all bundled rules before migration.
+    static void installDropsForUpgrade(Plugin plugin, Path target) throws IOException {
+        try {
+            var main = ConfigFileUpdater.readYamlFile(target.resolveSibling("config.yml"));
+            if (!main.isConfigurationSection("drops.straw") && !main.isConfigurationSection("straw-drops")) {
+                ConfigFileUpdater.installBundledResource(plugin, DROPS_FILE, target, false);
+                return;
+            }
+            // Keep the template guidance. migrateLegacyDrops fills the table after key renames and backups.
+            var template = ConfigFileUpdater.readBundledYaml(plugin, DROPS_FILE);
+            if (template == null) throw new IOException("Missing bundled " + DROPS_FILE);
+            var straw = template.getConfigurationSection("straw");
+            if (straw == null) throw new InvalidConfigurationException("Missing bundled straw section");
+            for (String id : straw.getKeys(false)) straw.set(id, null);
+            ConfigFileUpdater.tidy(template);
+            ConfigFileUpdater.writeStringAtomically(target, template.saveToString(), false);
+        } catch (InvalidConfigurationException failure) {
+            throw new IOException("Invalid straw configuration", failure);
+        }
+    }
+
     private boolean migrateLegacyDrops() {
         ConfigurationSection legacy = plugin.getConfig().getConfigurationSection("drops");
         if (legacy == null) {
@@ -399,9 +425,32 @@ public final class ConfigBootstrap {
         // Merged, not replaced: clearing the registry sections first deleted entries the operator had written
         // straight into drops.yml once the very same migration was re-run (a rolled-back config.yml, or a save
         // that had failed while the old section was still in memory).
+        var rules = legacy.getConfigurationSection("straw");
+        // A straw rule is enabled by the key itself. Empty maps have no leaf for copyMissingKeys.
+        if (rules != null) {
+            if (drops.contains("straw", true) && !drops.isConfigurationSection("straw")) {
+                throw new InvalidConfigurationException("Expected a mapping for straw in " + dropsPath);
+            }
+            for (String id : rules.getKeys(false)) {
+                String path = "straw." + id;
+                var rule = rules.getConfigurationSection(id);
+                if (rule != null && rule.getKeys(false).isEmpty() && !drops.contains(path, true)) {
+                    drops.createSection(path);
+                    drops.setComments(path, rules.getComments(id));
+                    drops.setInlineComments(path, rules.getInlineComments(id));
+                }
+            }
+        }
         ConfigFileUpdater.copyMissingKeys(legacy, drops, List.of());
         ConfigFileUpdater.tidy(drops);
         ConfigFileUpdater.writeStringAtomically(dropsPath, drops.saveToString(), true);
+        // Only the one-time migration reads back the file before allowing removal of the source table.
+        if (rules != null && !rules.getKeys(false).isEmpty()) {
+            var saved = ConfigFileUpdater.readYamlFile(dropsPath).getConfigurationSection("straw");
+            if (saved == null || !saved.getKeys(false).containsAll(rules.getKeys(false))) {
+                throw new IOException("Incomplete straw migration to " + dropsPath);
+            }
+        }
     }
 
     private boolean migrateLegacyWorldData() {

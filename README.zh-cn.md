@@ -34,6 +34,14 @@ FarmersDelight 是基于 CraftEngine 的 Farmer's Delight Paper/Folia 移植插�
 
 Expanded Delight 仍在移植，不属于已发布附属。
 
+## 查食物与备料
+
+拿着原料执行 `/fd info` 查看用途，空手对准工作站或作物可检查状态。用 `/fd effects farmersdelight:nourishment` 查找能提供滋养的料理。解锁牛肉炖后，用 `/fd recipe view pot beef_stew` 查看配方，或用 `/fd recipe share pot beef_stew` 私下预览分享卡片。末尾加在线玩家名可定向发送。完整填充厨锅后，本次在线期间可点“再做一次”。
+
+服主可在 `config.yml` 中分别开启默认关闭的 `food-collection`、`recipe-planner` 和 `recipe-tracking`。用 `/fd collection` 浏览品尝记录，`/fd recipe plan pot beef_stew 8` 规划八份牛肉炖，`/fd track pot beef_stew` 追踪材料。规划不会扣除背包物品。
+
+附属可用 `FarmersDelightApi.get().hasFeature(...)` 探测 `food-information`、`ingredient-protection` 和 `recipe-planning`。查询已发布的食物快照前先检查 `FoodRegistry.ready()`。
+
 ## 运行要求
 
 - Paper 或 Folia 1.21.5 及以上
@@ -44,7 +52,13 @@ Expanded Delight 仍在移植，不属于已发布附属。
 正式 JAR 不再内置 SQLite JDBC。Paper、Folia 及受支持的分支服务端提供配方发现和玩法统计所需的驱动。
 验证首次建库、完整停服和重启时请保留服务端运行环境。
 
-先安装 CraftEngine，再将 FarmersDelight 放入 `plugins/`。修改插件配置后使用 `/fd reload`，修改 CraftEngine 资源后使用 `/ce reload`。
+### 第一次配置
+
+1. 安装 CraftEngine，将 FarmersDelight JAR 放入 `plugins/` 后完整启动服务器。保留默认值即可用 `/fd recipe` 浏览配方。
+2. 在 `plugins/FarmersDelight/` 中按需修改[主配置](src/main/resources/config.yml)。例如在 `recipe-search` 下把 `enabled` 改为 `true`，执行 `/fd reload config`，用 `/fd recipe search board carrot` 验证搜索。
+3. 布局改 `gui.yml`，效果和图标改 `buff-config.yml`，配方改 `recipes/`。各文件的生效命令、需要重启的项目和旧服升级说明见[服主配置速查](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/zh-cn/first-config.md)。
+
+### 附属和客户端
 
 附属作者应在启用阶段用 `FarmersDelightAddons.register` 声明最低 FD API 修订与所需能力，先探测 `addon-descriptions`。注册按插件实例归属的交易或刀具掉落前检查 `owned-addon-registrations`，提供 `DebugToolExtension.metrics()` 前检查 `addon-stats-snapshot`，使用小数偏移或行列图标前检查 `font-components`。
 
@@ -57,6 +71,12 @@ Expanded Delight 仍在移植，不属于已发布附属。
 本地已在 Paper 26.4 build 71、Paper 26.4.1 build 81 和 Purpur 26.3 build 2660 上使用 CE 26.12 做隔离服启动、工作站复制、异步快照保存和重启读回检查。资源离线解析、CraftEngine Bukkit/Bedrock/Geyser 扩展构建均通过。
 
 Java 26.2 简体中文客户端在隔离 Folia 服加载生成的资源包后，用“胡萝卜”搜到了牛肉炖，已验证收藏、打开详情、返回列表和清空前的确认提示。另一次 Geyser 测试仅确认服务端加载了转换包。基岩版玩家进服与渲染、其余 HUD 和动画效果、Folia 跨区域交互和高负载表现仍待实测。
+
+### 工作站交付与人工核账
+
+砧板手切和发射器都检查配方条件。发射器上下文的玩家为空。所有命中产物明确拒收时，原料退回原板，原板被替换或占用时留档。概率未命中仍按一次切割处理。部分交付或结果未决会消耗该份原料，不重复产出，不发完整交付奖励。
+
+手持煎锅、烤串按原槽补偿。厨锅余物单独核账，不重做已结算的整锅。检查插件数据目录的 `station-drop-recovery/` 时，先核对位置、玩家、库存和落物再决定补发。归档可能记录结果未决的物品，切勿直接批量返还。
 
 ## 文档
 

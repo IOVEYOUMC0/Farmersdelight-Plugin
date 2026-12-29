@@ -91,6 +91,12 @@ public final class SoundUtils {
      */
     public static void playWithin(SchedulerAdapter scheduler, World world, List<Player> viewers, Location location,
                                   double distanceSquared, String soundKey, Sound fallback, float volume, float pitch) {
+        playWithin(scheduler, world, viewers, location, distanceSquared, soundKey, fallback, volume, pitch, null);
+    }
+
+    public static void playWithin(SchedulerAdapter scheduler, World world, List<Player> viewers, Location location,
+                                  double distanceSquared, String soundKey, Sound fallback, float volume, float pitch,
+                                  com.huidu.farmersdelight.manager.StationEffects budget) {
         if (viewers.isEmpty() || location == null) {
             return;
         }
@@ -106,6 +112,8 @@ public final class SoundUtils {
                 packet = viewer -> viewer.playSound(location, soundName, SoundCategory.BLOCKS, volume, pitch);
             }
         }
+        if (budget != null) packet = budget.filter(location, 0,
+                com.huidu.farmersdelight.manager.StationEffects.SoundGroup.POT, packet);
         ManagerSupport.runForViewerWithin(scheduler, world, viewers, location, distanceSquared, packet);
     }
 

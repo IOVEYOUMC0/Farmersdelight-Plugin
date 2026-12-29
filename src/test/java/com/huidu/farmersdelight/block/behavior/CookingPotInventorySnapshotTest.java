@@ -60,6 +60,62 @@ class CookingPotInventorySnapshotTest {
     }
 
     @Test
+    void recordedFillChecksTheOffhandAndRestoresStorageIfItsWriteIsRejected() {
+        long version = transferPot.getInventoryVersion();
+        ItemStack[] next = transferPot.getInventory();
+        next[0] = new StubStack(1);
+        next[1] = new StubStack(1, Material.APPLE);
+        before[1] = new StubStack(1, Material.APPLE);
+        after[1] = null;
+        storage[1] = new StubStack(1, Material.WHEAT);
+        assertEquals(false, commit(version, next, (slot, value) -> {
+            throw new AssertionError("a different offhand item invalidates the entire plan");
+        }));
+        storage[1] = before[1].clone();
+        assertEquals(false, commit(version, next, (slot, value) -> {
+            if (slot == 0) storage[slot] = value;
+        }));
+        assertEquals(2, storage[0].getAmount());
+        assertEquals(Material.APPLE, storage[1].getType());
+        assertNull(transferPot.getInventorySlot(0));
+        assertNull(transferPot.getInventorySlot(1));
+        assertEquals(version, transferPot.getInventoryVersion());
+        assertEquals(true, commit(version, next, (slot, value) -> storage[slot] = value));
+        assertEquals(1, storage[0].getAmount());
+        assertNull(storage[1]);
+        assertEquals(Material.APPLE, transferPot.getInventorySlot(1).getType());
+    }
+
+    @Test
+    void creativeRecordedFillStillRequiresEveryUnitAndNeverReplacesExistingItems() {
+        long version = transferPot.getInventoryVersion();
+        var next = transferPot.getInventory();
+        next[0] = new StubStack(1);
+        next[1] = new StubStack(1);
+        after[1] = null;
+        java.util.function.BiConsumer<Integer, ItemStack> noWrite = (slot, value) -> {
+            throw new AssertionError("a creative copy cannot write the inventory");
+        };
+        // Only one unit was accounted for, even though the proposed pot contains two.
+        assertEquals(false, CookingPotTransfer.commit(transferPot, version, next, before, after,
+                64, slot -> storage[slot], noWrite, true));
+        after[0] = null;
+        storage[0] = new StubStack(2, Material.APPLE);
+        assertEquals(false, CookingPotTransfer.commit(transferPot, version, next, before, after,
+                64, slot -> storage[slot], noWrite, true));
+        storage[0] = before[0].clone();
+        assertEquals(true, CookingPotTransfer.commit(transferPot, version, next, before, after,
+                64, slot -> storage[slot], noWrite, true));
+        assertEquals(2, storage[0].getAmount());
+        assertEquals(1, transferPot.getInventorySlot(0).getAmount());
+        assertEquals(1, transferPot.getInventorySlot(1).getAmount());
+        next[0] = new StubStack(3);
+        assertEquals(false, CookingPotTransfer.commit(transferPot, transferPot.getInventoryVersion(), next,
+                before, after, 64, slot -> storage[slot], noWrite, true));
+        assertEquals(1, transferPot.getInventorySlot(0).getAmount());
+    }
+
+    @Test
     void successfulExchangeIsDetachedAndCannotBeReplayed() {
         ItemStack[] next = prepare();
         long version = transferPot.getInventoryVersion();

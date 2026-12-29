@@ -22,6 +22,15 @@ public interface ViewableRecipe {
 
     ItemStack result();
 
+    /**
+     * Opt in only for recipes fully described by their fixed, consumed inputs and guaranteed
+     * result (including stack sizes). Display-only recipes can be estimated but are never
+     * used as deterministic intermediate products.
+     */
+    default boolean deterministicPlanning() {
+        return false;
+    }
+
     default List<Component> infoLines(Player viewer) {
         return List.of();
     }

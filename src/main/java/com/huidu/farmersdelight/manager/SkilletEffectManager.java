@@ -156,14 +156,14 @@ public class SkilletEffectManager {
         double py = location.getY() + smokeYOffset;
         double pz = location.getZ() + 0.5;
         ManagerSupport.runForViewerWithin(plugin.scheduler(), world, viewers, location, effectViewerDistanceSquared,
-                viewer -> viewer.spawnParticle(smokeParticle, px, py, pz,
-                        smokeCount, smokeOffsetX, smokeOffsetY, smokeOffsetZ, smokeSpeed, null, false));
+                plugin.stationEffects().filter(location, smokeCount, null, viewer -> viewer.spawnParticle(smokeParticle, px, py, pz,
+                        smokeCount, smokeOffsetX, smokeOffsetY, smokeOffsetZ, smokeSpeed, null, false)));
     }
 
     private void playSizzle(World world, List<Player> viewers, Location location, String soundKey) {
         ManagerSupport.runForViewerWithin(plugin.scheduler(), world, viewers, location, effectViewerDistanceSquared,
-                viewer -> SoundUtils.play(null, List.of(viewer), location, soundKey,
-                        Sound.BLOCK_CAMPFIRE_CRACKLE, sizzleVolume, sizzlePitch));
+                plugin.stationEffects().filter(location, 0, StationEffects.SoundGroup.FRY, viewer -> SoundUtils.play(null, List.of(viewer), location, soundKey,
+                        Sound.BLOCK_CAMPFIRE_CRACKLE, sizzleVolume, sizzlePitch)));
     }
 
     // Resolves the sizzle sound from the already-fetched carrier state, avoiding a second CE custom-state

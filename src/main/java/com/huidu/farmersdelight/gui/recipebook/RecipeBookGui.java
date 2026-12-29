@@ -12,6 +12,7 @@ import com.huidu.farmersdelight.api.recipe.ViewableRecipe;
 import com.huidu.farmersdelight.config.RecipeModules;
 import com.huidu.farmersdelight.gui.GuiConfig;
 import com.huidu.farmersdelight.gui.GuiPaging;
+import com.huidu.farmersdelight.gui.RecipeActions;
 import com.huidu.farmersdelight.gui.RecipePage;
 import com.huidu.farmersdelight.gui.RecipeViewGui;
 import com.huidu.farmersdelight.i18n.I18n;
@@ -31,8 +32,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -44,11 +46,11 @@ public final class RecipeBookGui implements InventoryHolder {
 
     private static volatile RecipeBookGuiConfig cachedConfig;
 
-    // book instance instead of on every click on a jump icon.
-
     private final FarmersDelightPlugin plugin = FarmersDelightPlugin.getInstance();
+    private final long revision = currentRevision();
+    private final RecipeActions actions = new RecipeActions();
     private View view = View.MENU;
-    private RecipeType type;
+    private Registration registration;
     private String recipeId;
     private int page;
     private RecipeFiller filler;
@@ -73,9 +75,22 @@ public final class RecipeBookGui implements InventoryHolder {
     // backs out to the recipe it was opened from, and back chains through multi-hop jumps. Empty history keeps
     // the original terminal behavior (list back to menu/station, menu back closes). Touched only inside
     // handleClick, which runs single-threaded per viewer, so the plain ArrayDeque needs no synchronization.
+    private static final int MAX_HISTORY = 64;
     private final Deque<ViewState> history = new ArrayDeque<>();
 
-    private record ViewState(View view, RecipeType type, String recipeId, int page) {
+    // An open book must neither retain an old addon type nor adopt its replacement under the same ID.
+    record Registration(String id, WeakReference<RecipeType> reference) {
+        Registration(RecipeType type) {
+            this(type.id(), new WeakReference<>(type));
+        }
+
+        RecipeType resolve() {
+            RecipeType registered = FarmersDelightApi.get().recipeType(id);
+            return registered != null && registered == reference.get() ? registered : null;
+        }
+    }
+
+    private record ViewState(View view, Registration registration, String recipeId, int page) {
     }
 
     // The resource-pack animated item advances client-side; the server places it once per detail open.
@@ -261,7 +276,7 @@ public final class RecipeBookGui implements InventoryHolder {
     }
 
     RecipeType type() {
-        return type;
+        return registration == null ? null : registration.resolve();
     }
 
     int page() {
@@ -275,7 +290,7 @@ public final class RecipeBookGui implements InventoryHolder {
 
     void drawMenu() {
         view = View.MENU;
-        type = null;
+        registration = null;
         recipeId = null;
         progressSlots = List.of();
         RecipeBookGuiConfig.ViewConfig cfg = config().menu();
@@ -336,6 +351,18 @@ public final class RecipeBookGui implements InventoryHolder {
         return plugin == null ? null : plugin.getRecipeDiscoveryManager();
     }
 
+    private long currentRevision() {
+        RecipeDiscoveryManager discovery = discovery();
+        return discovery == null ? -1 : discovery.revision();
+    }
+
+    private boolean current(Player player, View requested, RecipeType resolved) {
+        if (player != viewer || !player.isOnline()) return false;
+        if (revision == currentRevision() && (requested == View.MENU || resolved != null)) return true;
+        player.closeInventory();
+        return false;
+    }
+
     private boolean isLocked(RecipeDiscoveryManager discovery, RecipeType target, ViewableRecipe recipe) {
         return discovery != null && discovery.isEnabled() && viewer != null
                 && !discovery.isUnlocked(viewer.getUniqueId(), target.id(), recipe.id());
@@ -347,15 +374,18 @@ public final class RecipeBookGui implements InventoryHolder {
 
     void drawList(RecipeType target, int targetPage) {
         view = View.LIST;
-        type = target;
+        Registration request = new Registration(target);
+        registration = request;
         recipeId = null;
         progressSlots = List.of();
         RenderSpec spec = listSpec(target);
         List<Integer> recipeSlots = spec.slotsByType("recipe");
         int pageSize = Math.max(1, recipeSlots.size());
         boolean ready = displayed.begin(plugin, viewer, this, () -> {
-            if (view == View.LIST && target == type) {
-                drawList(target, page);
+            if (view == View.LIST && request == registration) {
+                RecipeType resolved = request.resolve();
+                if (!current(viewer, view, resolved)) return;
+                drawList(resolved, page);
                 viewer.openInventory(inventory);
             }
         });
@@ -405,7 +435,7 @@ public final class RecipeBookGui implements InventoryHolder {
 
     void drawDetail(RecipeType target, String id, Player viewer) {
         view = View.DETAIL;
-        type = target;
+        registration = new Registration(target);
         recipeId = id;
         RenderSpec spec = detailSpec(target);
         ViewableRecipe recipe = target.recipe(id);
@@ -447,6 +477,8 @@ public final class RecipeBookGui implements InventoryHolder {
                 placeButton(spec, "fill");
             }
         }
+        var background = spec.slotsByType("background");
+        actions.draw(plugin, viewer, inventory, background::contains, new JumpTarget(target.id(), id));
         // Animated progress bar: the client-side item is placed once in every "progress" slot.
         progressSlots = spec.slotsByType("progress");
         if (!progressSlots.isEmpty()) {
@@ -502,21 +534,28 @@ public final class RecipeBookGui implements InventoryHolder {
     }
 
     private ViewState snapshot() {
-        return new ViewState(view, type, recipeId, page);
+        return new ViewState(view, registration, recipeId, page);
+    }
+
+    private void remember() {
+        if (history.size() >= MAX_HISTORY) history.removeLast();
+        history.push(snapshot());
     }
 
     private void restore(ViewState state, Player player) {
+        RecipeType resolved = state.registration() == null ? null : state.registration().resolve();
+        if (!current(player, state.view(), resolved)) return;
         switch (state.view()) {
             case MENU -> drawMenu();
-            case LIST -> drawList(state.type(), state.page());
-            case DETAIL -> drawDetail(state.type(), state.recipeId(), player);
+            case LIST -> drawList(resolved, state.page());
+            case DETAIL -> drawDetail(resolved, state.recipeId(), player);
         }
+        player.openInventory(inventory);
     }
 
-    private void back(Player player) {
+    private void back(Player player, RecipeType type) {
         if (!history.isEmpty()) {
             restore(history.pop(), player);
-            player.openInventory(inventory);
             return;
         }
         switch (view) {
@@ -551,7 +590,7 @@ public final class RecipeBookGui implements InventoryHolder {
         }
     }
 
-    private void tryJump(Player player, RenderSpec cfg, int rawSlot) {
+    private void tryJump(Player player, RecipeType type, RenderSpec cfg, int rawSlot) {
         // Jump icons come from the recipe layout; the config switch decides whether they act.
         if (plugin == null || !plugin.getConfigBoolean(true, "recipe-navigation.jumps")) {
             return;
@@ -569,7 +608,7 @@ public final class RecipeBookGui implements InventoryHolder {
             if (targetType == null || targetType.recipe(target.recipeId()) == null) {
                 return; // target unregistered/removed -> ignore the click
             }
-            history.push(snapshot());
+            remember();
             drawDetail(targetType, target.recipeId(), player);
             player.openInventory(inventory);
             return;
@@ -585,17 +624,13 @@ public final class RecipeBookGui implements InventoryHolder {
             }
             RecipeType targetType = api.recipeType(target.typeId());
             if (targetType != null && targetType.recipe(target.recipeId()) != null) {
-                history.push(snapshot());
+                remember();
                 drawDetail(targetType, target.recipeId(), player);
                 player.openInventory(inventory);
                 return;
             }
             ViewState returnState = snapshot();
-            if (RecipeViewGui.openLinkedRecipe(player, target, () -> {
-                viewer = player;
-                restore(returnState, player);
-                player.openInventory(inventory);
-            })) {
+            if (RecipeViewGui.openLinkedRecipe(player, target, () -> restore(returnState, player))) {
                 return;
             }
         }
@@ -659,13 +694,15 @@ public final class RecipeBookGui implements InventoryHolder {
     }
 
     void handleClick(Player player, int rawSlot, boolean shiftClick) {
-        this.viewer = player;
+        if (player != viewer || player.getOpenInventory().getTopInventory() != inventory) return;
+        RecipeType type = type();
+        if (!current(player, view, type)) return;
         RecipeBookGuiConfig config = config();
         switch (view) {
             case MENU -> {
                 RecipeBookGuiConfig.ViewConfig cfg = config.menu();
                 if (rawSlot == cfg.firstSlotByType("back")) {
-                    back(player);
+                    back(player, type);
                     return;
                 }
                 int index = cfg.slotsByType("category").indexOf(rawSlot);
@@ -674,7 +711,7 @@ public final class RecipeBookGui implements InventoryHolder {
                 }
                 List<RecipeType> types = FarmersDelightApi.get().recipeTypes();
                 if (index < types.size()) {
-                    history.push(snapshot());
+                    remember();
                     drawList(types.get(index), 0);
                     player.openInventory(inventory);
                 }
@@ -687,7 +724,7 @@ public final class RecipeBookGui implements InventoryHolder {
                 }
                 RenderSpec cfg = listSpec(type);
                 if (rawSlot == cfg.firstSlotByType("back")) {
-                    back(player);
+                    back(player, type);
                 } else if (rawSlot == cfg.firstSlotByType("prev_page")) {
                     drawList(type, page - 1);
                     player.openInventory(inventory);
@@ -717,7 +754,7 @@ public final class RecipeBookGui implements InventoryHolder {
                         }
                         ViewableRecipe clicked = recipes.get(index);
                         if (!isLocked(discovery(), type, clicked)) {
-                            history.push(snapshot());
+                            remember();
                             drawDetail(type, clicked.id(), player);
                             player.openInventory(inventory);
                         }
@@ -725,16 +762,17 @@ public final class RecipeBookGui implements InventoryHolder {
                 }
             }
             case DETAIL -> {
+                if (!shiftClick && actions.click(plugin, player, inventory, rawSlot)) return;
                 RenderSpec cfg = detailSpec(type);
                 if (rawSlot == cfg.firstSlotByType("back")) {
-                    back(player);
+                    back(player, type);
                 } else if (rawSlot == cfg.firstSlotByType("fill") && filler != null) {
                     ViewableRecipe recipe = type.recipe(recipeId);
                     if (recipe != null && !isLocked(discovery(), type, recipe)) {
                         applyFillOutcome(player, filler.fillDetailed(player, recipe, shiftClick), cfg);
                     }
                 } else {
-                    tryJump(player, cfg, rawSlot);
+                    tryJump(player, type, cfg, rawSlot);
                 }
             }
         }

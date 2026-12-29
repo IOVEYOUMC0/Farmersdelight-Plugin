@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Client pack keys are not necessarily registered with the server's translator. */
-final class BuffPackNames {
+public final class BuffPackNames {
     // Weak keys and string-only values let the JVM release a disabled provider's class loader.
     private static final Map<ClassLoader, Map<String, Map<String, String>>> PACKS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -27,9 +27,16 @@ final class BuffPackNames {
         if (separator < 1) return "";
         String namespace = id.substring(0, separator);
         if (!namespace.matches("[a-z0-9_-][a-z0-9_.-]*")) return "";
-        String language = locale.toLowerCase(Locale.ROOT).startsWith("zh") ? "zh_cn" : "en_us";
+        return lookup(buff.getClass(), namespace, key, locale);
+    }
+
+    public static String bundled(String key, String locale) {
+        return lookup(BuffPackNames.class, "farmersdelight", key, locale);
+    }
+
+    private static String lookup(Class<?> provider, String namespace, String key, String locale) {
+        String language = locale != null && locale.toLowerCase(Locale.ROOT).startsWith("zh") ? "zh_cn" : "en_us";
         String path = "/craftengine/" + namespace + "/resourcepack/assets/" + namespace + "/lang/" + language + ".json";
-        Class<?> provider = buff.getClass();
         var files = PACKS.computeIfAbsent(provider.getClassLoader(), ignored -> new ConcurrentHashMap<>());
         return files.computeIfAbsent(path, file -> read(provider, file)).getOrDefault(key, "");
     }

@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -49,6 +51,7 @@ public final class StatisticsService implements AutoCloseable {
     private volatile Thread worker;
     private volatile boolean ready;
     private volatile boolean closed;
+    private volatile boolean paused;
 
     // Hot values already include every accepted increment, including writes awaiting acknowledgement.
     // The monitor only guards memory, scheduling and the transition to closed.
@@ -56,6 +59,7 @@ public final class StatisticsService implements AutoCloseable {
     private final LinkedHashMap<UUID, String> names = new LinkedHashMap<>();
     private final Map<Counter, CompletableFuture<Long>> loading = new HashMap<>();
     private Map<Counter, Long> pending = new HashMap<>();
+    private final Map<UUID, Set<Counter>> pendingFoods = new HashMap<>();
     private ScheduledFuture<?> timer;
     private int queued;
     private boolean overflow;
@@ -96,17 +100,50 @@ public final class StatisticsService implements AutoCloseable {
     public synchronized void setFlushSeconds(int seconds) {
         if (closed) return;
         if (timer != null) timer.cancel(false);
+        if (paused) {
+            paused = false;
+            executor.execute(this::periodicFlush);
+        }
         int period = Math.max(1, seconds);
         timer = executor.scheduleWithFixedDelay(this::periodicFlush, period, period, TimeUnit.SECONDS);
     }
 
+    /** Stop polling after the last enabled consumer leaves. Only failed saves require a retry. */
+    synchronized void pause(int retrySeconds) {
+        if (closed || paused) return;
+        paused = true;
+        timer.cancel(false);
+        executor.execute(() -> flushPaused(Math.max(1, retrySeconds)));
+    }
+
+    private void flushPaused(int retrySeconds) {
+        if (!paused || closed) return;
+        periodicFlush();
+        synchronized (this) {
+            if (!paused || closed) return;
+            cache.clear();
+            names.clear();
+            rankings.clear();
+            if (!ready && (inFlight != null || !pending.isEmpty())) {
+                timer = executor.schedule(() -> flushPaused(retrySeconds), retrySeconds, TimeUnit.SECONDS);
+                return;
+            }
+            ready = false;
+        }
+        try {
+            store.close();
+        } catch (SQLException failure) {
+            unavailable(failure);
+        }
+    }
+
     public boolean ready() {
-        return ready && !closed;
+        return ready && !closed && !paused;
     }
 
     /** A null player is a global-only increment. Each detail also increments its metric total. */
     public synchronized boolean record(@Nullable UUID player, String key, String detail, long amount) {
-        if (closed || !valid(key, detail) || amount <= 0) return false;
+        if (closed || paused || !valid(key, detail) || amount <= 0) return false;
         Counter total = new Counter(null, key, "");
         Counter item = detail.isEmpty() ? null : new Counter(null, key, detail);
         Counter personal = player == null ? null : new Counter(player, key, "");
@@ -120,6 +157,9 @@ public final class StatisticsService implements AutoCloseable {
         increment(item, amount);
         increment(personal, amount);
         increment(personalItem, amount);
+        if (personalItem != null && TasteHistory.METRIC.equals(key)) {
+            pendingFoods.computeIfAbsent(player, ignored -> new HashSet<>()).add(personalItem);
+        }
         if (player != null && !rankings.isEmpty()) {
             invalidate(key, "");
             if (!detail.isEmpty()) invalidate(key, detail);
@@ -141,7 +181,7 @@ public final class StatisticsService implements AutoCloseable {
         cache.computeIfPresent(counter, (ignored, value) -> sum(value, amount));
     }
 
-    private static long sum(long total, long delta) {
+    static long sum(long total, long delta) {
         return Math.min(total, Long.MAX_VALUE - delta) + delta;
     }
 
@@ -222,6 +262,19 @@ public final class StatisticsService implements AutoCloseable {
             }
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    synchronized CompletableFuture<Map<String, Long>> foods(UUID player) {
+        return reply(submit(() -> {
+            acknowledge();
+            var values = store.foods(player);
+            synchronized (this) {
+                for (Counter counter : pendingFoods.getOrDefault(player, Set.of())) {
+                    values.merge(counter.detail(), pending.get(counter), StatisticsService::sum);
+                }
+            }
+            return Map.copyOf(values);
+        }), replies);
     }
 
     // Only names observed on join while collecting. Never request offline profiles from a HUD.
@@ -398,6 +451,7 @@ public final class StatisticsService implements AutoCloseable {
             warn = overflow;
             overflow = false;
             batch = pending;
+            pendingFoods.clear();
             if (!batch.isEmpty()) pending = new HashMap<>();
         }
         if (!batch.isEmpty()) inFlight = new Batch(UUID.randomUUID(), batch);
@@ -460,8 +514,10 @@ public final class StatisticsService implements AutoCloseable {
     private void drain() {
         for (int attempt = 1; attempt <= 3; attempt++) {
             try {
-                initialize();
-                flush();
+                if (!paused || inFlight != null || !pending.isEmpty()) {
+                    initialize();
+                    flush();
+                }
                 store.close();
                 return;
             } catch (Exception | LinkageError failure) {

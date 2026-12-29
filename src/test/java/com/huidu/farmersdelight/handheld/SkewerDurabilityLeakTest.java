@@ -349,6 +349,9 @@ class SkewerDurabilityLeakTest {
         }
 
         @Override
+        public boolean isEmpty() { return amount <= 0; }
+
+        @Override
         public SlotStack clone() {
             return new SlotStack(kind, amount);
         }
@@ -423,7 +426,7 @@ class SkewerDurabilityLeakTest {
                             added.add(((ItemStack[]) args[0])[0]);
                             yield new HashMap<Integer, ItemStack>();
                         }
-                        case "getContents" -> {
+                        case "getStorageContents", "getContents" -> {
                             ItemStack[] copy = new ItemStack[41];
                             for (Map.Entry<Integer, ItemStack> entry : slots.entrySet()) {
                                 if (entry.getKey() >= 0 && entry.getKey() < copy.length) {

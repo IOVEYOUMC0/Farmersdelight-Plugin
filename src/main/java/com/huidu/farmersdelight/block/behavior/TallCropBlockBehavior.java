@@ -324,6 +324,10 @@ public class TallCropBlockBehavior extends FarmersDelightBlockBehavior implement
         return config.extraPlantingItems();
     }
 
+    public boolean acceptsBoneMeal() { return config.isBoneMealTarget(); }
+    public double naturalGrowthSpeed() { return config.growSpeed(); }
+    public int minimumGrowLight() { return config.minGrowLight(); }
+
     public int getMaxAgeLower() {
         return config.maxAgeLower();
     }

@@ -46,6 +46,13 @@ public final class HandCookedSkewerService {
      * the conversion); false when the session is still running or the player has none.
      */
     public boolean tick(UUID player) {
+        if (!advance(player)) return false;
+        onCooked.accept(player);
+        return true;
+    }
+
+    // The session owner detaches its matching hand before running callbacks outside the lifecycle lock.
+    boolean advance(UUID player) {
         if (player == null) {
             return false;
         }
@@ -56,7 +63,6 @@ public final class HandCookedSkewerService {
         if (left <= 1) {
             // Clear the session first: a conversion that throws must not leave a stuck session behind.
             remaining.remove(player);
-            onCooked.accept(player);
             return true;
         }
         remaining.put(player, left - 1);

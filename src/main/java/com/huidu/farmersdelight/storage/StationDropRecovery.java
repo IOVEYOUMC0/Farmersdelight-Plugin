@@ -61,6 +61,22 @@ public final class StationDropRecovery {
         }, 1L, () -> plugin.getLogger().warning("Deferred station drops remain in " + record));
     }
 
+    public static void archiveDelivery(FarmersDelightPlugin plugin, Location at, UUID player, ItemStack item, int amount) {
+        String message = "Check delivery to " + player + " at " + at + ", outstanding " + amount + "x " + item.getType();
+        if (plugin == null || amount <= 0) {
+            org.bukkit.Bukkit.getLogger().severe(message);
+            return;
+        }
+        try {
+            ItemStack unpaid = item.clone();
+            unpaid.setAmount(amount);
+            Path record = write(plugin, at, "_" + player + ITEMS, ItemStack.serializeItemsAsBytes(List.of(unpaid)));
+            plugin.getLogger().warning(message + ". Inspect " + record);
+        } catch (IOException | RuntimeException | LinkageError failure) {
+            plugin.getLogger().log(Level.SEVERE, message + ". Could not archive delivery", failure);
+        }
+    }
+
     public static void archivePot(FarmersDelightPlugin plugin, Location location, CompoundTag data) {
         archiveNbt(plugin, location, data, POT, "cooking pot");
     }

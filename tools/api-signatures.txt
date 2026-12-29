@@ -193,12 +193,14 @@ member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static Custom
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static CustomBuff clearOne(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static List<CustomBuff>activeBuffs(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static List<CustomBuff>all()
+member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static Runnable restoreOnJoin(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static boolean apply(Player player, String id, int level, int durationSeconds)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static boolean clear(Player player, String id)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static boolean isSystemEnabled()
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static boolean syncState(Player player, CustomBuff buff)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static boolean syncState(Player player, String buffId)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static int clearAll(Player player)
+member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void cancelRetry(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void forget(Player player)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void register(CustomBuff buff)
 member|com.huidu.farmersdelight.api.buff.CustomBuffRegistry|public static void restoreAll(Player player)
@@ -536,6 +538,26 @@ member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public String get
 member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public UUID getPlayerId()
 member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public long getIncrement()
 member|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public static HandlerList getHandlerList()
+member|com.huidu.farmersdelight.api.food.FoodProfile|public String namespace()
+member|com.huidu.farmersdelight.api.food.FoodProfile|public static FoodProfile describe(String id, String category, String description, List<FoodEffectInfo>effects)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static Boolean tracked(String id)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static List<String>byEffect(String id)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static List<String>byStation(String id)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static Map<String, Category>categories()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static Map<String, Effect>effects()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static Map<String, FoodProfile>foods()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static Optional<FoodProfile>find(String id)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static boolean ready()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static boolean register(Plugin owner, FoodProfile food)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static boolean registerCategory(Plugin owner, Category category)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static boolean registerEffect(Plugin owner, Effect effect)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static synchronized Declarations declarations()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static synchronized boolean publish(long generation, Snapshot result)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static synchronized void bind(Runnable action)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static synchronized void bind(Runnable action, Map<String, FoodProfile>overrides)
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static synchronized void clear()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static void refresh()
+member|com.huidu.farmersdelight.api.food.FoodRegistry|public static void unregister(Plugin owner)
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public GuiLayout layout()
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public ItemStack stored(int storeIndex)
 member|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public Object storeLock()
@@ -701,9 +723,18 @@ member|com.huidu.farmersdelight.api.recipe.FarmersDelightRecipes|public static b
 member|com.huidu.farmersdelight.api.recipe.FarmersDelightRecipes|public static boolean matchesCookingPot(List<ItemStack>inputs, ItemStack container)
 member|com.huidu.farmersdelight.api.recipe.IngredientMatchMemo|public boolean test(Slot slot, Ingredient ingredient)
 member|com.huidu.farmersdelight.api.recipe.IngredientMatchMemo|public static<Slot, Ingredient>IngredientMatchMemo<Slot, Ingredient>of(BiPredicate<Slot, Ingredient>matcher, Function<Ingredient, String>keyFunction)
+member|com.huidu.farmersdelight.api.recipe.IngredientMatching.Amounts|public Amounts(List<Integer>amounts, List<List<Integer>>acceptedSlots)
+member|com.huidu.farmersdelight.api.recipe.IngredientMatching.Amounts|public int assigned(int row, int slot)
+member|com.huidu.farmersdelight.api.recipe.IngredientMatching.Amounts|public int reserve(int row)
+member|com.huidu.farmersdelight.api.recipe.IngredientMatching.Amounts|public int take(int row, int amount)
 member|com.huidu.farmersdelight.api.recipe.IngredientMatching|public static<Slot, Ingredient>boolean containsIngredients(List<Ingredient>required, List<Slot>slots, BiPredicate<Slot, Ingredient>matcher, ToIntFunction<Slot>initialAmount)
 member|com.huidu.farmersdelight.api.recipe.IngredientMatching|public static<Slot, Ingredient>boolean matchesIngredients(List<Ingredient>required, List<Slot>slots, boolean exactSlots, BiPredicate<Slot, Ingredient>matcher, ToIntFunction<Slot>initialAmount)
 member|com.huidu.farmersdelight.api.recipe.IngredientMatching|public static<Slot, Ingredient>int[] assignIngredients(List<Ingredient>required, List<Slot>slots, BiPredicate<Slot, Ingredient>matcher, ToIntFunction<Slot>initialAmount)
+member|com.huidu.farmersdelight.api.recipe.IngredientMatching|public static<Slot, Ingredient>int[] assignIngredients(List<Ingredient>required, List<Slot>slots, BiPredicate<Slot, Ingredient>matcher, ToIntFunction<Slot>initialAmount, BiPredicate<Slot, Ingredient>preferred)
+member|com.huidu.farmersdelight.api.recipe.IngredientProtection|public static Set<String>ids()
+member|com.huidu.farmersdelight.api.recipe.IngredientProtection|public static synchronized boolean register(Plugin owner, String itemId)
+member|com.huidu.farmersdelight.api.recipe.IngredientProtection|public static synchronized int unregister(Plugin owner)
+member|com.huidu.farmersdelight.api.recipe.IngredientProtection|public static synchronized void clearAll()
 member|com.huidu.farmersdelight.api.recipe.RecipeBookLayout|public Component title()
 member|com.huidu.farmersdelight.api.recipe.RecipeBookLayout|public List<String>layout()
 member|com.huidu.farmersdelight.api.recipe.RecipeBookLayout|public Map<Character, String>legend()
@@ -777,6 +808,7 @@ member|com.huidu.farmersdelight.api.recipe.ViewableRecipe|public default List<It
 member|com.huidu.farmersdelight.api.recipe.ViewableRecipe|public default Map<String, JumpTarget>jumpTargets()
 member|com.huidu.farmersdelight.api.recipe.ViewableRecipe|public default Map<String, List<ItemStack>>displaySlots()
 member|com.huidu.farmersdelight.api.recipe.ViewableRecipe|public default boolean craftableBy(Player player)
+member|com.huidu.farmersdelight.api.recipe.ViewableRecipe|public default boolean deterministicPlanning()
 member|com.huidu.farmersdelight.api.registry.ContentRegistration.Bridge|public boolean contentLoaded()
 member|com.huidu.farmersdelight.api.registry.ContentRegistration.Bridge|public boolean isRegistered(Kind kind, Key id)
 member|com.huidu.farmersdelight.api.registry.ContentRegistration.Bridge|public void register(Kind kind, Key id, Object factory)
@@ -1068,8 +1100,11 @@ member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static boolean
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void register(DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name, DebugToolExtension extension)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static Outcome spawn(World world, Location at, ItemStack stack, Vector velocity)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean settleHandheld(Player player, PlayerInventory source, int slot, ItemStack before, ItemStack output, boolean paid)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryDrop(World world, Location at, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void archive(Location at, java.util.UUID player, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static void giveOrDrop(Player player, Location dropAt, ItemStack item)
 member|com.huidu.farmersdelight.api.util.KeyLocks|public KeyLocks()
@@ -1199,6 +1234,14 @@ type|com.huidu.farmersdelight.api.event.FarmersDelightWarmupEvent|public class F
 type|com.huidu.farmersdelight.api.event.ProfessionCookingExperienceEvent|public class ProfessionCookingExperienceEvent extends Event
 type|com.huidu.farmersdelight.api.event.ReloadTarget|public enum ReloadTarget
 type|com.huidu.farmersdelight.api.event.StatisticChangeEvent|public final class StatisticChangeEvent extends Event
+type|com.huidu.farmersdelight.api.food.FoodEffectInfo|public record FoodEffectInfo(String id, Integer level, Integer durationTicks, Double probability, boolean conditional)
+type|com.huidu.farmersdelight.api.food.FoodProfile|public record FoodProfile(String id, String addon, String displayName, String displayItemId, String category, Integer nutrition, Double saturation, Double seconds, Boolean alwaysEdible, String remainder, List<FoodEffectInfo>effects, String description, Set<String>tags, List<JumpTarget>recipes, Boolean listed, Boolean tracked)
+type|com.huidu.farmersdelight.api.food.FoodRegistry.Category|public record Category(String id, String name)
+type|com.huidu.farmersdelight.api.food.FoodRegistry.Declarations|public record Declarations(long generation, Map<String, FoodProfile>foods, Map<String, String>owners, Map<String, Category>categories, Map<String, Effect>effects)
+type|com.huidu.farmersdelight.api.food.FoodRegistry.Effect|public record Effect(String id, Kind kind, String name, String description, String iconItemId)
+type|com.huidu.farmersdelight.api.food.FoodRegistry.Kind|public enum Kind
+type|com.huidu.farmersdelight.api.food.FoodRegistry.Snapshot|public record Snapshot(Map<String, FoodProfile>foods, Map<String, Category>categories, Map<String, Effect>effects, Map<String, List<String>>byEffect, Map<String, List<String>>byStation)
+type|com.huidu.farmersdelight.api.food.FoodRegistry|public final class FoodRegistry
 type|com.huidu.farmersdelight.api.gui.ContainerGuiKernel.Controller|public interface Controller
 type|com.huidu.farmersdelight.api.gui.ContainerGuiKernel|public final class ContainerGuiKernel
 type|com.huidu.farmersdelight.api.gui.GuiItems|public final class GuiItems
@@ -1227,7 +1270,9 @@ type|com.huidu.farmersdelight.api.recipe.FarmersDelightRecipeDiscovery|public fi
 type|com.huidu.farmersdelight.api.recipe.FarmersDelightRecipes|public final class FarmersDelightRecipes
 type|com.huidu.farmersdelight.api.recipe.FillOutcome|public enum FillOutcome
 type|com.huidu.farmersdelight.api.recipe.IngredientMatchMemo|public final class IngredientMatchMemo<Slot, Ingredient>implements BiPredicate<Slot, Ingredient>
+type|com.huidu.farmersdelight.api.recipe.IngredientMatching.Amounts|public static final class Amounts
 type|com.huidu.farmersdelight.api.recipe.IngredientMatching|public final class IngredientMatching
+type|com.huidu.farmersdelight.api.recipe.IngredientProtection|public final class IngredientProtection
 type|com.huidu.farmersdelight.api.recipe.JumpTarget|public record JumpTarget(String typeId, String recipeId)
 type|com.huidu.farmersdelight.api.recipe.NumericField|public record NumericField(String key, String label, double step, double min, double max, int decimals)
 type|com.huidu.farmersdelight.api.recipe.RecipeBookLayout|public interface RecipeBookLayout extends GuiLayout
@@ -1288,6 +1333,7 @@ type|com.huidu.farmersdelight.api.util.DebugToolExtension.RecipeSetup|record Rec
 type|com.huidu.farmersdelight.api.util.DebugToolExtension.UndoSink|interface UndoSink
 type|com.huidu.farmersdelight.api.util.DebugToolExtension|public interface DebugToolExtension
 type|com.huidu.farmersdelight.api.util.DebugToolRegistry|public final class DebugToolRegistry
+type|com.huidu.farmersdelight.api.util.ItemDelivery.Outcome|public enum Outcome
 type|com.huidu.farmersdelight.api.util.ItemDelivery|public final class ItemDelivery
 type|com.huidu.farmersdelight.api.util.KeyLocks|public final class KeyLocks
 type|com.huidu.farmersdelight.api.util.NestingGuard|public final class NestingGuard

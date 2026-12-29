@@ -63,7 +63,7 @@ final class RecipeIngredientDisplay {
             if (ingredient == null) {
                 continue;
             }
-            gui.inventory.setItem(slot, createAnimatedIngredientDisplay(ingredient, options.get(nextIndex), options, gui.player));
+            gui.preview.rotate(gui.inventory, slot, createAnimatedIngredientDisplay(ingredient, options.get(nextIndex), options, gui.player));
         }
     }
 
@@ -127,6 +127,8 @@ final class RecipeIngredientDisplay {
             List<ItemStack> options,
             Player player
     ) {
+        var policy = IngredientPolicy.forPlayer(player);
+        options = IngredientPreferenceMenu.preview(policy, ingredient, options);
         if (!options.isEmpty()) {
             animatedIngredientSlots.put(slot, options);
             ingredientCycles.put(slot, new CyclicSlot(RecipeViewGui.INGREDIENT_SWITCH_CALLBACKS));
@@ -134,6 +136,12 @@ final class RecipeIngredientDisplay {
             return createAnimatedIngredientDisplay(ingredient, options.getFirst(), options, player);
         }
 
+        if (policy.strict(ingredient)) {
+            var lore = new ArrayList<Component>();
+            IngredientPreferenceMenu.hint(lore, player, ingredient);
+            return createLabeledIngredientDisplay(new ItemStack(Material.BARRIER), lore, player,
+                    com.huidu.farmersdelight.i18n.I18n.getComponent("ingredient-choice.strict-failed", player));
+        }
         return createIngredientPlaceholderDisplay(ingredient, player);
     }
 
@@ -170,6 +178,7 @@ final class RecipeIngredientDisplay {
         }
 
         appendItemPreviewLore(lore, options, 5, player, currentDisplay);
+        IngredientPreferenceMenu.hint(lore, player, tagIngredient);
 
         meta.displayName(gui.itemNameComponent(currentDisplay, player).colorIfAbsent(NamedTextColor.AQUA));
         meta.lore(lore);
@@ -189,6 +198,7 @@ final class RecipeIngredientDisplay {
                 Component.text(options.size()).color(NamedTextColor.YELLOW)));
         appendCyclePosition(lore, currentDisplay, options, player);
         appendIngredientPreviewLore(lore, choiceIngredient.options(), choiceIngredient.options().size(), player, currentDisplay);
+        IngredientPreferenceMenu.hint(lore, player, choiceIngredient);
 
         meta.displayName(gui.itemNameComponent(currentDisplay, player).colorIfAbsent(NamedTextColor.AQUA));
         meta.lore(lore);

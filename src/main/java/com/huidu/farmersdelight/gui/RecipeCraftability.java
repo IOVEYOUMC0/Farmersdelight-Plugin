@@ -54,15 +54,18 @@ final class RecipeCraftability {
         }
         CookingPotBlockEntity entity = cookingPotLocation == null ? null : CookingPotBlockBehavior.getBlockEntity(cookingPotLocation);
         if (cookingPotLocation != null && entity == null) return List.of();
+        var policy = IngredientPolicy.forPlayer(player);
+        if (entity != null && policy.protects() && !policy.canChangePot(entity.getLayout(), entity.getInventory())) return List.of();
         List<ItemStack> inputs = PotIngredientPlan.inputs(entity);
+        var preferred = policy.priority(inputs);
         ItemStack[] storage = player.getInventory().getStorageContents();
         int storageLimit = player.getInventory().getMaxStackSize();
-        List<ItemStack> backpack = Arrays.stream(storage).filter(Objects::nonNull).filter(i -> !i.isEmpty()).toList();
+        List<ItemStack> backpack = Arrays.stream(storage).filter(policy::allowed).toList();
         List<ItemStack> available = new ArrayList<>(inputs.size() + backpack.size());
         List<ItemStack> refunds = new ArrayList<>(inputs.size());
         int capacity = entity == null ? 0 : entity.getLayout().inputSlots().length;
         // Serving containers are independent of cooking.
-        var matches = PotIngredientPlan.memo(plugin.getCookingPotRecipes());
+        var matches = PotIngredientPlan.memo(plugin.getCookingPotRecipes(), policy);
         List<CookingPotRecipe> craftableRecipes = new ArrayList<>();
         for (CookingPotRecipe recipe : recipes) {
             if (recipe == null || (entity != null && recipe.getIngredients().size() > capacity)) continue;
@@ -75,9 +78,15 @@ final class RecipeCraftability {
             int kept = available.size();
             available.addAll(backpack);
             var plan = PotIngredientPlan.firstBatch(recipe.getIngredients(), available, kept, matches,
-                    ItemStack::getAmount, missingOne);
+                    ItemStack::getAmount, missingOne, preferred);
             if (plan == null || plan.missing().size() != (missingOne ? 1 : 0)) continue;
-            if (entity != null && !fits(plan, kept, available, capacity)) continue;
+            if (entity != null && !fits(plan, kept, available, capacity)) {
+                if (preferred == null) continue;
+                var normal = PotIngredientPlan.firstBatch(recipe.getIngredients(), available, kept, matches,
+                        ItemStack::getAmount, missingOne);
+                if (normal == null || normal.missing().size() != plan.missing().size()
+                        || !fits(normal, kept, available, capacity)) continue;
+            }
             if (!refunds.isEmpty()) {
                 ItemStack[] bag = storage.clone();
                 if (!refunds.stream().allMatch(input -> PotFillPlan.refund(bag, input, storageLimit))) continue;
@@ -107,7 +116,8 @@ final class RecipeCraftability {
                 .filter(Objects::nonNull)
                 .filter(item -> !item.isEmpty())
                 .toList();
-        return plugin.getCuttingBoardRecipes().filterCraftable(recipes, available);
+        var policy = IngredientPolicy.forPlayer(player);
+        return plugin.getCuttingBoardRecipes().filterCraftable(recipes, available, policy::accepts);
     }
 
     LinkedRecipe findLinkedRecipe(ItemStack item, boolean cookingPotMode) {

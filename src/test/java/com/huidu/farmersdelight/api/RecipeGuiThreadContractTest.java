@@ -28,6 +28,13 @@ class RecipeGuiThreadContractTest {
             assertTrue(at >= 0, "missing entry point: " + entry);
             String body = source.substring(at, Math.min(source.length(), at + 450));
             assertTrue(body.contains("dispatchPlayerGui("), entry + " must use the dispatch helper");
+            if (entry.contains("String typeId")) {
+                int identityCheck = body.indexOf("type == recipeType(typeId)");
+                assertTrue(identityCheck > body.indexOf("dispatchPlayerGui("),
+                        entry + " must reject retired or replaced registrations on the player thread");
+                int editor = body.indexOf("type.editor()");
+                assertTrue(editor < 0 || editor > identityCheck, "stale editor callbacks must not run");
+            }
         }
     }
 

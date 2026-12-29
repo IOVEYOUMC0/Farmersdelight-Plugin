@@ -69,7 +69,7 @@ public final class ResourceInstaller {
                 changedFiles += EggCartonLootMigration.apply(targetRoot.resolve("configuration")
                         .resolve("blocks.yml"));
                 changedFiles += migrateCakeSliceLoot(targetRoot.resolve("configuration").resolve("vanilla_loots.yml"));
-                changedFiles += migratePumpkinSliceEffect(targetRoot.resolve("configuration").resolve("items.yml"));
+                changedFiles += migratePumpkinItems(targetRoot.resolve("configuration").resolve("items.yml"));
                 changedFiles += CampfireSignalPackMigration.apply(
                         targetRoot.resolve("configuration").resolve("blocks.yml"));
                 try (JarFile jar = new JarFile(pluginJar)) {
@@ -104,37 +104,57 @@ public final class ResourceInstaller {
         }
     }
 
-    private int migratePumpkinSliceEffect(Path file) throws IOException {
+    private int migratePumpkinItems(Path file) throws IOException {
         try {
             var bundled = ConfigFileUpdater.readBundledYaml(plugin, CRAFTENGINE_RESOURCE_ROOT + "/configuration/items.yml");
-            return bundled == null ? 0 : removeDuplicatePumpkinSliceEffect(file, bundled);
+            return bundled == null ? 0 : migratePumpkinItems(file, bundled);
         } catch (InvalidConfigurationException e) {
             throw new IOException(file + " contains invalid item configuration", e);
         }
     }
 
-    static int removeDuplicatePumpkinSliceEffect(Path file, ConfigurationSection bundled)
+    static int migratePumpkinItems(Path file, ConfigurationSection bundled)
             throws IOException, InvalidConfigurationException {
         if (!Files.isRegularFile(file)) {
             return 0;
         }
         var installed = ConfigFileUpdater.readYamlFile(file);
+        List<YamlFileTransaction.Edit> edits = new ArrayList<>();
+        addPieCompostSetting(installed, bundled, edits);
         String item = "farmersdelight:pumpkin_pie_slice";
         String template = "farmersdelight:pie_slice_template";
         String itemPath = "items." + item;
         String templateEvents = "templates." + template + ".events";
         List<?> defaultEvents = bundled.getList(templateEvents);
-        if (defaultEvents == null || defaultEvents.isEmpty() || !template.equals(installed.getString(itemPath + ".template"))
-                || !defaultEvents.equals(installed.getList(itemPath + ".events"))
-                || !defaultEvents.equals(installed.getList(templateEvents))) {
-            return 0;
+        if (defaultEvents != null && !defaultEvents.isEmpty() && template.equals(installed.getString(itemPath + ".template"))
+                && defaultEvents.equals(installed.getList(itemPath + ".events"))
+                && defaultEvents.equals(installed.getList(templateEvents))) {
+            edits.add(new YamlFileTransaction.RemoveValue(List.of("items", item, "events")));
         }
-        var edit = new YamlFileTransaction.RemoveValue(List.of("items", item, "events"));
-        var result = YamlFileTransaction.apply(file, List.of(edit), BukkitYamlValueWriter.INSTANCE, null);
+        if (edits.isEmpty()) return 0;
+        var result = YamlFileTransaction.apply(file, edits, BukkitYamlValueWriter.INSTANCE, BukkitYamlValueWriter.check(edits));
         if (!result.written()) {
             throw new IOException(file + ": " + result.reason());
         }
         return 1;
+    }
+
+    // CE rolls its own probability even for vanilla items with a placement definition.
+    // Only migrate the shipped definition without settings, never a customized pie.
+    private static void addPieCompostSetting(ConfigurationSection installed, ConfigurationSection bundled,
+                                             List<YamlFileTransaction.Edit> edits) {
+        String id = "minecraft:pumpkin_pie";
+        var current = installed.getConfigurationSection("items." + id);
+        var defaults = bundled.getConfigurationSection("items." + id);
+        if (current == null || defaults == null || current.contains("settings")
+                || defaults.getDouble("settings.compost_probability") != 1.0) return;
+        var legacyKeys = defaults.getKeys(true);
+        legacyKeys.removeIf(key -> key.equals("settings") || key.startsWith("settings."));
+        if (!legacyKeys.equals(current.getKeys(true))) return;
+        for (String key : legacyKeys) {
+            if (!defaults.isConfigurationSection(key) && !Objects.equals(defaults.get(key), current.get(key))) return;
+        }
+        edits.add(new YamlFileTransaction.SetValue(List.of("items", id, "settings", "compost_probability"), 1.0));
     }
 
     private static final Pattern RECIPE_SECTION = Pattern.compile("(?m)^recipes:[ \\t]*\\r?\\n");

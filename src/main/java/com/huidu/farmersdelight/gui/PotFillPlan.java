@@ -26,7 +26,7 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
         }
     }
 
-    enum Status { READY, MISSING, INVENTORY_FULL, POT_FULL }
+    enum Status { READY, MISSING, INVENTORY_FULL, POT_FULL, PROTECTED }
 
     enum Mode {
         ONE, ALL, PARTIAL;
@@ -50,6 +50,12 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
     static <I> PotFillPlan<I> create(Mode mode, List<I> required, BiPredicate<ItemStack, I> matches,
                                       Predicate<ItemStack> container, CookingPotLayout layout,
                                       ItemStack[] pot, ItemStack[] storage, int storageLimit, int maxBatches) {
+        return create(mode, required, matches, container, layout, pot, storage, storageLimit, maxBatches, null);
+    }
+
+    static <I> PotFillPlan<I> create(Mode mode, List<I> required, BiPredicate<ItemStack, I> matches,
+                                      Predicate<ItemStack> container, CookingPotLayout layout, ItemStack[] pot,
+                                      ItemStack[] storage, int storageLimit, int maxBatches, BiPredicate<ItemStack, I> priority) {
         int[] inputs = layout.inputSlots();
         if (required.isEmpty() || required.size() > inputs.length || pot.length != layout.size()) {
             return rejected(Status.POT_FULL, List.of());
@@ -59,6 +65,8 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
         ItemStack[] simulated = new ItemStack[inputs.length];
         List<Source> available = new ArrayList<>(inputs.length + storage.length);
         BiPredicate<Source, I> accepts = (source, ingredient) -> matches.test(source.item, ingredient);
+        BiPredicate<Source, I> prefer = priority == null ? null
+                : (source, ingredient) -> priority.test(source.item, ingredient);
         int returned = 0;
         boolean space = true;
         for (int i = 0; i < inputs.length; i++) {
@@ -78,7 +86,7 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
             if (empty(storage[slot])) continue;
             available.add(new Source(storage[slot], slot));
         }
-        var batch = PotIngredientPlan.firstBatch(required, available, existing, accepts, s -> s.remaining, true);
+        var batch = PotIngredientPlan.firstBatch(required, available, existing, accepts, s -> s.remaining, true, prefer);
         if (mode == Mode.ALL && existing >= required.size() && required.size() > 1 && batch.missing().isEmpty()) {
             // If the pot already covers the recipe, account for what the first real cook will consume.
             var strict = PotIngredientPlan.assign(required, available.subList(0, existing), accepts, s -> 1, false);
@@ -125,7 +133,7 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
                 addContainer(result, layout.containerSlots(), available, existing, container);
             }
             if (mode != Mode.ALL || batches >= maxBatches) break;
-            batch = nextBatch(required, available, existing, accepts);
+            batch = nextBatch(required, available, existing, accepts, prefer);
         }
         for (int i = 0; i < inputs.length; i++) result[inputs[i]] = simulated[i];
         for (int i = existing; i < available.size(); i++) {
@@ -138,16 +146,16 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
     }
 
     private static <I> PotIngredientPlan<I> nextBatch(List<I> required, List<Source> available, int existing,
-                                                     BiPredicate<Source, I> accepts) {
+                                                     BiPredicate<Source, I> accepts, BiPredicate<Source, I> prefer) {
         if (existing == 0 || required.size() == 1) {
-            return PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false);
+            return PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false, prefer);
         }
         // Each retained input contributes one unit per cook when possible. A backpack source can
         // supply several slots. Spending two units from a tall stack first would strand shorter ones.
         var strict = PotIngredientPlan.assign(required, available, accepts,
-                s -> s.storageSlot < 0 ? Math.min(1, s.remaining) : s.remaining, false);
+                s -> s.storageSlot < 0 ? Math.min(1, s.remaining) : s.remaining, false, prefer);
         if (strict != null) return strict;
-        var stacked = PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false);
+        var stacked = PotIngredientPlan.assign(required, available, accepts, s -> s.remaining, false, prefer);
         if (stacked == null) return null;
         int occupied = 0;
         for (int i = 0; i < existing; i++) if (available.get(i).remaining > 0) occupied++;
@@ -160,7 +168,7 @@ record PotFillPlan<I>(Status status, ItemStack[] pot, ItemStack[] storage, int m
         return false;
     }
 
-    private static <I> PotFillPlan<I> rejected(Status status, List<I> missing) {
+    static <I> PotFillPlan<I> rejected(Status status, List<I> missing) {
         return new PotFillPlan<>(status, null, null, 0, 0, missing, 0, 0);
     }
 

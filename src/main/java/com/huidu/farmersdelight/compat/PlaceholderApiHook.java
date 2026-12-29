@@ -67,6 +67,12 @@ public final class PlaceholderApiHook extends PlaceholderExpansion {
             return "";
         }
         String key = params.toLowerCase(Locale.ROOT);
+        if (key.startsWith("tracking_")) {
+            return offline == null ? "" : plugin.recipePlanning().placeholder(offline.getUniqueId(), key);
+        }
+        if (key.startsWith("collection_")) {
+            return offline == null ? "" : plugin.foodInformation().placeholder(offline.getUniqueId(), key);
+        }
         if (key.startsWith("stats_") || key.startsWith("runtime_")) {
             return StatisticsPlaceholders.resolve(offline, key);
         }

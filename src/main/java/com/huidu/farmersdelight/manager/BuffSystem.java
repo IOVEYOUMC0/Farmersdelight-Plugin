@@ -98,6 +98,10 @@ public final class BuffSystem {
      * @param budget the disable budget to wait within, or null for the fixed default
      */
     public void saveOnlinePlayerBuffs(ShutdownBudget budget) {
+        saveOnlinePlayerBuffs(budget, null);
+    }
+
+    private void saveOnlinePlayerBuffs(ShutdownBudget budget, Consumer<Player> beforeDisable) {
         if (runtimeFlushDone) {
             return;
         }
@@ -128,7 +132,7 @@ public final class BuffSystem {
                 } catch (Throwable ignored) {
                     // Per-player isolation; a broken addon must not prevent other saves.
                 } finally {
-                    pending.countDown();
+                    completePlayerFlush(player, beforeDisable, pending);
                 }
                 continue;
             }
@@ -139,7 +143,7 @@ public final class BuffSystem {
                     } catch (Throwable ignored) {
                         // Per-player isolation; a broken addon must not prevent other saves.
                     } finally {
-                        pending.countDown();
+                        completePlayerFlush(player, beforeDisable, pending);
                     }
                 }, pending::countDown);
             } catch (Throwable rejected) {
@@ -163,12 +167,31 @@ public final class BuffSystem {
         }
     }
 
+    private void completePlayerFlush(Player player, Consumer<Player> beforeDisable, CountDownLatch pending) {
+        try {
+            if (beforeDisable != null && player.isOnline() && Bukkit.getPlayer(player.getUniqueId()) == player) {
+                beforeDisable.accept(player);
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            plugin.getLogger().warning("Could not close player menus for " + player.getUniqueId() + ": " + failure);
+        } finally {
+            pending.countDown();
+        }
+    }
+
     /** Persists the buff/bossbar state that needs a live scheduler while the plugin is still enabled. */
     public void flushBeforeRuntimeDisable(ShutdownBudget budget) {
         if (runtimeFlushDone) {
             return;
         }
-        saveOnlinePlayerBuffs(budget);
+        // Reuse the existing per-player dispatch and deadline. No second wait during shutdown.
+        saveOnlinePlayerBuffs(budget, player -> {
+            try {
+                plugin.recipePlanning().closeForDisable(player);
+            } finally {
+                plugin.foodInformation().closeForDisable(player);
+            }
+        });
         stopParticles();
         if (bossbarManager != null) {
             bossbarManager.stop();

@@ -625,8 +625,15 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
                     && bukkitPlayer.getGameMode() != GameMode.CREATIVE
                     && !ItemDelivery.tryGiveOrDrop(bukkitPlayer,
                     posKey.toLocation(world).add(0.5, 0.2, 0.5), storedItem)) {
-                blockEntity.setStoredItem(storedItem, world, posKey, facing, carved);
-                saveBlockEntityData(world, posKey);
+                // The refused spawn may have reentered the board, or replaced it at the same position.
+                if (getBlockEntity(world, posKey) == blockEntity && !blockEntity.isInventoryLocked()
+                        && !blockEntity.hasItem()) {
+                    blockEntity.setStoredItem(storedItem, world, posKey, facing, carved);
+                    saveBlockEntityData(world, posKey);
+                } else {
+                    StationDropRecovery.archiveDelivery(plugin, posKey.toLocation(world),
+                            bukkitPlayer.getUniqueId(), storedItem, storedItem.getAmount());
+                }
                 return InteractionResult.SUCCESS_AND_CANCEL;
             }
 

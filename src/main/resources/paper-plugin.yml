@@ -60,6 +60,30 @@ permissions:
   farmersdelight.command.recipe:
     description: Allow to check the recipe
     default: true
+  farmersdelight.command.info:
+    description: Inspect held items and nearby stations
+    default: true
+  farmersdelight.command.collection:
+    description: Browse the food collection
+    default: true
+  farmersdelight.command.effects:
+    description: Browse food effects
+    default: true
+  farmersdelight.command.track:
+    description: Track ingredients for a recipe
+    default: true
+  farmersdelight.command.recipe.share:
+    description: Share a recipe with another player
+    default: true
+  farmersdelight.command.recipe.view:
+    description: Follow direct recipe links
+    default: true
+  farmersdelight.command.recipe.plan:
+    description: Plan ingredients for a recipe
+    default: true
+  farmersdelight.use.crop_inspection:
+    description: Inspect crops with the configured tool
+    default: true
   farmersdelight.command.recipe.discovery:
     description: Allow to unlock the recipe
     default: op
@@ -84,6 +108,14 @@ permissions:
     children:
       farmersdelight.command: true
       farmersdelight.command.recipe: true
+      farmersdelight.command.info: true
+      farmersdelight.command.collection: true
+      farmersdelight.command.effects: true
+      farmersdelight.command.track: true
+      farmersdelight.command.recipe.share: true
+      farmersdelight.command.recipe.view: true
+      farmersdelight.command.recipe.plan: true
+      farmersdelight.use.crop_inspection: true
       farmersdelight.command.recipe.discovery: true
       farmersdelight.use.cooking_pot: true
       farmersdelight.use.stove: true

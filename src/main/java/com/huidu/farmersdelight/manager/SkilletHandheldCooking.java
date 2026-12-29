@@ -25,7 +25,6 @@ import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.CookingRecipe;
 import org.bukkit.inventory.EquipmentSlot;
@@ -36,8 +35,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -369,31 +366,14 @@ final class SkilletHandheldCooking {
         // End before inventory changes and plugin callbacks can re-enter this manager.
         if (!handheldSessions.remove(playerId, session)) return;
         session.closeDisplay();
-        ItemStack[] before = player.getInventory().getContents();
-        for (int i = 0; i < before.length; i++) if (before[i] != null) before[i] = before[i].clone();
+        var inventory = player.getInventory();
+        ItemStack food = inventory.getItem(session.ingredientSlot);
+        if (food == null) return;
+        ItemStack before = food.clone();
+        boolean creative = player.getGameMode() == GameMode.CREATIVE;
         try {
-            if (!session.consumeIngredient(player.getInventory(), player.getGameMode() == GameMode.CREATIVE)) return;
-            List<ItemStack> leftovers = new ArrayList<>();
-            for (ItemStack leftover : player.getInventory().addItem(result.clone()).values()) {
-                if (leftover != null && !leftover.isEmpty()) leftovers.add(leftover.clone());
-            }
-            HandheldDeliverySettlement settlement = settleHandheldOutputs(player, before, leftovers,
-                    (at, item, spawned) -> {
-                        Item dropped = verifiedDrop(at.getWorld(), at, item);
-                        if (dropped == null) return false;
-                        spawned.add(dropped);
-                        return true;
-                    });
-            if (!settlement.delivered()) {
-                if (!settlement.rolledBack()) {
-                    plugin.getLogger().severe("Could not fully roll back a rejected hand-held skillet output for "
-                            + player.getUniqueId() + ". Inspect the player inventory and nearby drops.");
-                }
-                return;
-            }
-        } catch (RuntimeException e) {
-            player.getInventory().setContents(before);
-            throw e;
+            if (!session.consumeIngredient(inventory, creative)) return;
+            if (!ItemDelivery.settleHandheld(player, inventory, session.ingredientSlot, before, result, !creative)) return;
         } finally {
             sendHandheldSlot(player, session.slot, player.getInventory().getItem(session.slot));
         }
@@ -408,62 +388,6 @@ final class SkilletHandheldCooking {
     private static boolean isUsingOtherHand(Player player, EquipmentSlot cookingHand) {
         return player.isHandRaised() && player.getHandRaised() != cookingHand;
     }
-
-    static HandheldDeliverySettlement settleHandheldOutputs(Player player, ItemStack[] inventoryBefore,
-                                                             List<ItemStack> leftovers, HandheldDrop drop) {
-        if (player == null || inventoryBefore == null || leftovers == null || drop == null) {
-            return new HandheldDeliverySettlement(false, true);
-        }
-        List<Item> spawned = new ArrayList<>();
-        Location dropAt = player.getLocation();
-        for (ItemStack leftover : leftovers) {
-            boolean delivered;
-            try {
-                delivered = drop.spawn(dropAt, leftover.clone(), spawned);
-            } catch (RuntimeException | LinkageError failure) {
-                delivered = false;
-            }
-            if (delivered) continue;
-            boolean rolledBack = true;
-            for (Item item : spawned) {
-                try {
-                    if (item.isValid()) item.remove();
-                    rolledBack &= !item.isValid();
-                } catch (RuntimeException | LinkageError failure) {
-                    rolledBack = false;
-                }
-            }
-            if (rolledBack) player.getInventory().setContents(copyContents(inventoryBefore));
-            return new HandheldDeliverySettlement(false, rolledBack);
-        }
-        return new HandheldDeliverySettlement(true, true);
-    }
-
-    private static ItemStack[] copyContents(ItemStack[] contents) {
-        ItemStack[] copy = new ItemStack[contents.length];
-        for (int slot = 0; slot < contents.length; slot++) {
-            copy[slot] = contents[slot] == null ? null : contents[slot].clone();
-        }
-        return copy;
-    }
-
-    private static Item verifiedDrop(World world, Location at, ItemStack item) {
-        Item[] created = new Item[1];
-        try {
-            Item result = world.dropItemNaturally(at, item.clone(), entity -> created[0] = entity);
-            Item delivered = result != null && result.isValid() ? result : created[0];
-            return delivered != null && delivered.isValid() ? delivered : null;
-        } catch (RuntimeException | LinkageError failure) {
-            return created[0] != null && created[0].isValid() ? created[0] : null;
-        }
-    }
-
-    @FunctionalInterface
-    interface HandheldDrop {
-        boolean spawn(Location at, ItemStack item, List<Item> spawned);
-    }
-
-    record HandheldDeliverySettlement(boolean delivered, boolean rolledBack) { }
 
     static boolean isHandheldInputActive(Player player, HandheldSession session) {
         // Native eating/drinking must take precedence over the repeated right-click grace period.

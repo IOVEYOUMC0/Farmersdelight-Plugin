@@ -1,29 +1,21 @@
-# Per-item and per-tag display tables for items placed on a cutting board (and on the FD stations that
-# reuse the same board rendering). Kept out of config.yml so the settings there stay readable; the board
-# settings themselves (default offset, spread) remain in config.yml under cutting-board.
+# 仅调整砧板上的展示模型，保留真实物品与配方。修改后执行 /fd reload config。
+# Cutting board visuals only. Items and recipes stay unchanged. Apply with /fd reload config.
+# 先读取 config.yml 的 cutting-board 默认值，再按顺序合并匹配的 tags，最后应用 items 的精确物品规则。
+# FD applies cutting-board defaults from config.yml, then matching tags in order, then the exact item rule.
 #
-# items: key is the item id stored on the board, which can be minecraft:* or a CraftEngine item id.
-# tags:  batch-override whole item-tag families; the key may omit '#', or use a quoted "#namespace:tag".
-#
-# Per-key options:
-#   display-item: use another item as the display model, good when the original model renders incorrectly in an ItemDisplay.
-#   style: auto detects automatically; item forces a flat item; block forces a block/3D item.
-#   position: extra offset on top of the global default-display-offset, format x,y,z.
-#   translation: internal translation of the ItemDisplay transformation. Usually leave default, adjust only when the model's own pivot is off.
-#   rotation: directly override the display rotation angles, format x,y,z in degrees.
-#   scale: directly override the scale, format x,y,z; can also be a single number such as 0.55.
-#
-# Example:
-#   items:
-#     farmersdelight:tomato:
-#       display-item: farmersdelight:tomato_display
-#       style: item
-#       position: 0,0.02,0
-#       translation: 0,0,0
-#       rotation: 90,180,0
-#       scale: 0.55
-
+# style 选 auto（自动）、item（平放）或 block（立体）。display-item 可指定其他原版或 CraftEngine 模型。
+# Use auto, item (flat) or block (3D). Set display-item to a vanilla or CraftEngine item ID to change the preview.
+# position 在已有偏移上累加，translation 调整模型内部位置，rotation 用 x,y,z 角度，scale 可填单值或三轴值。
+# position adds offsets. translation moves the model. rotation uses x,y,z degrees. scale accepts a number or x,y,z.
 items:
+  # 单项示例，按需取消注释。 / Optional item example.
+  # farmersdelight:tomato:
+  #   display-item: minecraft:apple
+  #   style: item
+  #   position: 0,0.02,0
+  #   translation: 0,0,0
+  #   rotation: 90,180,0
+  #   scale: 0.55
   farmersdelight:stove:
     style: block
   farmersdelight:cooking_pot:
@@ -42,10 +34,7 @@ items:
     style: block
   farmersdelight:tray:
     style: block
-  # 3D blocks whose item icon is 2D (item/generated parent in the vanilla model) — placed on the board
-  # they read as flat sprites instead of awkward floating meshes. Unknown ids are ignored silently
-  # (CuttingBoardDisplayConfig validates only the namespace:id format, never material existence), so
-  # cross-version item lists are safe — e.g. pale_oak_sapling on 1.21.1.
+  # 在砧板上平放这些物品。 / Lay these items flat on the board.
   minecraft:torch:
     style: item
   minecraft:soul_torch:
@@ -158,11 +147,13 @@ items:
     style: item
   minecraft:firefly_bush:
     style: item
-# Batch-override displays by item tag. key may omit #, or use a quoted "#namespace:tag" in items.
+
+# 同类物品批量调整。标签名可直接写 namespace:tag，带 # 时要加引号。
+# Apply a rule to a family of items. Use namespace:tag or quote the full "#namespace:tag".
 tags:
-  # Vanilla item tags that cover whole families of 3D-block-with-2D-item entries — saves listing every
-  # wood/colour variant individually. Unknown tags are ignored at lookup, so versions that lack a tag
-  # just won't apply the override.
+  # minecraft:logs:
+  #   style: block
+  #   scale: 0.55
   minecraft:doors:
     style: item
   minecraft:beds:
@@ -181,13 +172,3 @@ tags:
     style: item
   minecraft:tall_flowers:
     style: item
-# Example:
-# display-tag-overrides:
-#   minecraft:logs:
-#     style: block
-#     scale: 0.55
-
-# Knife detection. Recommended to keep both tags and explicit items: tags for CE resource-side extension, explicit items as a fallback.
-# This is the knife definition for the whole plugin, not only for drops: the cutting board, the skillet,
-# mushroom colony harvesting, rice harvesting, straw drops, the knife icon in the recipe viewer and the
-# knife achievements all read it, as do addon drop rules registered without their own tool list.

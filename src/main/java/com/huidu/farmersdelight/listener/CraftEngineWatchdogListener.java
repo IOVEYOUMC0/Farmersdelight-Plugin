@@ -72,6 +72,11 @@ public final class CraftEngineWatchdogListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginDisable(PluginDisableEvent event) {
+        // Paper sends PluginDisableEvent before setEnabled(false). Folia will reject dispatch after that.
+        if (event.getPlugin() == plugin) {
+            if (!ShutdownGate.isClosing(plugin)) plugin.flushBeforeRuntimeDisable();
+            return;
+        }
         if (!CRAFT_ENGINE.equals(event.getPlugin().getName())) {
             return;
         }

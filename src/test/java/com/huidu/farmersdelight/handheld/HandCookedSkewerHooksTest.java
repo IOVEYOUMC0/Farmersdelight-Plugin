@@ -547,15 +547,12 @@ class HandCookedSkewerHooksTest {
                 "private void convert(UUID id, @Nullable SkewerSession session)");
 
         int valid = convert.indexOf("sessionStillHolds(player, session)");
-        int snapshot = convert.indexOf("snapshotContents(player)");
-        int consume = convert.indexOf("setHeld(player, session.hand(),");
-        int restore = convert.indexOf("player.getInventory().setContents(before)");
-        int rethrow = convert.indexOf("throw failure");
-        int close = convert.indexOf("progressDisplay.close(id)", rethrow);
-        assertTrue(valid > 0 && snapshot > valid && consume > snapshot,
-                "the session is re-checked and the inventory snapshotted before anything is consumed");
-        assertTrue(restore > consume && rethrow > restore, "a throwing commit restores the snapshot and rethrows");
-        assertTrue(close > rethrow, "the bar is closed after the stack changed, so its resend is the real one");
+        int snapshot = convert.indexOf("before = before.clone()");
+        int consume = convert.indexOf("inventory.setItem(slot,");
+        int settle = convert.indexOf("ItemDelivery.settleHandheld(");
+        assertTrue(valid > 0 && snapshot > valid && consume > snapshot);
+        assertTrue(settle > consume && convert.indexOf("progressDisplay.close(id)", settle) > settle);
+        assertFalse(convert.contains("setContents("));
     }
 
     /**

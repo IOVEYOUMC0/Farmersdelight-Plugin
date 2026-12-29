@@ -15,6 +15,18 @@ class IngredientMatchingTest {
     private static final BiPredicate<String, String> EQ = String::equals;
     private static final ToIntFunction<String> ONE = s -> 1;
 
+    @Test
+    void preferredOwnerKeepsItsItemUnlessTheOnlyCompleteAssignmentRequiresMovingIt() {
+        var slots = List.of("carrot", "potato");
+        BiPredicate<String, String> preferCarrot = (slot, spec) -> spec.equals("tag") && slot.equals("carrot");
+        var available = IngredientMatching.assignIngredients(List.of("tag", "choice"), slots,
+                (slot, spec) -> true, ONE, preferCarrot);
+        assertArrayEquals(new int[]{0, 1}, available);
+        var restricted = IngredientMatching.assignIngredients(List.of("tag", "carrot"), slots,
+                (slot, spec) -> spec.equals("tag") || slot.equals(spec), ONE, preferCarrot);
+        assertArrayEquals(new int[]{1, 0}, restricted);
+    }
+
     private static boolean exact(List<String> required, List<String> slots) {
         return IngredientMatching.matchesIngredients(required, slots, true, EQ, ONE);
     }

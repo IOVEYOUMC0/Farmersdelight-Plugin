@@ -14,6 +14,12 @@ public final class StatisticsLifecycle implements AutoCloseable {
     private boolean closed;
 
     public synchronized void reload(ConfigurationSection config, Plugin plugin) {
+        reload(config, plugin, plugin instanceof com.huidu.farmersdelight.FarmersDelightPlugin fd
+                && fd.getConfigBoolean(false, "food-collection.enabled")
+                && fd.getConfigBoolean(true, "food-collection.track-consumption"));
+    }
+
+    synchronized void reload(ConfigurationSection config, Plugin plugin, boolean tasting) {
         if (closed) return;
         if (!config.isBoolean("enabled") || !config.isInt("flush-interval-seconds")) {
             I18n.logWarning("statistics.invalid_config");
@@ -24,10 +30,13 @@ public final class StatisticsLifecycle implements AutoCloseable {
             I18n.logWarning("statistics.invalid_config");
             return;
         }
-        if (!config.getBoolean("enabled")) {
-            if (GameplayCounters.enabled()) {
+        boolean all = config.getBoolean("enabled");
+        if (!all && !tasting) {
+            if (GameplayCounters.enabled() || TasteHistory.enabled()) {
+                TasteHistory.configure(null);
                 GameplayCounters.configure(null);
-                if (writer != null) writer.flushAsync();
+                if (writer != null) writer.pause(interval);
+                interval = 0;
             }
             return;
         }
@@ -38,7 +47,8 @@ public final class StatisticsLifecycle implements AutoCloseable {
             writer.setFlushSeconds(seconds);
         }
         interval = seconds;
-        GameplayCounters.configure(writer);
+        GameplayCounters.configure(all ? writer : null);
+        TasteHistory.configure(tasting ? writer : null);
     }
 
     /** Stops new increments and starts draining SQLite while the remaining shutdown steps run. */
@@ -47,6 +57,7 @@ public final class StatisticsLifecycle implements AutoCloseable {
         synchronized (this) {
             if (closed) return;
             closed = true;
+            TasteHistory.configure(null);
             GameplayCounters.configure(null);
             FarmersDelightStatistics.get().unregisterAll(null);
             retiring = writer;

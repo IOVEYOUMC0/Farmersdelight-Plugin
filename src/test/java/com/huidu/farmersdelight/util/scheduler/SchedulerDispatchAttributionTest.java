@@ -74,6 +74,36 @@ class SchedulerDispatchAttributionTest {
         assertFalse(SchedulerAdapter.refusesEntityDispatch(true, entity));
     }
 
+    @Test
+    void delayedEntityDispatchReportsRejectionAndLaterRetirement() throws Exception {
+        var schedulerType = io.papermc.paper.threadedregions.scheduler.EntityScheduler.class;
+        var taskType = io.papermc.paper.threadedregions.scheduler.ScheduledTask.class;
+        var dispatch = Class.forName(SchedulerAdapter.class.getName() + "$FoliaTasks")
+                .getDeclaredMethod("entityRunLater", com.huidu.farmersdelight.FarmersDelightPlugin.class,
+                        Entity.class, Runnable.class, long.class, Runnable.class);
+        dispatch.setAccessible(true);
+        for (boolean accept : new boolean[]{true, false}) {
+            var retired = new java.util.concurrent.atomic.AtomicInteger();
+            Runnable[] callback = new Runnable[1];
+            Object scheduler = Proxy.newProxyInstance(schedulerType.getClassLoader(), new Class<?>[]{schedulerType},
+                    (self, method, args) -> {
+                        assertEquals("runDelayed", method.getName());
+                        callback[0] = (Runnable) args[2];
+                        return accept ? Proxy.newProxyInstance(taskType.getClassLoader(), new Class<?>[]{taskType},
+                                (proxy, called, values) -> null) : null;
+                    });
+            var entity = (Entity) Proxy.newProxyInstance(Entity.class.getClassLoader(), new Class<?>[]{Entity.class},
+                    (proxy, method, args) -> scheduler);
+            dispatch.invoke(null, null, entity, (Runnable) () -> { throw new AssertionError(); },
+                    4L, (Runnable) retired::incrementAndGet);
+            if (accept) {
+                assertEquals(0, retired.get());
+                callback[0].run();
+            }
+            assertEquals(1, retired.get());
+        }
+    }
+
     /** A world handle for location construction; nothing on it is called, so no server is needed. */
     private static World world() {
         return (World) Proxy.newProxyInstance(

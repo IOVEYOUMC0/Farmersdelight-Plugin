@@ -14,6 +14,14 @@ final class CookingPotTransfer {
     static boolean commit(CookingPotBlockEntity entity, long version, ItemStack[] pot,
                           ItemStack[] before, ItemStack[] after, int storageLimit,
                           IntFunction<ItemStack> read, BiConsumer<Integer, ItemStack> write) {
+        return commit(entity, version, pot, before, after, storageLimit, read, write, false);
+    }
+
+    // Recorded recipe items copy from a creative player's inventory. Even then each unit must
+    // be backed by a real, unchanged source stack and may only occupy an empty input slot.
+    static boolean commit(CookingPotBlockEntity entity, long version, ItemStack[] pot,
+                          ItemStack[] before, ItemStack[] after, int storageLimit,
+                          IntFunction<ItemStack> read, BiConsumer<Integer, ItemStack> write, boolean creativeCopy) {
         synchronized (entity.getLock()) {
             ItemStack[] current = entity.getInventoryInternal();
             if (entity.isInventoryLocked() || version != entity.getInventoryVersion() || entity.hasOutputReservation()
@@ -25,6 +33,7 @@ final class CookingPotTransfer {
             ItemStack[] prepared = new ItemStack[pot.length];
             for (int slot = 0; slot < pot.length; slot++) {
                 if (same(current[slot], pot[slot])) continue;
+                if (creativeCopy && (!empty(current[slot]) || !layout.isInputSlot(slot))) return false;
                 if (!layout.isInputSlot(slot) && !(layout.isContainerSlot(slot) && empty(current[slot]))) return false;
                 if (!valid(pot[slot], Integer.MAX_VALUE)) return false;
                 prepared[slot] = copy(pot[slot]);
@@ -38,6 +47,10 @@ final class CookingPotTransfer {
                 // A later write may fail. The setter must also be able to restore the entire original stack.
                 if (!valid(before[slot], storageLimit) || !valid(after[slot], storageLimit)
                         || !same(before[slot], read.apply(slot))) return false;
+                if (creativeCopy && (empty(before[slot]) || !empty(after[slot])
+                        && (!before[slot].isSimilar(after[slot]) || before[slot].getAmount() <= after[slot].getAmount()))) {
+                    return false;
+                }
                 writes.add(slot);
                 account(balances, before[slot], -1);
                 account(balances, after[slot], 1);
@@ -51,21 +64,24 @@ final class CookingPotTransfer {
             Throwable failure = null;
             boolean published = false;
             try {
-                for (int slot : writes) {
-                    if (!same(before[slot], read.apply(slot))) return false;
-                    // A setter can cap its argument and then throw, before we get a readback.
-                    pending = copy(after[slot]);
-                    attempted++;
-                    write.accept(slot, pending);
-                    ItemStack observed = read.apply(slot);
-                    if (!same(after[slot], observed)) {
-                        pending = observed;
-                        return false;
+                if (!creativeCopy) {
+                    for (int slot : writes) {
+                        if (!same(before[slot], read.apply(slot))) return false;
+                        // A setter can cap its argument and then throw, before we get a readback.
+                        pending = copy(after[slot]);
+                        attempted++;
+                        write.accept(slot, pending);
+                        ItemStack observed = read.apply(slot);
+                        if (!same(after[slot], observed)) {
+                            pending = observed;
+                            return false;
+                        }
+                        pending = null;
                     }
-                    pending = null;
                 }
-                for (int slot : writes) if (!same(after[slot], read.apply(slot))) return false;
-                if (version != entity.getInventoryVersion() || entity.hasOutputReservation()) return false;
+                ItemStack[] expected = creativeCopy ? before : after;
+                for (int slot : writes) if (!same(expected[slot], read.apply(slot))) return false;
+                if (entity.isInventoryLocked() || version != entity.getInventoryVersion() || entity.hasOutputReservation()) return false;
                 for (int slot : changes) entity.setSlot(slot, prepared[slot]);
                 published = true;
                 return true;

@@ -157,6 +157,109 @@ class CookingPotExperienceSettlementTest {
         assertEquals(1, pot.getInventorySlot(7).getAmount());
     }
 
+    @ParameterizedTest
+    @CsvSource({"false,1", "false,2", "true,1", "true,2"})
+    void containerIsReservedBeforeDeliveryAndHotbarChangesNeverOverwriteAnotherItem(boolean offhand, int amount) {
+        ItemStack[] slots = new ItemStack[41];
+        int source = offhand ? 40 : 0;
+        slots[source] = new CookingPotConcurrencyTest.StubStack(amount, Material.BOWL);
+        var selected = new java.util.concurrent.atomic.AtomicInteger();
+        var replacement = new CookingPotConcurrencyTest.StubStack(7, Material.DIAMOND);
+        var inventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{PlayerInventory.class}, (self, method, args) -> switch (method.getName()) {
+                    case "getHeldItemSlot" -> selected.get();
+                    case "getItem" -> slots[(int) args[0]];
+                    case "setItem" -> { slots[(int) args[0]] = (ItemStack) args[1]; yield null; }
+                    case "getStorageContents" -> java.util.Arrays.copyOf(slots, 36);
+                    case "addItem" -> {
+                        assertEquals(amount - 1, slots[source] == null ? 0 : slots[source].getAmount());
+                        selected.set(1);
+                        slots[source] = replacement;
+                        slots[1] = new CookingPotConcurrencyTest.StubStack(5, Material.GOLD_INGOT);
+                        slots[2] = ((ItemStack[]) args[0])[0];
+                        yield new java.util.HashMap<Integer, ItemStack>();
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (self, method, args) -> switch (method.getName()) {
+                    case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
+                    case "getInventory" -> inventory;
+                    default -> throw new AssertionError(method.getName());
+                });
+        assertTrue(CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
+                new CookingPotConcurrencyTest.StubStack(1)));
+        assertSame(replacement, slots[source]);
+        assertEquals(5, slots[1].getAmount());
+        assertEquals(1, slots[2].getAmount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,1", "false,2", "true,1", "true,2"})
+    void failedDeliveryRefundsOnlyTheOriginalContainerSlot(boolean offhand, int amount) {
+        ItemStack[] slots = new ItemStack[41];
+        int source = offhand ? 40 : 0;
+        slots[source] = new CookingPotConcurrencyTest.StubStack(amount, Material.BOWL);
+        var selected = new java.util.concurrent.atomic.AtomicInteger();
+        var inventory = (PlayerInventory) Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{PlayerInventory.class}, (self, method, args) -> switch (method.getName()) {
+                    case "getHeldItemSlot" -> selected.get();
+                    case "getItem" -> slots[(int) args[0]];
+                    case "setItem" -> { slots[(int) args[0]] = (ItemStack) args[1]; yield null; }
+                    case "getStorageContents" -> java.util.Arrays.copyOf(slots, 36);
+                    case "addItem" -> {
+                        assertEquals(amount - 1, slots[source] == null ? 0 : slots[source].getAmount());
+                        selected.set(1);
+                        slots[1] = new CookingPotConcurrencyTest.StubStack(5, Material.GOLD_INGOT);
+                        throw new IllegalStateException("refused before insertion");
+                    }
+                    default -> throw new AssertionError(method.getName());
+                });
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (self, method, args) -> switch (method.getName()) {
+                    case "getGameMode" -> org.bukkit.GameMode.SURVIVAL;
+                    case "getInventory" -> inventory;
+                    default -> throw new AssertionError(method.getName());
+                });
+        assertFalse(CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
+                new CookingPotConcurrencyTest.StubStack(1)));
+        assertEquals(amount, slots[source].getAmount());
+        assertEquals(Material.BOWL, slots[source].getType());
+        assertEquals(5, slots[1].getAmount());
+        assertNull(slots[2]);
+    }
+
+    @Test
+    void changedCursorCapacityRefusesTheWholeTakeWithoutAnyOverflowOrCursorWrite() {
+        RewardPot pot = new RewardPot();
+        pot.setInventorySlotInternal(8, new CookingPotConcurrencyTest.StubStack(2));
+        var taker = new CookingPotOutputTaker(pot, Map.of(12, 8));
+        ItemStack cursor = new CookingPotConcurrencyTest.StubStack(62);
+        var top = Proxy.newProxyInstance(PlayerInventory.class.getClassLoader(),
+                new Class<?>[]{org.bukkit.inventory.Inventory.class}, (self, method, args) -> {
+                    if (method.getName().equals("getMaxStackSize")) return 64;
+                    throw new AssertionError(method.getName());
+                });
+        var view = (InventoryView) Proxy.newProxyInstance(InventoryView.class.getClassLoader(),
+                new Class<?>[]{InventoryView.class}, (self, method, args) -> switch (method.getName()) {
+                    case "convertSlot" -> args[0];
+                    case "getCursor" -> cursor;
+                    case "getTopInventory" -> top;
+                    default -> throw new AssertionError(method.getName());
+                });
+        var player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (self, method, args) -> { throw new AssertionError(method.getName()); });
+        var click = new InventoryClickEvent(view, InventoryType.SlotType.RESULT, 12,
+                ClickType.LEFT, InventoryAction.PICKUP_ALL);
+        int request = taker.resolveOutputTakeAmount(click, 12);
+        assertEquals(2, request);
+        cursor.setAmount(63);
+        assertNull(taker.takeAndDeliver(click, player, 12, request));
+        assertEquals(63, cursor.getAmount());
+        assertEquals(2, pot.getInventorySlot(8).getAmount());
+        assertEquals(0, pot.rewardCalls);
+    }
+
     @Test
     void shiftClickCreditsTheLedgerOnlyAfterTheInventoryAcceptsTheMeal(@TempDir Path directory) throws Exception {
         RewardPot pot = new RewardPot();
@@ -180,8 +283,9 @@ class CookingPotExperienceSettlementTest {
                         if (attempts.incrementAndGet() == 1) throw new IllegalStateException("rejected after insert");
                         yield new java.util.HashMap<Integer, ItemStack>();
                     }
-                    case "setStorageContents" -> {
-                        slots[0] = ((ItemStack[]) args[0])[0];
+                    case "setItem" -> {
+                        assertEquals(0, args[0]);
+                        slots[0] = (ItemStack) args[1];
                         yield null;
                     }
                     default -> throw new AssertionError(method.getName());

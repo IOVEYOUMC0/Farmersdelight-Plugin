@@ -1,8 +1,17 @@
-# Villager and wandering-trader offers. Deleting entries disables them; updates do not restore them.
-# Composting and burn time belong to CE item settings compost_probability and fuel_time.
+# 村民与流浪商人的新交易。/fd reload config 后只影响新生成的交易，已有交易保持原样。
+# Villager and wandering trader offers. Apply with /fd reload config. Existing offers stay unchanged.
+# 两类商人可分别设 enabled: false，附属注册的交易仍可出现。清空列表写 trades: []，删掉键会恢复默认值。
+# Disable either group with enabled: false. Addon offers remain eligible. To clear a list, use trades: [].
+# chance 为 0–1（0.2 即 20%）。同组候选按顺序累计概率，只抽一次。总和宜不超过 1，以免后面的交易选不到。
+# One roll per new offer. Matching chances add up in order. Keep the total at or below 1 so later offers have a chance.
+# 堆肥和燃料时长在 CraftEngine 物品中设置。 / Set compost_probability and fuel_time on CraftEngine items.
 trades:
   villager:
     enabled: true
+    # 按职业和等级筛选。第一条交易中，玩家交出 26 个洋葱（ingredient），获得 1 颗绿宝石（result）。
+    # Match profession and level. In the first offer the player pays 26 onions (ingredient) for 1 emerald (result).
+    # max-uses 为补货前可交易次数，villager-xp 为村民经验，price-multiplier 影响价格浮动。
+    # max-uses limits trades per restock, villager-xp rewards the villager and price-multiplier affects price changes.
     trades:
       - profession: farmer
         level: 1
@@ -46,6 +55,8 @@ trades:
         chance: 0.2
   wandering-trader:
     enabled: true
+    # 已有交易数小于此值时才尝试替换出售项，商人支付绿宝石的收购项不变。
+    # Only replace sales below this existing offer count. Offers that pay the player emeralds stay unchanged.
     generic-trade-count: 5
     trades:
       - ingredient: minecraft:emerald

@@ -16,6 +16,7 @@ import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
@@ -58,15 +59,54 @@ final class CookingPotFiller {
     }
 
     private boolean valid(Player player, CookingPotRecipe recipe) {
-        return origin != null && recipe != null && cookingPotLocation != null && player.isOnline()
+        return origin != null && recipe != null && cookingPotLocation != null
+                && plugin.scheduler().isOwnedByCurrentRegion(player) && player.isOnline()
+                && cookingPotLocation.isWorldLoaded()
                 && plugin.scheduler().isOwnedByCurrentRegion(cookingPotLocation)
                 && player.getWorld() == cookingPotLocation.getWorld()
+                && player.getWorld().isChunkLoaded(cookingPotLocation.getBlockX() >> 4, cookingPotLocation.getBlockZ() >> 4)
                 && player.getLocation().distanceSquared(cookingPotLocation) <= 64
+                && !origin.isInventoryLocked()
                 && CookingPotBlockBehavior.getBlockEntity(cookingPotLocation) == origin
                 && Objects.equals(recipeGroupId, origin.getRecipeGroupId())
                 && plugin.getCookingPotRecipes().getRecipe(recipeGroupId, recipe.getId()) == recipe
                 && plugin.getRecipeDiscoveryManager().isUnlocked(player.getUniqueId(),
                         RecipeDiscoveryManager.TYPE_COOKING_POT, recipe.getId());
+    }
+
+    PotRepeat drawRepeat(Player player, Inventory inventory, int slot, GuiConfig.GuiItem configured) {
+        if (slot < 0 || slot >= inventory.getSize()) return null;
+        var target = PotRepeat.last(player.getUniqueId());
+        if (target == null || !RecipeAccess.permitted(player)) return null;
+        var recipes = plugin.getCookingPotRecipes();
+        long generation = recipes.recipeGeneration();
+        var recipe = target.resolve(recipes, recipeGroupId);
+        if (!valid(player, recipe)) return null;
+        var behavior = CookingPotBlockBehavior.getBlockBehavior(cookingPotLocation);
+        if (behavior == null || !behavior.canPlayerOpen(player, cookingPotLocation.getBlock())) return null;
+        var container = recipe.getContainer();
+        if (recipe.needsContainer() && (container == null || container.isEmpty())) return null;
+        var bag = player.getInventory();
+        long version = origin.getInventoryVersion();
+        var checked = PotFillValidation.planFill(recipes, generation, recipeGroupId, recipe, PotFillPlan.Mode.ALL,
+                origin.getLayout(), origin.getInventory(), bag.getStorageContents(), bag.getMaxStackSize(),
+                recipe.needsContainer() ? item -> CookingPotBlockEntity.isSameContainer(container, item) : null,
+                IngredientPolicy.forPlayer(player));
+        int count = checked.plan() == null ? 0 : checked.plan().batches();
+        inventory.setItem(slot, PotRepeat.icon(configured, player, recipe, count));
+        return new PotRepeat(target, generation, version, slot);
+    }
+
+    FillResult repeat(Player player, PotRepeat button, PotFillPlan.Mode mode, BooleanSupplier active) {
+        var recipes = plugin.getCookingPotRecipes();
+        var recipe = button.target().resolve(recipes, recipeGroupId);
+        if (mode == null || mode == PotFillPlan.Mode.PARTIAL || !valid(player, recipe)
+                || !RecipeAccess.permitted(player) || !active.getAsBoolean()
+                || !button.current(player.getUniqueId(), recipes.recipeGeneration(), origin.getInventoryVersion())) {
+            return notice(player, I18n.getComponent("pot-repeat.stale", player));
+        }
+        return fillFromInventory(player, mode, recipe, () -> active.getAsBoolean() && RecipeAccess.permitted(player)
+                && button.current(player.getUniqueId(), recipes.recipeGeneration(), origin.getInventoryVersion()));
     }
 
     private FillResult fill(Player player, PotFillPlan.Mode mode, CookingPotRecipe recipe, BooleanSupplier active) {
@@ -89,13 +129,21 @@ final class CookingPotFiller {
         if (recipe.needsContainer() && (container == null || container.isEmpty())) return unavailable(player);
         Predicate<ItemStack> acceptsContainer = recipe.needsContainer()
                 ? item -> CookingPotBlockEntity.isSameContainer(container, item) : null;
+        var policy = IngredientPolicy.forPlayer(player);
         var checked = PotFillValidation.planFill(recipes, generation, recipeGroupId, recipe, mode, layout, pot, before,
-                inventory.getMaxStackSize(), acceptsContainer);
+                inventory.getMaxStackSize(), acceptsContainer, policy);
         if (checked.conflict() != null) return conflict(player, checked.conflict());
         var plan = checked.plan();
-        if (plan == null) return notice(player, I18n.getComponent("gui.recipe.fill_check", player));
+        if (plan == null) return notice(player, I18n.getComponent(recipe.getIngredients().stream().anyMatch(policy::strict)
+                ? "ingredient-choice.strict-failed" : "gui.recipe.fill_check", player));
         switch (plan.status()) {
-            case MISSING -> { return missing(player, plan); }
+            case PROTECTED -> { return notice(player, I18n.getComponent("ingredient-choice.protected-pot", player)); }
+            case MISSING -> {
+                if (plan.missing().stream().anyMatch(policy::strict)) {
+                    return notice(player, I18n.getComponent("ingredient-choice.strict-failed", player));
+                }
+                return missing(player, plan);
+            }
             case INVENTORY_FULL -> {
                 Component message = I18n.getComponent("gui.recipe.inventory_full", player);
                 player.sendActionBar(message);
@@ -105,7 +153,8 @@ final class CookingPotFiller {
             case READY -> { }
         }
 
-        if (!valid(player, recipe) || !active.getAsBoolean()
+        if (!valid(player, recipe) || !behavior.canPlayerOpen(player, cookingPotLocation.getBlock())
+                || !active.getAsBoolean() || !policy.isCurrent()
                 || plugin.getCookingPotRecipes() != recipes || recipes.recipeGeneration() != generation
                 || !behavior.commitRecipeFill(origin, version, plan.pot(), inventory, before, plan.storage())) {
             player.updateInventory();
@@ -120,6 +169,7 @@ final class CookingPotFiller {
         debug(() -> "filled recipe=" + recipe.getId() + ", moved=" + plan.moved()
                 + ", returned=" + plan.returned() + ", after=" + summarizePot(origin));
         if (!plan.missing().isEmpty()) return missing(player, plan);
+        PotRepeat.remember(player.getUniqueId(), recipeGroupId, recipe, recipes, plan);
         if (plan.returned() > 0) player.sendActionBar(returned(player, plan.returned()));
         if (acceptsContainer != null && Arrays.stream(layout.containerSlots())
                 .mapToObj(origin::getInventorySlot).noneMatch(acceptsContainer)) {

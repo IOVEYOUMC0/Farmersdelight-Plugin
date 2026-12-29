@@ -1,9 +1,11 @@
 package com.huidu.farmersdelight.config;
 
 import com.huidu.farmersdelight.api.config.ConfigFileUpdater;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -124,6 +127,91 @@ class ConfigResourcesAndMergeTest {
         } finally {
             RecipeModules.reset();
         }
+    }
+
+    @Test
+    void firstSplitKeepsOnlyConfiguredStrawRulesAndCanBeRetried(@TempDir Path directory) throws Exception {
+        Path main = directory.resolve("config.yml");
+        Path target = directory.resolve("drops.yml");
+        Files.writeString(main, """
+                drops:
+                  straw:
+                    # Custom harvest
+                    sugar_cane: {}
+                    bamboo: true
+                """);
+        ConfigBootstrap.installDropsForUpgrade(resourcePlugin(new AtomicInteger()), target);
+        var legacy = ConfigFileUpdater.readYamlFile(main).getConfigurationSection("drops");
+        ConfigBootstrap.copyLegacyDrops(legacy, target);
+        var split = ConfigFileUpdater.readYamlFile(target);
+        var template = ConfigFileUpdater.readYamlFile(Path.of("src/main/resources/drops.yml"));
+        assertEquals(template.getComments("straw"), split.getComments("straw"));
+        assertEquals(2, split.getConfigurationSection("straw").getKeys(false).size());
+        assertTrue(split.isConfigurationSection("straw.sugar_cane"));
+        assertEquals(List.of("Custom harvest"), split.getComments("straw.sugar_cane"));
+        assertTrue(split.getBoolean("straw.bamboo"));
+
+        split.set("straw.bamboo", "edited");
+        split.createSection("straw.short_grass");
+        split.save(target.toFile());
+        ConfigBootstrap.copyLegacyDrops(legacy, target);
+        var retried = ConfigFileUpdater.readYamlFile(target);
+        assertEquals("edited", retried.getString("straw.bamboo"));
+        assertTrue(retried.isConfigurationSection("straw.short_grass"));
+        assertTrue(retried.isConfigurationSection("straw.sugar_cane"));
+        assertFalse(retried.contains("straw.mature_rice"));
+        assertEquals(3, retried.getConfigurationSection("straw").getKeys(false).size());
+    }
+
+    @Test
+    void missingDropsFileDistinguishesAnEmptyOldTableFromNoOldTable(@TempDir Path directory) throws Exception {
+        Path main = directory.resolve("config.yml");
+        Path target = directory.resolve("drops.yml");
+        var plugin = resourcePlugin(new AtomicInteger());
+        Files.writeString(main, "straw-drops: {}\n");
+        ConfigBootstrap.installDropsForUpgrade(plugin, target);
+        assertTrue(ConfigFileUpdater.readYamlFile(target).getConfigurationSection("straw").getKeys(false).isEmpty());
+        Files.delete(target);
+        Files.writeString(main, "language: zh_cn\n");
+        ConfigBootstrap.installDropsForUpgrade(plugin, target);
+        assertEquals(Files.readString(Path.of("src/main/resources/drops.yml")), Files.readString(target));
+    }
+
+    @Test
+    void invalidStandaloneTableIsNotReplacedByLegacyRules(@TempDir Path directory) throws Exception {
+        Path target = directory.resolve("drops.yml");
+        Files.writeString(target, "straw: disabled\n");
+        var legacy = new YamlConfiguration();
+        legacy.createSection("straw.sugar_cane");
+        assertThrows(InvalidConfigurationException.class, () -> ConfigBootstrap.copyLegacyDrops(legacy, target));
+        assertEquals("straw: disabled\n", Files.readString(target));
+        assertTrue(legacy.isConfigurationSection("straw.sugar_cane"));
+    }
+
+    @Test
+    void upgradePreservesOperatorNotesAndSuppliesGuidanceForNewSettings() throws Exception {
+        var bundled = ConfigFileUpdater.readYamlFile(Path.of("src/main/resources/config.yml"));
+        var existing = new YamlConfiguration();
+        existing.loadFromString("""
+                recipe-search:
+                  # Server choice
+                  enabled: true
+                recipe-tracking:
+                  max-amount: 12
+                """);
+        var registries = List.of("heat-sources", "container-returns");
+        assertTrue(ConfigFileUpdater.copyMissingKeys(bundled, existing, registries) > 0);
+        ConfigFileUpdater.tidy(existing);
+        var saved = new YamlConfiguration();
+        saved.loadFromString(existing.saveToString());
+        assertTrue(saved.getBoolean("recipe-search.enabled"));
+        assertEquals(List.of("Server choice"), saved.getComments("recipe-search.enabled"));
+        assertEquals(12, saved.getInt("recipe-tracking.max-amount"));
+        for (String key : List.of("recipe-tracking.display", "food-collection.enabled", "recipe-planner.enabled")) {
+            assertFalse(bundled.getComments(key).isEmpty(), key);
+            assertEquals(bundled.getComments(key), saved.getComments(key), key);
+        }
+        assertEquals(0, ConfigFileUpdater.copyMissingKeys(bundled, saved, registries));
     }
 
     @Test

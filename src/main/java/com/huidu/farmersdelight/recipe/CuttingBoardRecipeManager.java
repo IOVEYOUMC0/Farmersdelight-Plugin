@@ -228,6 +228,7 @@ public class CuttingBoardRecipeManager {
         // Invalidate the recipe-list GUI display cache: this republish path (incl. addon register/
         // unregister) bypasses RecipeViewGui.clearConfigCache.
         RecipeViewGui.clearRecipeDisplayCache();
+        com.huidu.farmersdelight.api.food.FoodRegistry.refresh();
         // Same reason as the cooking pot's publish path: the decoded snapshots are keyed by strings the
         // replaced recipes owned.
         RecipeItemCodec.clearDecodeCache();
@@ -491,6 +492,16 @@ public class CuttingBoardRecipeManager {
         return false;
     }
 
+    public List<CuttingBoardRecipe> getRecipesUsing(ItemStack input) {
+        if (input == null || input.isEmpty()) return List.of();
+        PublishedState state = published;
+        var candidates = candidateRecipeIds(input, state);
+        var recipes = candidates == null ? state.sortedRecipes().stream()
+                : candidates.stream().map(state.recipes()::get).filter(java.util.Objects::nonNull)
+                .sorted(Comparator.comparingInt(CuttingBoardRecipe::getPriority).reversed().thenComparing(CuttingBoardRecipe::getId));
+        return recipes.filter(recipe -> matchesInput(recipe, input)).toList();
+    }
+
     public boolean isRecipeTool(ItemStack tool) {
         if (tool == null || tool.getType().isAir()) {
             return false;
@@ -507,6 +518,13 @@ public class CuttingBoardRecipeManager {
     public List<CuttingBoardRecipe> filterCraftable(
             List<CuttingBoardRecipe> candidateRecipes,
             Iterable<ItemStack> availableItems
+    ) {
+        return filterCraftable(candidateRecipes, availableItems, (stack, ingredient) -> true);
+    }
+
+    public List<CuttingBoardRecipe> filterCraftable(
+            List<CuttingBoardRecipe> candidateRecipes, Iterable<ItemStack> availableItems,
+            java.util.function.BiPredicate<ItemStack, RecipeIngredient> allowed
     ) {
         if (candidateRecipes == null || candidateRecipes.isEmpty() || availableItems == null) {
             return List.of();
@@ -526,7 +544,8 @@ public class CuttingBoardRecipeManager {
         // One memo for the whole draw, like the cooking-pot filter: every recipe on the page tests its own
         // input expression against the same stacks, and each test resolves CraftEngine item ids and tags.
         IngredientMatchMemo<ItemStack, RecipeIngredient> inputMatches = IngredientMatchMemo.of(
-                this::matchesIngredient, RecipeIngredient::stableKey);
+                (stack, ingredient) -> allowed.test(stack, ingredient) && matchesIngredient(stack, ingredient),
+                RecipeIngredient::stableKey);
         for (CuttingBoardRecipe recipe : candidateRecipes) {
             boolean hasInput = false;
             boolean hasTool = false;
@@ -633,6 +652,12 @@ public class CuttingBoardRecipeManager {
             return false;
         }
         return false;
+    }
+
+    /** Material planners use the same knife, axe and tag fallbacks as the cutting action. */
+    public boolean acceptsTool(CuttingBoardRecipe recipe, ItemStack tool) {
+        return tool != null && !tool.isEmpty()
+                && matchesTool(recipe, ToolContext.from(plugin, tool, ItemUtils.getNonVanillaItemId(tool)));
     }
 
     private boolean matchesTool(CuttingBoardRecipe recipe, ToolContext toolContext) {
