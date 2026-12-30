@@ -6,6 +6,7 @@ import com.huidu.farmersdelight.api.event.FarmersDelightProduceEvent;
 import com.huidu.farmersdelight.recipe.CookingPotRecipe;
 import com.huidu.farmersdelight.api.rule.RecipeConditions;
 import com.huidu.farmersdelight.api.rule.RecipeContext;
+import com.huidu.farmersdelight.api.util.ItemDelivery.Outcome;
 import com.huidu.farmersdelight.statistics.GameplayCounters;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import com.huidu.farmersdelight.util.ItemUtils;
@@ -790,15 +791,30 @@ public class CookingPotBlockEntity {
     }
 
     public ItemStack deliverOutput(int slot, int requestedAmount, Predicate<ItemStack> delivery) {
-        return deliverPortion(slot, requestedAmount, null, delivery);
+        return deliverOutputWithReceipt(slot, requestedAmount,
+                item -> delivery.test(item) ? Outcome.ACCEPTED : Outcome.REFUSED);
     }
 
     ItemStack deliverHeldServing(ItemStack container, Predicate<ItemStack> delivery) {
+        Serving serving = deliverHeldServingWithReceipt(container,
+                item -> delivery.test(item) ? Outcome.ACCEPTED : Outcome.REFUSED);
+        return serving == null ? null : serving.portion();
+    }
+
+    /** Returns only confirmed servings. An archived, unconfirmed delivery still consumes its reservation. */
+    public ItemStack deliverOutputWithReceipt(int slot, int amount, Function<ItemStack, Outcome> delivery) {
+        Serving serving = deliverPortion(slot, amount, null, delivery);
+        return serving != null && serving.confirmed() ? serving.portion() : null;
+    }
+
+    record Serving(ItemStack portion, boolean confirmed) {}
+
+    Serving deliverHeldServingWithReceipt(ItemStack container, Function<ItemStack, Outcome> delivery) {
         if (container == null || container.isEmpty()) return null;
         return deliverPortion(-1, 1, container, delivery);
     }
 
-    private ItemStack deliverPortion(int slot, int requestedAmount, ItemStack container, Predicate<ItemStack> delivery) {
+    private Serving deliverPortion(int slot, int requestedAmount, ItemStack container, Function<ItemStack, Outcome> delivery) {
         ItemStack portion;
         synchronized (inventoryLock) {
             if (isInventoryLocked() || reservedOutputSlot >= 0 || requestedAmount <= 0) return null;
@@ -817,13 +833,13 @@ public class CookingPotBlockEntity {
         }
 
         // ItemSpawnEvent can re-enter the pot. Never hold its monitor across external delivery.
-        boolean delivered = false;
+        Outcome receipt = Outcome.REFUSED;
         try {
-            delivered = delivery.test(portion.clone());
+            receipt = Objects.requireNonNull(delivery.apply(portion.clone()));
         } finally {
             synchronized (inventoryLock) {
                 reservedOutputSlot = -1;
-                if (delivered) {
+                if (receipt != Outcome.REFUSED) {
                     removePortion(slot, portion.getAmount());
                     if (container != null && !hasAnyItem(layout.pendingOutputSlotsInternal())) {
                         mealContainerStack.set(null);
@@ -831,10 +847,10 @@ public class CookingPotBlockEntity {
                 }
             }
         }
-        if (!delivered) return null;
+        if (receipt == Outcome.REFUSED) return null;
         syncWorldlyContainer();
         if (container == null) tryMovePendingToOutput();
-        return portion;
+        return new Serving(portion, receipt == Outcome.ACCEPTED);
     }
 
     public boolean hasOutputReservation() {

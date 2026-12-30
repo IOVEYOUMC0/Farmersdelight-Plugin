@@ -62,7 +62,7 @@ public class CookingPotOutputTaker {
     public ItemStack takeAndDeliver(InventoryClickEvent event, Player player, int guiSlot, int requestedAmount) {
         Integer entitySlot = slotMapping.get(guiSlot);
         if (entitySlot == null) return null;
-        ItemStack delivered = blockEntity.deliverOutput(entitySlot, requestedAmount,
+        ItemStack delivered = blockEntity.deliverOutputWithReceipt(entitySlot, requestedAmount,
                 meal -> deliverOutputToPlayer(event, player, meal));
         if (delivered != null) {
             if (GameplayCounters.enabled()) {
@@ -73,9 +73,9 @@ public class CookingPotOutputTaker {
         return delivered;
     }
 
-    private boolean deliverOutputToPlayer(InventoryClickEvent event, Player player, ItemStack meal) {
+    private ItemDelivery.Outcome deliverOutputToPlayer(InventoryClickEvent event, Player player, ItemStack meal) {
         if (event.isShiftClick()) {
-            return ItemDelivery.tryGiveOrDrop(player, player.getLocation(), meal);
+            return ItemDelivery.giveOrDropWithReceipt(player, player.getLocation(), meal);
         }
 
         // A normal click is cursor-only. Reject a stale capacity check before changing either side.
@@ -84,10 +84,10 @@ public class CookingPotOutputTaker {
         int limit = empty ? Math.min(meal.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize())
                 : Math.min(cursor.getMaxStackSize(), event.getView().getTopInventory().getMaxStackSize());
         if (meal.getAmount() > limit || !empty && (!cursor.isSimilar(meal)
-                || cursor.getAmount() > limit - meal.getAmount())) return false;
+                || cursor.getAmount() > limit - meal.getAmount())) return ItemDelivery.Outcome.REFUSED;
         ItemStack next = meal.clone();
         if (!empty) next.setAmount(cursor.getAmount() + meal.getAmount());
         player.setItemOnCursor(next);
-        return true;
+        return ItemDelivery.Outcome.ACCEPTED;
     }
 }

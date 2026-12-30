@@ -621,10 +621,13 @@ public class CuttingBoardBlockBehavior extends FarmersDelightBlockBehavior imple
                 blockEntity.clearItem();
             }
             saveBlockEntityData(world, posKey);
-            if (storedItem != null && !storedItem.getType().isAir()
+            var receipt = storedItem != null && !storedItem.getType().isAir()
                     && bukkitPlayer.getGameMode() != GameMode.CREATIVE
-                    && !ItemDelivery.tryGiveOrDrop(bukkitPlayer,
-                    posKey.toLocation(world).add(0.5, 0.2, 0.5), storedItem)) {
+                    ? ItemDelivery.giveOrDropWithReceipt(bukkitPlayer,
+                    posKey.toLocation(world).add(0.5, 0.2, 0.5), storedItem)
+                    : ItemDelivery.Outcome.ACCEPTED;
+            if (receipt == ItemDelivery.Outcome.UNKNOWN) return InteractionResult.SUCCESS_AND_CANCEL;
+            if (receipt == ItemDelivery.Outcome.REFUSED) {
                 // The refused spawn may have reentered the board, or replaced it at the same position.
                 if (getBlockEntity(world, posKey) == blockEntity && !blockEntity.isInventoryLocked()
                         && !blockEntity.hasItem()) {

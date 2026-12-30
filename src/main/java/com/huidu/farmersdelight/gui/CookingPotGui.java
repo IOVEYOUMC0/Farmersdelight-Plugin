@@ -23,6 +23,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.DragType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -52,7 +53,9 @@ import javax.annotation.Nullable;
 
 public class CookingPotGui extends AbstractInventoryGui {
 
+    private static final int PLAYER_STORAGE_SLOTS = 36;
     static final Map<UUID, CookingPotGui> activeGuis = new ConcurrentHashMap<>();
+    private static volatile boolean disabling;
 
     private final CookingPotBlockEntity blockEntity;
     private final CookingPotLayout openedLayout;
@@ -91,6 +94,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     private boolean repeatDirty;
     private final Supplier<PotRepeat> redrawRepeat = this::drawRepeat;
     private boolean filling;
+    private long dragGeneration;
     private final Map<Integer, Integer> slotMapping;
     private final Map<Integer, Integer> writableSlotMapping;
 
@@ -178,15 +182,21 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     public void open(Player player) {
+        if (disabling) return;
         this.player = player;
         this.playerId = player.getUniqueId();
         if (!potRegion().isOwned(potLocation())) return;
         getInventory();
-        doOpen(this::refreshInventory);
+        dragGeneration++;
+        try {
+            doOpen(this::refreshInventory);
+        } finally {
+            if (disabling) retireView(player);
+        }
     }
 
     private void tick() {
-        if (closed || !ensureOwner()) return;
+        if (closed || disabling || !ensureOwner()) return;
 
         // The player must still share the pot's owner before world or inventory access.
         refreshHeatStateOnRegion();
@@ -563,13 +573,14 @@ public class CookingPotGui extends AbstractInventoryGui {
     }
 
     void onClick(InventoryClickEvent event) {
-        if (PerformanceProbe.holder(event.getInventory()) != this) return;
-        if (closed || filling || event.getWhoClicked() != player || event.getInventory() != inventory
+        if (event.isCancelled() || PerformanceProbe.holder(event.getInventory()) != this) return;
+        if (closed || disabling || filling || event.getWhoClicked() != player || event.getInventory() != inventory
                 || activeGuis.get(playerId) != this || !ensureOwner()) {
             event.setCancelled(true);
             return;
         }
 
+        dragGeneration++;
         int rawSlot = event.getRawSlot();
         Inventory clickedInventory = event.getClickedInventory();
         boolean clickedTop = clickedInventory != null && clickedInventory.equals(inventory);
@@ -615,10 +626,9 @@ public class CookingPotGui extends AbstractInventoryGui {
         }
 
         if (clickedTop && repeat != null && rawSlot == repeat.slot()) {
-            boolean cancelled = event.isCancelled();
             event.setCancelled(true);
             var mode = PotRepeat.mode(click);
-            if (cancelled || mode == null || event.getWhoClicked() != player
+            if (mode == null
                     || event.getCursor() != null && !event.getCursor().isEmpty()) return;
             filling = true;
             try {
@@ -697,13 +707,14 @@ public class CookingPotGui extends AbstractInventoryGui {
 
     @Override
     public void onDrag(InventoryDragEvent event) {
-        if (PerformanceProbe.holder(event.getInventory()) != this) return;
-        if (closed || filling || event.getWhoClicked() != player || event.getInventory() != inventory
+        if (event.isCancelled() || PerformanceProbe.holder(event.getInventory()) != this) return;
+        if (closed || disabling || filling || event.getWhoClicked() != player || event.getInventory() != inventory
                 || activeGuis.get(playerId) != this || !ensureOwner()) {
             event.setCancelled(true);
             return;
         }
 
+        long generation = ++dragGeneration;
         boolean touchesTop = false;
         for (int slot : event.getRawSlots()) {
             if (slot >= 0 && slot < config.getSize()) {
@@ -725,110 +736,76 @@ public class CookingPotGui extends AbstractInventoryGui {
         }
 
         ItemStack oldCursor = event.getOldCursor();
-        if (oldCursor == null || oldCursor.getType().isAir()) {
+        if (oldCursor == null || oldCursor.isEmpty()) {
             return;
         }
         if (ItemUtils.isContainerNestingHazard(oldCursor)) {
             return;
         }
 
-        int maxStack = Math.min(oldCursor.getMaxStackSize(), inventory.getMaxStackSize());
-        // Lightweight precheck: is any input slot touched by the drag and holding a matching item type? Avoids
-        // acquiring the inventory lock needlessly.
-        boolean hasApplicable = false;
-        for (Map.Entry<Integer, ItemStack> entry : event.getNewItems().entrySet()) {
-            int rawSlot = entry.getKey();
-            if (rawSlot < 0 || rawSlot >= config.getSize() || !isPlayerInputSlot(rawSlot)) {
-                continue;
-            }
-            ItemStack newItem = entry.getValue();
-            if (newItem == null || newItem.getType().isAir() || !newItem.isSimilar(oldCursor)) {
-                continue;
-            }
-            hasApplicable = true;
-            break;
-        }
-        if (!hasApplicable) {
-            return; // no applicable input slots; cursor unchanged (event already cancelled)
-        }
+        Map<Integer, Integer> shares = dragShares(event, oldCursor, writableSlotMapping.keySet());
+        if (shares.isEmpty()) return;
 
-        // A cancelled InventoryDragEvent has its cursor restored to the pre-drag stack by the server AFTER
-        // this handler returns (unlike a cancelled click, which keeps the handler's cursor), so the shares
-        // cannot be deducted from the cursor here. Both halves — committing the shares to the pot and
-        // deducting them from the cursor — are therefore deferred to the next tick and performed together
-        // against the cursor as it exists then. Committing now and correcting the cursor later would mint
-        // items whenever the player drops or stashes the restored stack inside that window.
-        Map<Integer, Integer> requested = new LinkedHashMap<>();
-        for (Map.Entry<Integer, ItemStack> entry : event.getNewItems().entrySet()) {
-            int rawSlot = entry.getKey();
-            if (rawSlot < 0 || rawSlot >= config.getSize() || !isPlayerInputSlot(rawSlot)) {
-                continue; // only handle writable top input slots
-            }
-            ItemStack newItem = entry.getValue();
-            if (newItem == null || newItem.getType().isAir() || !newItem.isSimilar(oldCursor)) {
-                continue;
-            }
-            requested.put(rawSlot, newItem.getAmount());
-        }
-        if (requested.isEmpty()) {
-            return;
-        }
-        ItemStack expectedCursor = oldCursor.clone();
-        player.getScheduler().run(plugin,
-                t -> commitDragShares(player, expectedCursor, requested, maxStack), null);
+        // The server restores the pre-drag cursor after a cancelled drag. Defer both writes until
+        // the player owns that cursor again, using the distribution requested against the original view.
+        player.getScheduler().run(plugin, t -> commitDragShares(player, oldCursor, shares, generation), null);
     }
 
-    // Runs one tick after the cancelled drag, on the player's region. Places at most what the cursor still
-    // holds, then removes exactly that much from it, so the pot and the cursor can never disagree.
-    private void commitDragShares(Player player, ItemStack expectedCursor,
-                                  Map<Integer, Integer> requested, int maxStack) {
-        if (closed || player.getOpenInventory().getTopInventory() != inventory || !ensureOwner()) return;
-        ItemStack cursor = player.getItemOnCursor();
-        if (cursor == null || cursor.getType().isAir() || !cursor.isSimilar(expectedCursor)) {
-            return; // the restored stack is gone or changed: commit nothing
+    static Map<Integer, Integer> dragShares(InventoryDragEvent event, ItemStack cursor, Set<Integer> writableSlots) {
+        boolean single = event.getType() == DragType.SINGLE;
+        Map<Integer, Integer> shares = new LinkedHashMap<>();
+        for (Map.Entry<Integer, ItemStack> entry : event.getNewItems().entrySet()) {
+            int slot = entry.getKey();
+            if (!writableSlots.contains(slot)) continue;
+            ItemStack proposed = entry.getValue();
+            if (proposed == null || proposed.isEmpty() || !proposed.isSimilar(cursor)) continue;
+            ItemStack before = event.getInventory().getItem(slot);
+            if (before != null && !before.isEmpty() && !before.isSimilar(cursor)) continue;
+            int beforeAmount = before == null || before.isEmpty() ? 0 : before.getAmount();
+            int share = proposed.getAmount() - beforeAmount;
+            if (share > 0) shares.put(slot, single ? 1 : share);
         }
+        return shares;
+    }
+
+    static int dragPlacement(int share, int liveAmount, int maxStack, int remaining) {
+        return Math.max(0, Math.min(Math.min(share, maxStack - liveAmount), remaining));
+    }
+
+    private void commitDragShares(Player player, ItemStack expectedCursor,
+                                  Map<Integer, Integer> shares, long generation) {
+        if (closed || disabling || this.player != player || activeGuis.get(playerId) != this || dragGeneration != generation
+                || player.getOpenInventory().getTopInventory() != inventory || !ensureOwner()) return;
+        ItemStack cursor = player.getItemOnCursor();
+        if (cursor == null || cursor.isEmpty() || !sameItemState(cursor, expectedCursor)
+                || ItemUtils.isContainerNestingHazard(cursor)) return;
+
+        int maxStack = Math.min(cursor.getMaxStackSize(), inventory.getMaxStackSize());
         int budget = cursor.getAmount();
         int[] placedTotal = {0};
         blockEntity.withInventoryLock(() -> {
             refreshInputSlotsFromBlockEntity();
-            for (Map.Entry<Integer, Integer> entry : requested.entrySet()) {
+            for (Map.Entry<Integer, Integer> entry : shares.entrySet()) {
                 int rawSlot = entry.getKey();
                 ItemStack existing = inventory.getItem(rawSlot);
-                int existingAmount = (existing == null || existing.getType().isAir()) ? 0 : existing.getAmount();
-                // The slot may now hold a different item (another viewer / the cook tick); only stack onto a match.
-                if (existingAmount > 0 && !expectedCursor.isSimilar(existing)) {
-                    continue;
-                }
-                int share = Math.min(entry.getValue(), maxStack) - existingAmount;
-                if (share <= 0) {
-                    continue;
-                }
-                int actual = Math.min(share, budget - placedTotal[0]);
-                if (actual <= 0) {
-                    break;
-                }
-                ItemStack placed = expectedCursor.clone();
+                int existingAmount = existing == null || existing.isEmpty() ? 0 : existing.getAmount();
+                if (existingAmount > 0 && !cursor.isSimilar(existing)) continue;
+                int actual = dragPlacement(entry.getValue(), existingAmount, maxStack, budget - placedTotal[0]);
+                if (actual == 0) continue;
+                ItemStack placed = cursor.clone();
                 placed.setAmount(existingAmount + actual);
                 writeWritableSlot(rawSlot, placed);
                 placedTotal[0] += actual;
             }
             if (placedTotal[0] > 0) {
+                int remaining = budget - placedTotal[0];
+                ItemStack leftover = remaining > 0 ? cursor.clone() : null;
+                if (leftover != null) leftover.setAmount(remaining);
+                player.setItemOnCursor(leftover);
                 syncToBlockEntity();
             }
         });
-
-        if (placedTotal[0] <= 0) {
-            return;
-        }
-        int remaining = budget - placedTotal[0];
-        if (remaining > 0) {
-            ItemStack leftover = cursor.clone();
-            leftover.setAmount(remaining);
-            player.setItemOnCursor(leftover);
-        } else {
-            player.setItemOnCursor(null);
-        }
-        updateDisplayItems();
+        if (placedTotal[0] > 0) updateDisplayItems();
     }
 
     private void handleTopInventoryInteraction(InventoryClickEvent event) {
@@ -926,6 +903,10 @@ public class CookingPotGui extends AbstractInventoryGui {
         syncToBlockEntity();
     }
 
+    static int clickedPlayerSlot(InventoryClickEvent event) {
+        return event.getClickedInventory() == event.getView().getBottomInventory() ? event.getSlot() : -1;
+    }
+
     private void handleCollectToCursor(InventoryClickEvent event, Player player) {
         ItemStack cursor = event.getCursor();
         if (cursor == null || cursor.getType().isAir()) {
@@ -960,9 +941,9 @@ public class CookingPotGui extends AbstractInventoryGui {
         // Then collect from the player's inventory (vanilla behavior: main storage + hotbar, excluding armor and offhand).
         if (collected[0] < available) {
             PlayerInventory playerInventory = player.getInventory();
-            int topSize = config.getSize();
-            for (int i = 0; i < 36 && collected[0] < available; i++) {
-                if (topSize + i == clickedRawSlot) continue;
+            int clickedPlayerSlot = clickedPlayerSlot(event);
+            for (int i = 0; i < PLAYER_STORAGE_SLOTS && collected[0] < available; i++) {
+                if (i == clickedPlayerSlot) continue;
                 ItemStack item = playerInventory.getItem(i);
                 if (item == null || !item.isSimilar(target)) continue;
                 int take = Math.min(available - collected[0], item.getAmount());
@@ -1018,7 +999,28 @@ public class CookingPotGui extends AbstractInventoryGui {
         writeWritableSlot(rawSlot, leftover);
     }
 
+    public static void beginDisable() {
+        disabling = true;
+    }
+
+    /** Runs on the viewer's owner before runtime disable stops entity dispatch. */
+    public static void closeForDisable(Player player) {
+        CookingPotGui gui = activeGuis.get(player.getUniqueId());
+        if (gui != null && gui.player == player) gui.retireView(player);
+    }
+
+    private void retireView(Player viewer) {
+        close();
+        activeGuis.remove(viewer.getUniqueId(), this);
+        if (viewer.getOpenInventory().getTopInventory() == inventory) {
+            // All committed items live in the block entity. Invalidate the display before closing it.
+            inventory.clear();
+            viewer.closeInventory();
+        }
+    }
+
     public static void cleanupAll() {
+        beginDisable();
         for (CookingPotGui gui : activeGuis.values()) {
             if (!gui.closed) {
                 gui.close();
@@ -1039,7 +1041,7 @@ public class CookingPotGui extends AbstractInventoryGui {
             if (!gui.closed) {
                 gui.close();
             }
-            activeGuis.remove(entry.getKey());
+            activeGuis.remove(entry.getKey(), gui);
             if (player != null && player.isOnline()) {
                 closeViewerInventory(player, gui.inventory);
             }
@@ -1065,7 +1067,7 @@ public class CookingPotGui extends AbstractInventoryGui {
             if (!gui.closed) {
                 gui.close();
             }
-            activeGuis.remove(entry.getKey());
+            activeGuis.remove(entry.getKey(), gui);
             Player player = Bukkit.getPlayer(entry.getKey());
             if (player != null && player.isOnline()) {
                 closeViewerInventory(player, gui.inventory);
@@ -1086,7 +1088,7 @@ public class CookingPotGui extends AbstractInventoryGui {
 
     @Override
     protected void removeFromActiveGuis(UUID playerId) {
-        activeGuis.remove(playerId);
+        activeGuis.remove(playerId, this);
     }
 
     @Override
@@ -1106,14 +1108,14 @@ public class CookingPotGui extends AbstractInventoryGui {
             if (gui != null && gui.player == event.getPlayer() && gui.repeat != null) gui.repeatDirty = true;
         }
 
-        @EventHandler(priority = EventPriority.HIGHEST)
+        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
         public void onClick(InventoryClickEvent event) {
             if (PerformanceProbe.holder(event.getInventory()) instanceof CookingPotGui gui) {
                 gui.onClick(event);
             }
         }
 
-        @EventHandler(priority = EventPriority.HIGHEST)
+        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
         public void onDrag(InventoryDragEvent event) {
             if (PerformanceProbe.holder(event.getInventory()) instanceof CookingPotGui gui) {
                 gui.onDrag(event);

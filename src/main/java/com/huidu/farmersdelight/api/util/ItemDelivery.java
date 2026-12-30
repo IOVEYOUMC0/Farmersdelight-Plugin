@@ -48,7 +48,20 @@ public final class ItemDelivery {
      * and archives only its undelivered remainder for reconciliation.
      */
     public static boolean tryGiveOrDrop(Player player, Location dropAt, ItemStack item) {
-        return player != null && giveWithReceipt(player, player.getInventory(), dropAt, item, false) != Receipt.REFUSED;
+        return giveOrDropWithReceipt(player, dropAt, item) != Outcome.REFUSED;
+    }
+
+    /**
+     * Requires item-delivery-outcomes. Only ACCEPTED confirms the full delivery. Refund only on REFUSED.
+     * UNKNOWN preserves live inventory changes and records the outstanding stack for manual review.
+     */
+    public static Outcome giveOrDropWithReceipt(Player player, Location dropAt, ItemStack item) {
+        if (player == null) return Outcome.REFUSED;
+        return switch (giveWithReceipt(player, player.getInventory(), dropAt, item, false)) {
+            case COMPLETE -> Outcome.ACCEPTED;
+            case REFUSED -> Outcome.REFUSED;
+            case REVIEW -> Outcome.UNKNOWN;
+        };
     }
 
     /** REFUSED permits a refund. UNKNOWN requires reconciliation without automatic replay. */
@@ -60,6 +73,10 @@ public final class ItemDelivery {
      */
     public static Outcome spawn(World world, Location at, ItemStack stack, Vector velocity) {
         if (world == null || at == null || stack == null || stack.isEmpty()) return Outcome.REFUSED;
+        return spawn(world, at, stack, velocity, false);
+    }
+
+    private static Outcome spawn(World world, Location at, ItemStack stack, Vector velocity, boolean propagateFailure) {
         stack = stack.clone();
         Item[] seen = new Item[1];
         Item result;
@@ -72,12 +89,13 @@ public final class ItemDelivery {
                     });
         } catch (RuntimeException | LinkageError failure) {
             result = seen[0];
+            if (propagateFailure && (result == null || !result.isValid())) throw failure;
             if (result == null) return Outcome.UNKNOWN;
         }
         try {
             if (result == null) result = seen[0];
             if (result == null) return Outcome.REFUSED;
-            if (seen[0] != null && result != seen[0] && seen[0].isValid()) return Outcome.UNKNOWN;
+            if (seen[0] != null && result != seen[0]) return Outcome.UNKNOWN;
             ItemStack actual = result.getItemStack();
             if (actual == null || actual.getAmount() != stack.getAmount() || !stack.isSimilar(actual)) {
                 return Outcome.UNKNOWN;
@@ -254,18 +272,7 @@ public final class ItemDelivery {
         if (world == null || at == null || item == null || item.isEmpty()) {
             return false;
         }
-        Item[] created = new Item[1];
-        Item dropped;
-        try {
-            dropped = world.dropItemNaturally(at, item, entity -> created[0] = entity);
-        } catch (RuntimeException | LinkageError failure) {
-            if (created[0] != null && created[0].isValid()) {
-                return true;
-            }
-            throw failure;
-        }
-        return dropped != null && dropped.isValid()
-                || created[0] != null && created[0] != dropped && created[0].isValid();
+        return spawn(world, at, item, null, true) == Outcome.ACCEPTED;
     }
 
     private static void deliverOrWarn(Player player, Location at, ItemStack leftover) {
@@ -277,6 +284,7 @@ public final class ItemDelivery {
             Bukkit.getLogger().warning(FarmersDelightApi.consoleMessage("plugin.item_delivery_failed",
                     "player", player.getName(), "pos", String.valueOf(at), "error", String.valueOf(failure)));
         }
+        if (!delivered) archive(at, player.getUniqueId(), leftover);
         if (!delivered && REJECTED_DROPS.allow("item-delivery", player.getUniqueId().toString())) {
             Bukkit.getLogger().warning(FarmersDelightApi.consoleMessage("plugin.item_delivery_refused",
                     "player", player.getName(), "pos", String.valueOf(at),

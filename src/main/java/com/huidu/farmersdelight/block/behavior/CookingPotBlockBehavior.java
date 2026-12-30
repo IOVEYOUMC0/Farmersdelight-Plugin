@@ -863,7 +863,6 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
         }
 
         if (handleHeldContainerServing(bukkitPlayer, context.getHand(), world, posKey, blockEntity)) {
-            ItemUtils.swingHand(bukkitPlayer, context.getHand());
             return InteractionResult.SUCCESS_AND_CANCEL;
         }
 
@@ -901,37 +900,43 @@ public class CookingPotBlockBehavior extends FarmersDelightBlockBehavior impleme
 
         if (!blockEntity.hasPendingOutput()) return false;
         Location drop = posKey.toLocation(world).add(0.5, 0.7, 0.5);
-        ItemStack meal = blockEntity.deliverHeldServing(heldItem,
+        var serving = blockEntity.deliverHeldServingWithReceipt(heldItem,
                 portion -> deliverWithContainer(player, hand == InteractionHand.OFF_HAND, heldItem, drop, portion));
-        if (meal == null) return true;
+        if (serving == null) return true;
 
-        if (GameplayCounters.enabled()) {
-            GameplayCounters.recordItem(player.getUniqueId(), "farmersdelight:cooking_pot_taken", meal);
-        }
         saveBlockEntityData(world, posKey);
-        world.playSound(posKey.toLocation(world), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
+        if (serving.confirmed()) {
+            if (GameplayCounters.enabled()) {
+                GameplayCounters.recordItem(player.getUniqueId(), "farmersdelight:cooking_pot_taken", serving.portion());
+            }
+            world.playSound(posKey.toLocation(world), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
+            ItemUtils.swingHand(player, hand);
+        }
         player.updateInventory();
         return true;
     }
 
-    static boolean deliverWithContainer(Player player, boolean offHand, ItemStack container, Location at, ItemStack portion) {
-        if (player.getGameMode() == GameMode.CREATIVE) return ItemDelivery.tryGiveOrDrop(player, at, portion);
+    static ItemDelivery.Outcome deliverWithContainer(Player player, boolean offHand, ItemStack container,
+                                                     Location at, ItemStack portion) {
+        if (player.getGameMode() == GameMode.CREATIVE) return ItemDelivery.giveOrDropWithReceipt(player, at, portion);
         PlayerInventory inventory = player.getInventory();
         // PlayerInventory index 40 is the offhand. Bind the hotbar index before any spawn callback.
         int slot = offHand ? 40 : inventory.getHeldItemSlot();
         ItemStack live = inventory.getItem(slot);
-        if (live == null || live.getAmount() != container.getAmount() || !container.isSimilar(live)) return false;
+        if (live == null || live.getAmount() != container.getAmount() || !container.isSimilar(live)) {
+            return ItemDelivery.Outcome.REFUSED;
+        }
         ItemStack original = live.clone();
         int remaining = original.getAmount() - 1;
         ItemStack reserved = remaining == 0 ? null : original.clone();
         if (reserved != null) reserved.setAmount(remaining);
         inventory.setItem(slot, reserved);
-        boolean paid = false;
+        ItemDelivery.Outcome receipt = ItemDelivery.Outcome.REFUSED;
         try {
-            paid = ItemDelivery.tryGiveOrDrop(player, at, portion);
-            return paid;
+            receipt = ItemDelivery.giveOrDropWithReceipt(player, at, portion);
+            return receipt;
         } finally {
-            if (!paid) {
+            if (receipt == ItemDelivery.Outcome.REFUSED) {
                 ItemStack current = inventory.getItem(slot);
                 if (remaining == 0 ? current == null || current.isEmpty()
                         : current != null && current.getAmount() == remaining && original.isSimilar(current)) {

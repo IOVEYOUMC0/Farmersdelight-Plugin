@@ -232,7 +232,8 @@ cooking-pot:
   # Pack contents into the broken pot item, or drop them separately when false.
   pack-contents-on-break: true
 
-  # 锅上方的进度浮字，独立于厨锅菜单。 / Floating progress text above a working pot.
+  # 锅上方的进度浮字独立于厨锅菜单。旧配置缺少 enabled 时保持关闭，显式设为 true 后开启。
+  # Floating progress text is separate from the pot menu and stays off when enabled is absent.
   progress-display:
     enabled: false
     # 同时显示配方名称。 / Include the recipe name.

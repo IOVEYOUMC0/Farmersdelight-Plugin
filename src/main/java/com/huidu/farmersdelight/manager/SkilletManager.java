@@ -341,7 +341,10 @@ public class SkilletManager {
             } else if (hand != EquipmentSlot.OFF_HAND && player.getInventory().getItemInMainHand().getType().isAir()) {
                 player.getInventory().setItemInMainHand(toReturn);
             } else {
-                ItemDelivery.giveOrDrop(player, location.clone().add(0.5, 1.0, 0.5), toReturn);
+                Location at = location.clone().add(0.5, 1.0, 0.5);
+                var receipt = ItemDelivery.giveOrDropWithReceipt(player, at, toReturn);
+                if (receipt == ItemDelivery.Outcome.REFUSED) ItemDelivery.archive(at, player.getUniqueId(), toReturn);
+                if (receipt != ItemDelivery.Outcome.ACCEPTED) return true;
             }
             block.getWorld().playSound(location, Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
             return true;
@@ -1286,7 +1289,14 @@ public class SkilletManager {
             deliverPlacedOutput(skillet, settlement, settlement.recipe()::getResult,
                     () -> getClockWise(CustomBlockUtils.getFacing(location.getBlock())),
                     () -> saveRestoredSkillet(location, skillet, settlement),
-                    result -> completePlacedCooking(location, skillet, settlement, result));
+                    result -> completePlacedCooking(location, skillet, settlement, result),
+                    result -> {
+                        ItemDelivery.archive(location.clone().add(0.5, 0.3, 0.5), settlement.ownerId(), result);
+                        if (skillets.get(location) == skillet) {
+                            saveSkillet(location, skillet);
+                            refreshAfterServing(location, skillet);
+                        }
+                    });
         } finally {
             finishing.remove(skillet);
         }
@@ -1294,13 +1304,14 @@ public class SkilletManager {
 
     static void deliverPlacedOutput(SkilletData skillet, CookingSettlement settlement,
                                     Supplier<ItemStack> output, Supplier<BlockFace> direction,
-                                    Runnable onRollback, Consumer<ItemStack> onDelivered) {
+                                    Runnable onRollback, Consumer<ItemStack> onDelivered, Consumer<ItemStack> onReview) {
         ItemStack result;
         BlockFace clockwise;
-        Item dropped = null;
+        PlacedDrop dropped = null;
         try {
             result = output.get();
             if (result == null || result.isEmpty()) return;
+            result = result.clone();
             clockwise = direction.get();
             dropped = dropPlacedResult(skillet.location.clone().add(0.5, 0.3, 0.5), result);
             if (dropped == null) return;
@@ -1313,9 +1324,13 @@ public class SkilletManager {
             }
         }
 
+        if (dropped.confirmed() == null) {
+            onReview.accept(result);
+            return;
+        }
         // A confirmed spawn commits the ingredient, even if a listener or an effect fails later.
         onDelivered.accept(result);
-        dropped.setVelocity(new Vector(clockwise.getModX() * 0.08, 0.25, clockwise.getModZ() * 0.08));
+        dropped.confirmed().setVelocity(new Vector(clockwise.getModX() * 0.08, 0.25, clockwise.getModZ() * 0.08));
     }
 
     private void saveRestoredSkillet(Location location, SkilletData skillet, CookingSettlement settlement) {
@@ -1338,23 +1353,46 @@ public class SkilletManager {
                     settlement.ownerId(), settlement.ownerName(), "skillet", result,
                     settlement.recipe().getExperience(), location));
         }
-        if (skillets.get(location) == skillet) {
-            if (skillet.hasItem()) createVisual(location, skillet);
-            else cleanupVisual(skillet);
-        }
+        refreshAfterServing(location, skillet);
         location.getWorld().playSound(location, Sound.BLOCK_FIRE_EXTINGUISH, 0.5f, 1.0f);
     }
 
-    private static Item dropPlacedResult(Location at, ItemStack result) {
+    private void refreshAfterServing(Location location, SkilletData skillet) {
+        if (skillets.get(location) != skillet) return;
+        if (skillet.hasItem()) createVisual(location, skillet);
+        else cleanupVisual(skillet);
+    }
+
+    // Velocity is applied after verification, so only a confirmed receipt carries a launchable entity.
+    private record PlacedDrop(Item confirmed) {
+        static final PlacedDrop UNKNOWN = new PlacedDrop(null);
+    }
+
+    private static PlacedDrop dropPlacedResult(Location at, ItemStack result) {
         Item[] created = new Item[1];
+        Item item;
+        boolean returnedNormally;
         try {
-            Item item = at.getWorld().dropItem(at, result.clone(), entity -> created[0] = entity);
-            if (item != null && item.isValid()) return item;
+            item = at.getWorld().dropItem(at, result.clone(), entity -> created[0] = entity);
+            returnedNormally = true;
         } catch (RuntimeException | LinkageError failure) {
-            if (created[0] == null || !created[0].isValid()) throw failure;
-            return created[0];
+            if (created[0] == null) throw failure;
+            item = created[0];
+            returnedNormally = false;
         }
-        return created[0] != null && created[0].isValid() ? created[0] : null;
+        if (item == null) item = created[0];
+        if (item == null) return null;
+        if (created[0] != null && item != created[0]) return PlacedDrop.UNKNOWN;
+        try {
+            ItemStack actual = item.getItemStack();
+            if (actual == null || actual.getAmount() != result.getAmount() || !result.isSimilar(actual)) {
+                return PlacedDrop.UNKNOWN;
+            }
+            if (item.isValid()) return new PlacedDrop(item);
+            return returnedNormally ? null : PlacedDrop.UNKNOWN;
+        } catch (RuntimeException | LinkageError failure) {
+            return PlacedDrop.UNKNOWN;
+        }
     }
 
     private void ensurePlacedSkilletState(SkilletData skillet) {

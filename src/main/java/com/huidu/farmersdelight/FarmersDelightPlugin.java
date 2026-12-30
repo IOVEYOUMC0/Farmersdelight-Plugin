@@ -715,6 +715,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
      * Persists the state that needs a live scheduler while the plugin is still enabled.
      */
     public void flushBeforeRuntimeDisable() {
+        CookingPotGui.beginDisable();
         buffSystem.flushBeforeRuntimeDisable(disableBudget());
     }
 

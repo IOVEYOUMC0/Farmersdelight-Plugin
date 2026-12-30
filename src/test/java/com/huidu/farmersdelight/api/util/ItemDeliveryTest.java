@@ -72,6 +72,22 @@ class ItemDeliveryTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void differentReturnedEntityRequiresReviewEvenIfTheFirstEntityWasRemoved() {
+        Item original = proxy(Item.class, (self, method, args) -> false);
+        Item replacement = proxy(Item.class, (self, method, args) -> switch (method.getName()) {
+            case "getItemStack" -> stack();
+            case "isValid" -> true;
+            default -> throw new AssertionError(method.getName());
+        });
+        World world = proxy(World.class, (self, method, args) -> {
+            ((java.util.function.Consumer<Item>) args[2]).accept(original);
+            return replacement;
+        });
+        assertEquals(ItemDelivery.Outcome.UNKNOWN, ItemDelivery.spawn(world, location(world), stack(), null));
+    }
+
+    @Test
     void anInvalidSpawnIsReportedAsFailure() {
         assertFalse(ItemDelivery.dropVerified(world(false, false), location(null), stack()));
     }
@@ -212,6 +228,23 @@ class ItemDeliveryTest {
         assertFalse(ItemDelivery.tryGiveOrDrop(player(mirrorInventory(slots), world), location(world), request));
         assertEquals(60, slots[0].getAmount());
         assertEquals(1, request.getAmount());
+    }
+
+    @Test
+    void detailedPlayerReceiptDistinguishesSuccessRefusalAndPendingReview() {
+        for (var expected : ItemDelivery.Outcome.values()) {
+            ItemStack[] slots = {stack(60)};
+            var world = changingWorld(() -> {
+                if (expected == ItemDelivery.Outcome.UNKNOWN) slots[0] = stack(17);
+            }, false, expected == ItemDelivery.Outcome.ACCEPTED);
+            assertEquals(expected, ItemDelivery.giveOrDropWithReceipt(
+                    player(mirrorInventory(slots), world), location(world), stack(10)));
+            assertEquals(switch (expected) {
+                case ACCEPTED -> 64;
+                case REFUSED -> 60;
+                case UNKNOWN -> 17;
+            }, slots[0].getAmount());
+        }
     }
 
     @Test

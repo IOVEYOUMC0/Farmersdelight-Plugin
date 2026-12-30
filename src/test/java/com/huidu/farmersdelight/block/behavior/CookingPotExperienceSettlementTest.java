@@ -1,10 +1,16 @@
 package com.huidu.farmersdelight.block.behavior;
 
+import com.huidu.farmersdelight.api.util.ItemDelivery.Outcome;
 import com.huidu.farmersdelight.gui.CookingPotOutputTaker;
 import com.huidu.farmersdelight.statistics.GameplayCounterFixture;
 import com.huidu.farmersdelight.util.BlockPosKey;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.libraries.nbt.ListTag;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.ClickType;
@@ -187,7 +193,7 @@ class CookingPotExperienceSettlementTest {
                     case "getInventory" -> inventory;
                     default -> throw new AssertionError(method.getName());
                 });
-        assertTrue(CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
+        assertEquals(Outcome.ACCEPTED, CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
                 new CookingPotConcurrencyTest.StubStack(1)));
         assertSame(replacement, slots[source]);
         assertEquals(5, slots[1].getAmount());
@@ -221,7 +227,7 @@ class CookingPotExperienceSettlementTest {
                     case "getInventory" -> inventory;
                     default -> throw new AssertionError(method.getName());
                 });
-        assertFalse(CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
+        assertEquals(Outcome.REFUSED, CookingPotBlockBehavior.deliverWithContainer(player, offhand, slots[source], null,
                 new CookingPotConcurrencyTest.StubStack(1)));
         assertEquals(amount, slots[source].getAmount());
         assertEquals(Material.BOWL, slots[source].getType());
@@ -332,6 +338,93 @@ class CookingPotExperienceSettlementTest {
         assertNull(pot.takeOutputSlotPortionForDelivery(8, 0));
         assertNull(pot.takeMealPortion(-1));
         assertEquals(3, pot.getInventorySlot(8).getAmount());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"shift", "main", "offhand", "creative"})
+    void alteredWorldDropCommitsOnceWithoutExperienceOrCredit(String path, @TempDir Path directory) throws Exception {
+        var pot = new RewardPot();
+        ledger(pot).put("rice", 4);
+        boolean shift = path.equals("shift");
+        int output = shift ? 8 : 6;
+        pot.setInventorySlotInternal(output, new CookingPotConcurrencyTest.StubStack(1));
+        var bowl = new CookingPotConcurrencyTest.StubStack(2);
+        if (!shift) pot.setMealContainer(new CookingPotConcurrencyTest.StubStack(1));
+        int source = path.equals("offhand") ? 40 : 0;
+        var slots = new ItemStack[41];
+        slots[source] = bowl;
+        UUID id = UUID.randomUUID();
+        var drops = new java.util.concurrent.atomic.AtomicInteger();
+        Item changed = proxy(Item.class, (self, method, args) -> switch (method.getName()) {
+            case "isValid" -> true;
+            case "getItemStack" -> new CookingPotConcurrencyTest.StubStack(2);
+            default -> throw new AssertionError(method);
+        });
+        World world = proxy(World.class, (self, method, args) -> switch (method.getName()) {
+            case "dropItemNaturally" -> {
+                drops.incrementAndGet();
+                assertEquals(1, ((ItemStack) args[1]).getAmount());
+                yield changed;
+            }
+            case "toString" -> "test";
+            default -> throw new AssertionError(method);
+        });
+        Location at = new Location(world, 1, 2, 3);
+        PlayerInventory inventory = proxy(PlayerInventory.class, (self, method, args) -> switch (method.getName()) {
+            case "getHeldItemSlot" -> 0;
+            case "getItem" -> slots[(int) args[0]];
+            case "setItem" -> { slots[(int) args[0]] = (ItemStack) args[1]; yield null; }
+            case "getStorageContents" -> java.util.Arrays.copyOf(slots, 36);
+            case "addItem" -> new java.util.HashMap<>(Map.of(0, ((ItemStack[]) args[0])[0]));
+            default -> throw new AssertionError(method);
+        });
+        Player player = proxy(Player.class, (self, method, args) -> switch (method.getName()) {
+            case "getInventory" -> inventory;
+            case "getUniqueId" -> id;
+            case "getLocation" -> at;
+            case "getGameMode" -> path.equals("creative") ? org.bukkit.GameMode.CREATIVE : org.bukkit.GameMode.SURVIVAL;
+            default -> throw new AssertionError(method);
+        });
+        Field server = Bukkit.class.getDeclaredField("server");
+        server.setAccessible(true);
+        Object previous = server.get(null);
+        try (var counts = new GameplayCounterFixture(directory)) {
+            server.set(null, proxy(Server.class, (self, method, args) -> {
+                if (method.getName().equals("getLogger")) return java.util.logging.Logger.getAnonymousLogger();
+                throw new AssertionError(method);
+            }));
+            if (shift) {
+                var taker = new CookingPotOutputTaker(pot, Map.of(12, 8));
+                InventoryView view = proxy(InventoryView.class, (self, method, args) -> {
+                    if (method.getName().equals("convertSlot")) return args[0];
+                    throw new AssertionError(method);
+                });
+                var click = new InventoryClickEvent(view, InventoryType.SlotType.RESULT, 12,
+                        ClickType.SHIFT_LEFT, InventoryAction.MOVE_TO_OTHER_INVENTORY);
+                assertNull(taker.takeAndDeliver(click, player, 12, 1));
+                assertNull(taker.takeAndDeliver(click, player, 12, 1));
+            } else {
+                var serving = pot.deliverHeldServingWithReceipt(bowl,
+                        meal -> CookingPotBlockBehavior.deliverWithContainer(player, source == 40, bowl, at, meal));
+                assertNotNull(serving);
+                assertFalse(serving.confirmed());
+                assertNull(pot.getMealContainer());
+                assertEquals(path.equals("creative") ? 2 : 1, slots[source].getAmount());
+            }
+            assertEquals(1, drops.get());
+            assertNull(pot.getInventorySlot(output));
+            assertFalse(pot.hasOutputReservation());
+            assertEquals(4, ledger(pot).get("rice"));
+            assertEquals(0, pot.rewardCalls);
+            assertEquals(0, counts.count(id, "farmersdelight:cooking_pot_taken"));
+            assertEquals(0, counts.count(null, "farmersdelight:cooking_pot_taken"));
+        } finally {
+            server.set(null, previous);
+        }
+    }
+
+    private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler handler) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, handler));
     }
 
     @Test

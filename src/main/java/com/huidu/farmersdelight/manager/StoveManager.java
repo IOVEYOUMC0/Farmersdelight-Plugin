@@ -998,6 +998,8 @@ public class StoveManager {
         // The drop is the last thing that happens: the slot is written away before the finished item reaches the
         // world, so a failure in the display or the write puts the finished slot back and the next tick tries
         // again instead of handing the same result out twice.
+        ItemDelivery.Outcome[] receipt = {ItemDelivery.Outcome.REFUSED};
+        Location dropAt = location.clone().add(0.5, 1.0, 0.5);
         applySlotStep(stove, slot, previous, () -> {
             visualManager.removeVisual(location, stove, slot);
 
@@ -1006,24 +1008,29 @@ public class StoveManager {
             markStoveDirty(location);
 
             if (result != null && !result.getType().isAir()) {
-                if (result != null && !result.getType().isAir()
-                        && !ItemDelivery.tryDrop(location.getWorld(),
-                        location.clone().add(0.5, 1.0, 0.5), result)) {
+                receipt[0] = ItemDelivery.spawn(location.getWorld(), dropAt, result, null);
+                if (receipt[0] == ItemDelivery.Outcome.REFUSED) {
                     throw new IllegalStateException("The stove result drop was refused at " + location);
-                }
-                if (ownerId != null) {
-                    try {
-                        Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
-                                ownerId, ownerName, "stove", result, experience, location));
-                    } catch (RuntimeException | LinkageError failure) {
-                        plugin.getLogger().warning("Could not settle stove cooking experience at "
-                                + location + ": " + failure.getMessage());
-                    }
                 }
             }
         }, () -> repairSlotDisplay(location, stove, slot, previous));
+        // Once an entity may have spawned, neither recovery I/O nor reward listeners can restore the slot.
+        if (receipt[0] == ItemDelivery.Outcome.UNKNOWN) {
+            ItemDelivery.archive(dropAt, ownerId, result);
+            return;
+        }
+        if (receipt[0] != ItemDelivery.Outcome.ACCEPTED) return;
+        if (ownerId != null) {
+            try {
+                Bukkit.getPluginManager().callEvent(new ProfessionCookingExperienceEvent(
+                        ownerId, ownerName, "stove", result, experience, location));
+            } catch (RuntimeException | LinkageError failure) {
+                plugin.getLogger().warning("Could not settle stove cooking experience at "
+                        + location + ": " + failure.getMessage());
+            }
+        }
         // A recipe removed during reload returns its original ingredient, not a cooked item.
-        if (cooked && result != null && !result.getType().isAir()) {
+        if (cooked) {
             GameplayCounters.recordItem(ownerId, "farmersdelight:stove", result);
         }
     }

@@ -1890,18 +1890,18 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
         ignoreNextClose = true;
         try {
-            player.openInventory(inventory);
+            doOpen(null);
         } catch (RuntimeException | LinkageError failure) {
-            // The reopen failed, so no ignored close event is coming; keeping the flag would swallow the next
-            // real close and leave the player's view/state tracking out of sync.
-            ignoreNextClose = false;
+            close();
             throw failure;
+        } finally {
+            ignoreNextClose = false;
         }
     }
 
     private void closeGui(Player player) {
         close();
-        player.closeInventory();
+        if (player.getOpenInventory().getTopInventory() == inventory) player.closeInventory();
     }
 
     private boolean returnToLinkedSource() {
@@ -1936,10 +1936,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
     public void onClose(InventoryCloseEvent event) {
         if (event.getPlayer() != player || PerformanceProbe.holder(event.getView().getTopInventory()) != this) return;
         if (closed) return;
-        if (ignoreNextClose) {
-            ignoreNextClose = false;
-            return;
-        }
+        if (ignoreNextClose || event.getView().getTopInventory() != inventory) return;
         super.onClose(event);
     }
 
@@ -2014,9 +2011,9 @@ public class RecipeViewGui extends AbstractInventoryGui {
             if (gui != null && !gui.closed) {
                 gui.close();
             }
-            activeGuis.remove(entry.getKey());
+            activeGuis.remove(entry.getKey(), gui);
             if (player != null && player.isOnline()) {
-                closeViewerInventory(player);
+                closeViewerInventory(player, gui.inventory);
             }
         }
     }
@@ -2033,7 +2030,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     @Override
     protected void removeFromActiveGuis(UUID playerId) {
-        activeGuis.remove(playerId);
+        activeGuis.remove(playerId, this);
     }
 
     @Override

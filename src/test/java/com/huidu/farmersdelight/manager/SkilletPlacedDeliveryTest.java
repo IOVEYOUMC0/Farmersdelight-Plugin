@@ -16,10 +16,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SkilletPlacedDeliveryTest {
     private final UUID owner = UUID.randomUUID();
-    private int restored, credited, produced, launched;
+    private int restored, credited, produced, launched, reviews;
     private boolean valid, failBeforeSpawn, failAfterSpawn, failVelocity;
+    private String change = "";
+    private ItemStack observed;
     private final Item drop = proxy(Item.class, (self, method, args) -> switch (method.getName()) {
         case "isValid" -> valid;
+        case "getItemStack" -> {
+            if (change.equals("unreadable")) throw new IllegalStateException("retired");
+            yield observed;
+        }
         case "setVelocity" -> {
             if (failVelocity) throw new IllegalStateException("velocity");
             assertEquals(new Vector(0.08, 0.25, 0.0), args[0]);
@@ -34,6 +40,10 @@ class SkilletPlacedDeliveryTest {
         assertEquals("dropItem", method.getName());
         if (failBeforeSpawn) throw new IllegalStateException("spawn");
         ((Consumer<Item>) args[2]).accept(drop);
+        observed = (ItemStack) args[1];
+        if (change.equals("quantity")) observed.setAmount(1);
+        if (change.equals("components")) observed = new Stack(2, true);
+        if (change.equals("identity")) return proxy(Item.class, Proxy.getInvocationHandler(drop));
         if (failAfterSpawn) throw new IllegalStateException("spawn callback");
         return drop;
     });
@@ -93,6 +103,25 @@ class SkilletPlacedDeliveryTest {
         assertEquals(2, produced);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "quantity", "components", "identity", "unreadable", "invalid after exception"
+    })
+    void uncertainDropReservesExactlyOneIngredientWithoutRewardsOrVelocity(String mode) {
+        SkilletData skillet = ready(3);
+        change = mode;
+        failAfterSpawn = mode.equals("invalid after exception");
+        valid = !failAfterSpawn;
+        deliver(skillet);
+        assertEquals(2, skillet.storedItem.getAmount());
+        assertEquals(0, skillet.cookingProgress);
+        assertEquals(1, reviews);
+        assertEquals(0, restored);
+        assertEquals(0, credited);
+        assertEquals(0, produced);
+        assertEquals(0, launched);
+    }
+
     private SkilletData ready(int amount) {
         SkilletData skillet = new SkilletData(new Location(world, 10, 64, 8), 100);
         skillet.storedItem = new Stack(amount);
@@ -120,16 +149,25 @@ class SkilletPlacedDeliveryTest {
                     assertEquals(owner, settlement.ownerId());
                     credited++;
                     produced += output.getAmount();
+                },
+                pending -> {
+                    assertFalse(Thread.holdsLock(skillet));
+                    assertEquals(2, pending.getAmount());
+                    assertTrue(pending.isSimilar(new Stack(2)));
+                    reviews++;
                 });
     }
 
     private static final class Stack extends ItemStack {
         private int amount;
-        Stack(int amount) { this.amount = amount; }
+        private final boolean changed;
+        Stack(int amount) { this(amount, false); }
+        Stack(int amount, boolean changed) { this.amount = amount; this.changed = changed; }
         @Override public int getAmount() { return amount; }
         @Override public void setAmount(int amount) { this.amount = amount; }
         @Override public boolean isEmpty() { return amount <= 0; }
-        @Override public ItemStack clone() { return new Stack(amount); }
+        @Override public boolean isSimilar(ItemStack other) { return other instanceof Stack s && s.changed == changed; }
+        @Override public ItemStack clone() { return new Stack(amount, changed); }
     }
 
     private static <T> T proxy(Class<T> type, java.lang.reflect.InvocationHandler handler) {

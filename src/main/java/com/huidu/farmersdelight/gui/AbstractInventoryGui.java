@@ -7,6 +7,7 @@ import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.InventoryView;
 
 import javax.annotation.Nonnull;
 import java.util.UUID;
@@ -63,21 +64,23 @@ public abstract class AbstractInventoryGui implements InventoryHolder {
     }
 
     protected final void doOpen(Runnable afterRefresh) {
-        closed = false;
-
-        AbstractInventoryGui existingGui = findExistingGui(playerId);
-        if (existingGui != null && !existingGui.closed) {
-            existingGui.close();
-        }
-
         ensureListenerRegistered();
-        putActiveGui(playerId, this);
+        if (afterRefresh != null) afterRefresh.run();
 
-        if (afterRefresh != null) {
-            afterRefresh.run();
+        Inventory requested = inventory;
+        InventoryView opened = player.openInventory(requested);
+        if (inventory != requested) return;
+        if (opened == null || opened.getTopInventory() != requested
+                || player.getOpenInventory().getTopInventory() != requested) {
+            close();
+            return;
         }
-        player.openInventory(inventory);
 
+        // The previous view's close event can run inline during openInventory.
+        AbstractInventoryGui existingGui = findExistingGui(playerId);
+        if (existingGui != null && existingGui != this) existingGui.close();
+        closed = false;
+        putActiveGui(playerId, this);
         if (needsTick()) {
             GuiTickManager.getInstance(plugin).registerCallback(player, tickCallback);
         }
@@ -98,6 +101,7 @@ public abstract class AbstractInventoryGui implements InventoryHolder {
     public void close() {
         if (closed) return;
         closed = true;
+        if (playerId != null && findExistingGui(playerId) == this) removeFromActiveGuis(playerId);
         GuiTickManager.getInstance(plugin).unregisterCallback(tickCallback);
     }
 
@@ -105,7 +109,6 @@ public abstract class AbstractInventoryGui implements InventoryHolder {
         if (PerformanceProbe.holder(event.getInventory()) != this) return;
         if (closed) return;
         close();
-        removeFromActiveGuis(event.getPlayer().getUniqueId());
     }
 
     public void onDrag(InventoryDragEvent event) {

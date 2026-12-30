@@ -59,8 +59,8 @@ python tools/run_all_checks.py --matrix-dir ../verification-records/CURRENT_ROUN
 python -m unittest test_checks            # the self-tests alone (run from this directory)
 ```
 
-`--source-only` runs the 14 source-contract checks and the checker self-tests (15 steps). The full gate also
-requires both verification inputs and exits non-zero on missing inputs or failed checks (17 steps); use the
+`--source-only` runs the 14 source-contract checks, checker self-tests and addon test kit (16 steps). The full gate also
+requires both verification inputs and exits non-zero on missing inputs or failed checks (18 steps); use the
 directories for the actual round being verified.
 
 ## The verification matrix

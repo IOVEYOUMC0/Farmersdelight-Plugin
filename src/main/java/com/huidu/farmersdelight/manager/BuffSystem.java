@@ -4,6 +4,7 @@ import com.huidu.farmersdelight.FarmersDelightPlugin;
 import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.util.ShutdownBudget;
 import com.huidu.farmersdelight.effect.EffectManager;
+import com.huidu.farmersdelight.gui.CookingPotGui;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.util.scheduler.SchedulerAdapter;
 import org.bukkit.Bukkit;
@@ -187,9 +188,13 @@ public final class BuffSystem {
         // Reuse the existing per-player dispatch and deadline. No second wait during shutdown.
         saveOnlinePlayerBuffs(budget, player -> {
             try {
-                plugin.recipePlanning().closeForDisable(player);
+                CookingPotGui.closeForDisable(player);
             } finally {
-                plugin.foodInformation().closeForDisable(player);
+                try {
+                    plugin.recipePlanning().closeForDisable(player);
+                } finally {
+                    plugin.foodInformation().closeForDisable(player);
+                }
             }
         });
         stopParticles();

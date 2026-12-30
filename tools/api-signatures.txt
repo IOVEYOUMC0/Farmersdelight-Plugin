@@ -1106,6 +1106,7 @@ member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static boolean
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void register(DebugToolExtension extension)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name)
 member|com.huidu.farmersdelight.api.util.DebugToolRegistry|public static void unregister(String name, DebugToolExtension extension)
+member|com.huidu.farmersdelight.api.util.ItemDelivery|public static Outcome giveOrDropWithReceipt(Player player, Location dropAt, ItemStack item)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static Outcome spawn(World world, Location at, ItemStack stack, Vector velocity)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean settleHandheld(Player player, PlayerInventory source, int slot, ItemStack before, ItemStack output, boolean paid)
 member|com.huidu.farmersdelight.api.util.ItemDelivery|public static boolean tryDrop(World world, Location at, ItemStack item)

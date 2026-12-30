@@ -73,6 +73,7 @@ public final class FarmersDelightApi {
             "region-task-settlement",
             "item-delivery-receipts",
             "item-delivery-archive",
+            "item-delivery-outcomes",
             // com.huidu.farmersdelight.api.block: station identification and read-only snapshots.
             "station-query",
             // FarmersDelightHarvestEvent for the Java-side harvest handlers.
