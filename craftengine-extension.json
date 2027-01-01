@@ -1,0 +1,19 @@
+{
+  "name": {
+    "en": "FarmersDelight Plugin",
+    "zh-Hans": "农夫乐事"
+  },
+  "author": {
+    "en": "HuiDu_OwO",
+    "zh-Hans": "HuiDu_OwO"
+  },
+  "description": {
+    "en": "Grow crops, chop vegetables and simmer stews on Paper or Folia.",
+    "zh-Hans": "在 Paper 或 Folia 上种植作物，用砧板切菜、用厨锅炖汤。"
+  },
+  "icon": "assets/extension-icon.png",
+  "background": "assets/extension-background.png",
+  "accent": "#C29D62",
+  "discord": "https://discord.gg/3gc7EPwmPC",
+  "qq": "659174384"
+}
