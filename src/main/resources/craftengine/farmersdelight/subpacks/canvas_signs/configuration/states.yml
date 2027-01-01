@@ -1,0 +1,250 @@
+templates:
+  farmersdelight:canvas/standing:
+    template:
+      - farmersdelight:canvas/rotation
+      - farmersdelight:canvas/orientations
+    arguments:
+      canvas_mount: post
+      canvas_attachment: ''
+      canvas_model: '${sign_item}'
+
+  farmersdelight:canvas/hanging:
+    template:
+      - farmersdelight:canvas/rotation
+      - farmersdelight:canvas/double_chain
+      - farmersdelight:canvas/single_chain
+    properties:
+      attached:
+        type: boolean
+        default: false
+
+  farmersdelight:canvas/double_chain:
+    template: farmersdelight:canvas/orientations
+    arguments:
+      canvas_mount: double
+      canvas_attachment: ',attached=false'
+      canvas_model: '${sign_item}'
+
+  farmersdelight:canvas/single_chain:
+    template: farmersdelight:canvas/orientations
+    arguments:
+      canvas_mount: single
+      canvas_attachment: ',attached=true'
+      canvas_model: '${attached_sign_item}'
+
+  farmersdelight:canvas/water:
+    properties:
+      waterlogged:
+        type: boolean
+        default: false
+    variants:
+      waterlogged=true:
+        settings:
+          fluid_state: water
+          burnable: false
+          resistance: 1200.0
+
+  farmersdelight:canvas/rotation:
+    template: farmersdelight:canvas/water
+    properties:
+      rotation:
+        type: int
+        min: 0
+        max: 15
+        default: 0
+
+  farmersdelight:canvas/orientations:
+    template:
+      - farmersdelight:canvas/dry_rotations
+      - farmersdelight:canvas/wet_rotations
+
+  farmersdelight:canvas/dry_rotations:
+    template: farmersdelight:canvas/angles
+    arguments:
+      canvas_submerged: false
+
+  farmersdelight:canvas/wet_rotations:
+    template: farmersdelight:canvas/angles
+    arguments:
+      canvas_submerged: true
+
+  farmersdelight:canvas/angles:
+    appearances:
+      '${canvas_mount}_0_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=0,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -180
+      '${canvas_mount}_1_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=1,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -157.5
+      '${canvas_mount}_2_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=2,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -135
+      '${canvas_mount}_3_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=3,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -112.5
+      '${canvas_mount}_4_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=4,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -90
+      '${canvas_mount}_5_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=5,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -67.5
+      '${canvas_mount}_6_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=6,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -45
+      '${canvas_mount}_7_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=7,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: -22.5
+      '${canvas_mount}_8_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=8,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 0
+      '${canvas_mount}_9_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=9,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 22.5
+      '${canvas_mount}_10_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=10,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 45
+      '${canvas_mount}_11_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=11,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 67.5
+      '${canvas_mount}_12_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=12,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 90
+      '${canvas_mount}_13_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=13,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 112.5
+      '${canvas_mount}_14_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=14,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 135
+      '${canvas_mount}_15_water_${canvas_submerged}':
+        state: '${sign_base_block}[rotation=15,waterlogged=${canvas_submerged}${canvas_attachment}]'
+        entity_renderer:
+          item: '${canvas_model}'
+          yaw: 157.5
+    variants:
+      'rotation=0,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_0_water_${canvas_submerged}'
+      'rotation=1,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_1_water_${canvas_submerged}'
+      'rotation=2,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_2_water_${canvas_submerged}'
+      'rotation=3,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_3_water_${canvas_submerged}'
+      'rotation=4,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_4_water_${canvas_submerged}'
+      'rotation=5,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_5_water_${canvas_submerged}'
+      'rotation=6,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_6_water_${canvas_submerged}'
+      'rotation=7,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_7_water_${canvas_submerged}'
+      'rotation=8,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_8_water_${canvas_submerged}'
+      'rotation=9,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_9_water_${canvas_submerged}'
+      'rotation=10,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_10_water_${canvas_submerged}'
+      'rotation=11,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_11_water_${canvas_submerged}'
+      'rotation=12,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_12_water_${canvas_submerged}'
+      'rotation=13,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_13_water_${canvas_submerged}'
+      'rotation=14,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_14_water_${canvas_submerged}'
+      'rotation=15,waterlogged=${canvas_submerged}${canvas_attachment}':
+        appearance: '${canvas_mount}_15_water_${canvas_submerged}'
+
+  farmersdelight:canvas/wall:
+    template: farmersdelight:canvas/water
+    properties:
+      facing:
+        type: horizontal_direction
+        default: north
+    appearances:
+      'north_dry':
+        state: '${sign_base_block}[facing=north,waterlogged=false]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: 0
+      'north_wet':
+        state: '${sign_base_block}[facing=north,waterlogged=true]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: 0
+      'east_dry':
+        state: '${sign_base_block}[facing=east,waterlogged=false]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: 90
+      'east_wet':
+        state: '${sign_base_block}[facing=east,waterlogged=true]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: 90
+      'south_dry':
+        state: '${sign_base_block}[facing=south,waterlogged=false]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: -180
+      'south_wet':
+        state: '${sign_base_block}[facing=south,waterlogged=true]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: -180
+      'west_dry':
+        state: '${sign_base_block}[facing=west,waterlogged=false]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: -90
+      'west_wet':
+        state: '${sign_base_block}[facing=west,waterlogged=true]'
+        entity_renderer:
+          item: '${sign_item}'
+          yaw: -90
+    variants:
+      'facing=north,waterlogged=false':
+        appearance: 'north_dry'
+      'facing=north,waterlogged=true':
+        appearance: 'north_wet'
+      'facing=east,waterlogged=false':
+        appearance: 'east_dry'
+      'facing=east,waterlogged=true':
+        appearance: 'east_wet'
+      'facing=south,waterlogged=false':
+        appearance: 'south_dry'
+      'facing=south,waterlogged=true':
+        appearance: 'south_wet'
+      'facing=west,waterlogged=false':
+        appearance: 'west_dry'
+      'facing=west,waterlogged=true':
+        appearance: 'west_wet'

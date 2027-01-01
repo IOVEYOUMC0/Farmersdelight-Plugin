@@ -58,6 +58,12 @@ Expanded Delight 仍在移植，不属于已发布附属。
 2. 在 `plugins/FarmersDelight/` 中按需修改[主配置](src/main/resources/config.yml)。例如在 `recipe-search` 下把 `enabled` 改为 `true`，执行 `/fd reload config`，用 `/fd recipe search board carrot` 验证搜索。
 3. 布局改 `gui.yml`，效果和图标改 `buff-config.yml`，配方改 `recipes/`。各文件的生效命令、需要重启的项目和旧服升级说明见[服主配置速查](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/zh-cn/first-config.md)。
 
+### 粗布告示牌
+
+FD 只在首次释放告示牌子包时设置 `subpacks.canvas_signs`。已有设置原样保留。主包启用且未设置该键时，CE 支持告示牌且容量足够则默认开启，否则默认关闭。主包和告示牌至少需要 2553 个方块状态，其他包另计。
+
+之后请自行管理 `plugins/CraftEngine/resources/farmersdelight/pack.yml` 中的开关和子包文件。升级、降级或调整容量不会改变开关，删除的键和文件也不会补回。详见[安装说明](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/zh-cn/install.md)。
+
 ### 附属和客户端
 
 附属作者应在启用阶段用 `FarmersDelightAddons.register` 声明最低 FD API 修订与所需能力，先探测 `addon-descriptions`。注册按插件实例归属的交易或刀具掉落前检查 `owned-addon-registrations`，提供 `DebugToolExtension.metrics()` 前检查 `addon-stats-snapshot`，使用小数偏移或行列图标前检查 `font-components`。

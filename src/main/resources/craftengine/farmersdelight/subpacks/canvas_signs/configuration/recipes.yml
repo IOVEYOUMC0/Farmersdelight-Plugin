@@ -1,0 +1,72 @@
+recipes:
+  farmersdelight:canvas_sign:
+    type: shaped
+    category: misc
+    pattern:
+      - WCW
+      - WCW
+      - ' S '
+    ingredients:
+      W: '#minecraft:planks'
+      C: farmersdelight:canvas
+      S: minecraft:stick
+    result:
+      id: farmersdelight:canvas_sign
+      count: 3
+  farmersdelight:hanging_canvas_sign:
+    type: shaped
+    category: misc
+    pattern:
+      - 'I I'
+      - WCW
+      - WCW
+    ingredients:
+      I:
+        $$<1.21.9: minecraft:chain
+        $$>=1.21.9: minecraft:iron_chain
+      W: '#minecraft:logs'
+      C: farmersdelight:canvas
+    result:
+      id: farmersdelight:hanging_canvas_sign
+      count: 6
+
+config_factory#canvas_dyes:
+  instances:
+    - dye: white
+    - dye: orange
+    - dye: magenta
+    - dye: light_blue
+    - dye: yellow
+    - dye: lime
+    - dye: pink
+    - dye: gray
+    - dye: light_gray
+    - dye: cyan
+    - dye: purple
+    - dye: blue
+    - dye: brown
+    - dye: green
+    - dye: red
+    - dye: black
+  blueprint:
+    recipes:
+      farmersdelight:${dye}_canvas_sign:
+        type: shapeless
+        category: misc
+        group: fd_canvas_sign
+        ingredients:
+          - '#farmersdelight:canvas_signs'
+          - minecraft:${dye}_dye
+        result:
+          id: farmersdelight:${dye}_canvas_sign
+          count: 1
+      farmersdelight:${dye}_hanging_canvas_sign:
+        type: shapeless
+        category: misc
+        group: fd_hanging_canvas_sign
+        ingredients:
+          - '#farmersdelight:hanging_canvas_signs'
+          - minecraft:${dye}_dye
+        result:
+          id: farmersdelight:${dye}_hanging_canvas_sign
+          count: 1

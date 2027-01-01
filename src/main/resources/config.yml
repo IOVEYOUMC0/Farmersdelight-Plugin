@@ -602,8 +602,10 @@ legacy-id-migration:
 
 # ── 07 资源与附魔 / Resources & enchanting ──────────────────────────────
 
-# 启动时补齐 CraftEngine/resources/farmersdelight 下的缺失资源，关闭也会跳过首次安装。
-# Install missing FD resources at startup. False skips even first installation. Addons use their own settings.
+# 启动时补齐 CraftEngine/resources/farmersdelight 主包资源，关闭会跳过首次安装。
+# Install missing base pack resources at startup. False skips first installation too. Addons use their own settings.
+# 粗布告示牌只在首次释放时按 CE 能力和容量设置缺省开关。此后由服主管理 pack.yml 的 subpacks.canvas_signs 和子包文件。
+# FD sets a missing subpacks.canvas_signs switch only at first install, based on CE support and capacity. You manage the switch and files after that.
 craftengine-resources:
   auto-completion: true
 

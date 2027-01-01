@@ -5,6 +5,8 @@ import net.momirealms.craftengine.bukkit.util.InteractUtils;
 import net.momirealms.craftengine.bukkit.util.DirectionUtils;
 import net.momirealms.craftengine.bukkit.util.EventUtils;
 import net.momirealms.craftengine.bukkit.item.BukkitItemManager;
+import net.momirealms.craftengine.core.registry.BuiltInRegistries;
+import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.world.BlockHitResult;
 import net.momirealms.craftengine.core.world.Vec3d;
 import net.momirealms.craftengine.core.world.BlockPos;
@@ -18,6 +20,14 @@ import org.bukkit.inventory.ItemStack;
 public final class CraftEngineAdapter {
 
     private CraftEngineAdapter() {
+    }
+
+    /** Check the registered factories before the pack loader resolves either sign variant. */
+    public static boolean supportsCanvasSigns() {
+        return BuiltInRegistries.BLOCK_BEHAVIOR_TYPE.getValue(Key.ce("sign_block")) != null
+                && BuiltInRegistries.BLOCK_BEHAVIOR_TYPE.getValue(Key.ce("hanging_sign_block")) != null
+                && BuiltInRegistries.ITEM_BEHAVIOR_TYPE.getValue(Key.ce("wall_block_item")) != null
+                && BuiltInRegistries.ITEM_BEHAVIOR_TYPE.getValue(Key.ce("block_item")) != null;
     }
 
     public static boolean hasBlockInteraction(PlayerInteractEvent event) {

@@ -1,0 +1,1174 @@
+lang#blocks:
+  en_us:
+    block_name:farmersdelight:black_canvas_sign: Black Canvas Sign
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Black Hanging Canvas Sign
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Blue Canvas Sign
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Blue Hanging Canvas Sign
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Brown Canvas Sign
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Brown Hanging Canvas Sign
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Canvas Sign
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Cyan Canvas Sign
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Cyan Hanging Canvas Sign
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Gray Canvas Sign
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Gray Hanging Canvas Sign
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Green Canvas Sign
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Green Hanging Canvas Sign
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Hanging Canvas Sign
+    block_name:farmersdelight:light_blue_canvas_sign: Light Blue Canvas Sign
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Light Blue Hanging Canvas Sign
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Light Gray Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Light Gray Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Lime Canvas Sign
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Lime Hanging Canvas Sign
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Magenta Canvas Sign
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Magenta Hanging Canvas Sign
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Orange Canvas Sign
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Orange Hanging Canvas Sign
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Pink Canvas Sign
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Pink Hanging Canvas Sign
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Purple Canvas Sign
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Purple Hanging Canvas Sign
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Red Canvas Sign
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Red Hanging Canvas Sign
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: White Canvas Sign
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: White Hanging Canvas Sign
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Yellow Canvas Sign
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Yellow Hanging Canvas Sign
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  zh_cn:
+    block_name:farmersdelight:black_canvas_sign: 黑色粗布告示牌
+    block_name:farmersdelight:black_canvas_wall_sign: 墙上的黑色粗布告示牌
+    block_name:farmersdelight:black_hanging_canvas_sign: 悬挂式黑色粗布告示牌
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: 墙上的悬挂式黑色粗布告示牌
+    block_name:farmersdelight:blue_canvas_sign: 蓝色粗布告示牌
+    block_name:farmersdelight:blue_canvas_wall_sign: 墙上的蓝色粗布告示牌
+    block_name:farmersdelight:blue_hanging_canvas_sign: 悬挂式蓝色粗布告示牌
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: 墙上的悬挂式蓝色粗布告示牌
+    block_name:farmersdelight:brown_canvas_sign: 棕色粗布告示牌
+    block_name:farmersdelight:brown_canvas_wall_sign: 墙上的棕色粗布告示牌
+    block_name:farmersdelight:brown_hanging_canvas_sign: 悬挂式棕色粗布告示牌
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: 墙上的悬挂式棕色粗布告示牌
+    block_name:farmersdelight:canvas_sign: 粗布告示牌
+    block_name:farmersdelight:canvas_wall_sign: 墙上的粗布告示牌
+    block_name:farmersdelight:cyan_canvas_sign: 青色粗布告示牌
+    block_name:farmersdelight:cyan_canvas_wall_sign: 墙上的青色粗布告示牌
+    block_name:farmersdelight:cyan_hanging_canvas_sign: 悬挂式青色粗布告示牌
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: 墙上的悬挂式青色粗布告示牌
+    block_name:farmersdelight:gray_canvas_sign: 灰色粗布告示牌
+    block_name:farmersdelight:gray_canvas_wall_sign: 墙上的灰色粗布告示牌
+    block_name:farmersdelight:gray_hanging_canvas_sign: 悬挂式灰色粗布告示牌
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: 墙上的悬挂式灰色粗布告示牌
+    block_name:farmersdelight:green_canvas_sign: 绿色粗布告示牌
+    block_name:farmersdelight:green_canvas_wall_sign: 墙上的绿色粗布告示牌
+    block_name:farmersdelight:green_hanging_canvas_sign: 悬挂式绿色粗布告示牌
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: 墙上的悬挂式绿色粗布告示牌
+    block_name:farmersdelight:hanging_canvas_sign: 悬挂式粗布告示牌
+    block_name:farmersdelight:light_blue_canvas_sign: 淡蓝色粗布告示牌
+    block_name:farmersdelight:light_blue_canvas_wall_sign: 墙上的淡蓝色粗布告示牌
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: 悬挂式淡蓝色粗布告示牌
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: 墙上的悬挂式淡蓝色粗布告示牌
+    block_name:farmersdelight:light_gray_canvas_sign: 淡灰色粗布告示牌
+    block_name:farmersdelight:light_gray_canvas_wall_sign: 墙上的淡灰色粗布告示牌
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: 悬挂式淡灰色粗布告示牌
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: 墙上的悬挂式淡灰色粗布告示牌
+    block_name:farmersdelight:lime_canvas_sign: 黄绿色粗布告示牌
+    block_name:farmersdelight:lime_canvas_wall_sign: 墙上的黄绿色粗布告示牌
+    block_name:farmersdelight:lime_hanging_canvas_sign: 悬挂式黄绿色粗布告示牌
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: 墙上的悬挂式黄绿色粗布告示牌
+    block_name:farmersdelight:magenta_canvas_sign: 品红色粗布告示牌
+    block_name:farmersdelight:magenta_canvas_wall_sign: 墙上的品红色粗布告示牌
+    block_name:farmersdelight:magenta_hanging_canvas_sign: 悬挂式品红色粗布告示牌
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: 墙上的悬挂式品红色粗布告示牌
+    block_name:farmersdelight:orange_canvas_sign: 橙色粗布告示牌
+    block_name:farmersdelight:orange_canvas_wall_sign: 墙上的橙色粗布告示牌
+    block_name:farmersdelight:orange_hanging_canvas_sign: 悬挂式橙色粗布告示牌
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: 墙上的悬挂式橙色粗布告示牌
+    block_name:farmersdelight:pink_canvas_sign: 粉红色粗布告示牌
+    block_name:farmersdelight:pink_canvas_wall_sign: 墙上的粉红色粗布告示牌
+    block_name:farmersdelight:pink_hanging_canvas_sign: 悬挂式粉红色粗布告示牌
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: 墙上的悬挂式粉红色粗布告示牌
+    block_name:farmersdelight:purple_canvas_sign: 紫色粗布告示牌
+    block_name:farmersdelight:purple_canvas_wall_sign: 墙上的紫色粗布告示牌
+    block_name:farmersdelight:purple_hanging_canvas_sign: 悬挂式紫色粗布告示牌
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: 墙上的悬挂式紫色粗布告示牌
+    block_name:farmersdelight:red_canvas_sign: 红色粗布告示牌
+    block_name:farmersdelight:red_canvas_wall_sign: 墙上的红色粗布告示牌
+    block_name:farmersdelight:red_hanging_canvas_sign: 悬挂式红色粗布告示牌
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: 墙上的悬挂式红色粗布告示牌
+    block_name:farmersdelight:wall_hanging_canvas_sign: 墙上的悬挂式粗布告示牌
+    block_name:farmersdelight:white_canvas_sign: 白色粗布告示牌
+    block_name:farmersdelight:white_canvas_wall_sign: 墙上的白色粗布告示牌
+    block_name:farmersdelight:white_hanging_canvas_sign: 悬挂式白色粗布告示牌
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: 墙上的悬挂式白色粗布告示牌
+    block_name:farmersdelight:yellow_canvas_sign: 黄色粗布告示牌
+    block_name:farmersdelight:yellow_canvas_wall_sign: 墙上的黄色粗布告示牌
+    block_name:farmersdelight:yellow_hanging_canvas_sign: 悬挂式黄色粗布告示牌
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: 墙上的悬挂式黄色粗布告示牌
+  de_de:
+    block_name:farmersdelight:black_canvas_sign: Schwarzes Leinen Schild
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Schwarzes Leinen Hängeschild
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Blaues Leinen Schild
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Blaues Leinen Hängeschild
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Braunes Leinen Schild
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Braunes Leinen Hängeschild
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Leinen Schild
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Türkises Leinen Schild
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Türkises Leinen Hängeschild
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Graues Leinen Schild
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Graues Leinen Hängeschild
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Grünes Leinen Schild
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Grünes Leinen Hängeschild
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Leinen Hängeschild
+    block_name:farmersdelight:light_blue_canvas_sign: Hellblaues Leinen Schild
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Hellblaues Leinen Hängeschild
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Hellgraues Leinen Schild
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Hellgraues Leinen Hängeschild
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Hellgrünes Leinen Schild
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Hellgrünes Leinen Hängeschild
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Magenta Leinen Schild
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Magenta Leinen Hängeschild
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Oranges Leinen Schild
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Oranges Leinen Hängeschild
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Pinkes Leinen Schild
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Pinkes Leinen Hängeschild
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Violettes Leinen Schild
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Violettes Leinen Hängeschild
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Rotes Leinen Schild
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Rotes Leinen Hängeschild
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: Weißes Leinen Schild
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: Weißes Leinen Hängeschild
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Gelbes Leinen Schild
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Gelbes Leinen Hängeschild
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  es_es:
+    block_name:farmersdelight:black_canvas_sign: Cartel de tela negra
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Cartel colgante de tela negra
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Cartel de tela azul
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Cartel colgante de tela azul
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Cartel de tela marrón
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Cartel colgante de tela marrón
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Cartel de tela
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Cartel de tela cian
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Cartel colgante de tela cian
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Cartel de tela gris
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Cartel colgante de tela gris
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Cartel de tela verde
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Cartel colgante de tela verde
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Cartel colgante de tela
+    block_name:farmersdelight:light_blue_canvas_sign: Cartel de tela azul claro
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Cartel colgante de tela azul claro
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Cartel de tela gris claro
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Cartel colgante de tela gris claro
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Cartel de tela verde lima
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Cartel colgante de tela verde lima
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Cartel de tela magenta
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Cartel colgante de tela magenta
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Cartel de tela naranja
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Cartel colgante de tela naranja
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Cartel de tela rosa
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Cartel colgante de tela rosa
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Cartel de tela morada
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Cartel colgante de tela morada
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Cartel de tela roja
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Cartel colgante de tela roja
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: Cartel de tela blanca
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: Cartel colgante de tela blanca
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Cartel de tela amarilla
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Cartel colgante de tela amarilla
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  es_mx:
+    block_name:farmersdelight:black_canvas_sign: Letrero de lienzo negro
+    block_name:farmersdelight:black_canvas_wall_sign: Letrero de lienzo negro en pared
+    block_name:farmersdelight:black_hanging_canvas_sign: Letrero colgante de lienzo negro
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Letrero colgante de lienzo negro en pared
+    block_name:farmersdelight:blue_canvas_sign: Letrero de lienzo azul
+    block_name:farmersdelight:blue_canvas_wall_sign: Letrero de lienzo azul en pared
+    block_name:farmersdelight:blue_hanging_canvas_sign: Letrero colgante de lienzo azul
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Letrero colgante de lienzo azul en pared
+    block_name:farmersdelight:brown_canvas_sign: Letrero de lienzo café
+    block_name:farmersdelight:brown_canvas_wall_sign: Letrero de lienzo café en pared
+    block_name:farmersdelight:brown_hanging_canvas_sign: Letrero colgante de lienzo café
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Letrero colgante de lienzo café en pared
+    block_name:farmersdelight:canvas_sign: Letrero de lienzo
+    block_name:farmersdelight:canvas_wall_sign: Letrero de lienzo en pared
+    block_name:farmersdelight:cyan_canvas_sign: Letrero de lienzo cian
+    block_name:farmersdelight:cyan_canvas_wall_sign: Letrero de lienzo cian en pared
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Letrero colgante de lienzo cian
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Letrero colgante de lienzo cian en pared
+    block_name:farmersdelight:gray_canvas_sign: Letrero de lienzo gris
+    block_name:farmersdelight:gray_canvas_wall_sign: Letrero de lienzo gris en pared
+    block_name:farmersdelight:gray_hanging_canvas_sign: Letrero colgante de lienzo gris
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Letrero colgante de lienzo gris en pared
+    block_name:farmersdelight:green_canvas_sign: Letrero de lienzo verde
+    block_name:farmersdelight:green_canvas_wall_sign: Letrero de lienzo verde en pared
+    block_name:farmersdelight:green_hanging_canvas_sign: Letrero colgante de lienzo verde
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Letrero colgante de lienzo verde en pared
+    block_name:farmersdelight:hanging_canvas_sign: Letrero colgante de lienzo
+    block_name:farmersdelight:light_blue_canvas_sign: Letrero de lienzo azul claro
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Letrero de lienzo azul claro en pared
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Letrero colgante de lienzo azul claro
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Letrero colgante de lienzo azul claro en pared
+    block_name:farmersdelight:light_gray_canvas_sign: Letrero de lienzo gris claro
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Letrero de lienzo gris claro en pared
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Letrero colgante de lienzo gris claro
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Letrero colgante de lienzo gris claro en pared
+    block_name:farmersdelight:lime_canvas_sign: Letrero de lienzo verde lima
+    block_name:farmersdelight:lime_canvas_wall_sign: Letrero de lienzo verde lima en pared
+    block_name:farmersdelight:lime_hanging_canvas_sign: Letrero colgante de lienzo verde lima
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Letrero colgante de lienzo verde lima en pared
+    block_name:farmersdelight:magenta_canvas_sign: Letrero de lienzo magenta
+    block_name:farmersdelight:magenta_canvas_wall_sign: Letrero de lienzo magenta en pared
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Letrero colgante de lienzo magenta
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Letrero colgante de lienzo magenta en pared
+    block_name:farmersdelight:orange_canvas_sign: Letrero de lienzo naranja
+    block_name:farmersdelight:orange_canvas_wall_sign: Letrero de lienzo naranja en pared
+    block_name:farmersdelight:orange_hanging_canvas_sign: Letrero colgante de lienzo naranja
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Letrero colgante de lienzo naranja en pared
+    block_name:farmersdelight:pink_canvas_sign: Letrero de lienzo rosa
+    block_name:farmersdelight:pink_canvas_wall_sign: Letrero de lienzo rosa en pared
+    block_name:farmersdelight:pink_hanging_canvas_sign: Letrero colgante de lienzo rosa
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Letrero colgante de lienzo rosa en pared
+    block_name:farmersdelight:purple_canvas_sign: Letrero de lienzo morado
+    block_name:farmersdelight:purple_canvas_wall_sign: Letrero de lienzo morado en pared
+    block_name:farmersdelight:purple_hanging_canvas_sign: Letrero colgante de lienzo morado
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Letrero colgante de lienzo morado en pared
+    block_name:farmersdelight:red_canvas_sign: Letrero de lienzo rojo
+    block_name:farmersdelight:red_canvas_wall_sign: Letrero de lienzo rojo en pared
+    block_name:farmersdelight:red_hanging_canvas_sign: Letrero colgante de lienzo rojo
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Letrero colgante de lienzo rojo en pared
+    block_name:farmersdelight:wall_hanging_canvas_sign: Letrero colgante de lienzo en pared
+    block_name:farmersdelight:white_canvas_sign: Letrero de lienzo blanco
+    block_name:farmersdelight:white_canvas_wall_sign: Letrero de lienzo blanco en pared
+    block_name:farmersdelight:white_hanging_canvas_sign: Letrero colgante de lienzo blanco
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Letrero colgante de lienzo blanco en pared
+    block_name:farmersdelight:yellow_canvas_sign: Letrero de lienzo amarillo
+    block_name:farmersdelight:yellow_canvas_wall_sign: Letrero de lienzo amarillo en pared
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Letrero colgante de lienzo amarillo
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Letrero colgante de lienzo amarillo en pared
+  fr_fr:
+    block_name:farmersdelight:black_canvas_sign: Panneau en toile noire
+    block_name:farmersdelight:black_canvas_wall_sign: Panneau mural en toile noire
+    block_name:farmersdelight:black_hanging_canvas_sign: Panneau suspendu en toile noire
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Panneau mural suspendu en toile noire
+    block_name:farmersdelight:blue_canvas_sign: Panneau en toile bleue
+    block_name:farmersdelight:blue_canvas_wall_sign: Panneau mural en toile bleue
+    block_name:farmersdelight:blue_hanging_canvas_sign: Panneau suspendu en toile bleue
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Panneau mural suspendu en toile bleue
+    block_name:farmersdelight:brown_canvas_sign: Panneau en toile marron
+    block_name:farmersdelight:brown_canvas_wall_sign: Panneau mural en toile marron
+    block_name:farmersdelight:brown_hanging_canvas_sign: Panneau suspendu en toile marron
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Panneau mural suspendu en toile marron
+    block_name:farmersdelight:canvas_sign: Panneau en toile
+    block_name:farmersdelight:canvas_wall_sign: Panneau mural en toile
+    block_name:farmersdelight:cyan_canvas_sign: Panneau en toile cyan
+    block_name:farmersdelight:cyan_canvas_wall_sign: Panneau mural en toile cyan
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Panneau suspendu en toile cyan
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Panneau mural suspendu en toile cyan
+    block_name:farmersdelight:gray_canvas_sign: Panneau en toile grise
+    block_name:farmersdelight:gray_canvas_wall_sign: Panneau mural en toile grise
+    block_name:farmersdelight:gray_hanging_canvas_sign: Panneau suspendu en toile grise
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Panneau mural suspendu en toile grise
+    block_name:farmersdelight:green_canvas_sign: Panneau en toile verte
+    block_name:farmersdelight:green_canvas_wall_sign: Panneau mural en toile verte
+    block_name:farmersdelight:green_hanging_canvas_sign: Panneau suspendu en toile verte
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Panneau mural suspendu en toile verte
+    block_name:farmersdelight:hanging_canvas_sign: Panneau suspendu en toile
+    block_name:farmersdelight:light_blue_canvas_sign: Panneau en toile bleu clair
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Panneau mural en toile bleu clair
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Panneau suspendu en toile bleue clair
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Panneau mural suspendu en toile bleu clair
+    block_name:farmersdelight:light_gray_canvas_sign: Panneau en toile gris clair
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Panneau mural en toile gris clair
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Panneau suspendu en toile gris clair
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Panneau mural suspendu en toile gris clair
+    block_name:farmersdelight:lime_canvas_sign: Panneau en toile vert clair
+    block_name:farmersdelight:lime_canvas_wall_sign: Panneau mural en toile vert clair
+    block_name:farmersdelight:lime_hanging_canvas_sign: Panneau suspendu en toile vert clair
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Panneau mural suspendu en toile vert clair
+    block_name:farmersdelight:magenta_canvas_sign: Panneau en toile magenta
+    block_name:farmersdelight:magenta_canvas_wall_sign: Panneau mural en toile magenta
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Panneau suspendu en toile magenta
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Panneau mural suspendu en toile magenta
+    block_name:farmersdelight:orange_canvas_sign: Panneau en toile orange
+    block_name:farmersdelight:orange_canvas_wall_sign: Panneau mural en toile orange
+    block_name:farmersdelight:orange_hanging_canvas_sign: Panneau suspendu en toile orange
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Panneau mural suspendu en toile orange
+    block_name:farmersdelight:pink_canvas_sign: Panneau en toile rose
+    block_name:farmersdelight:pink_canvas_wall_sign: Panneau mural en toile rose
+    block_name:farmersdelight:pink_hanging_canvas_sign: Panneau suspendu en toile rose
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Panneau mural suspendu en toile rose
+    block_name:farmersdelight:purple_canvas_sign: Panneau en toile violette
+    block_name:farmersdelight:purple_canvas_wall_sign: Panneau mural en toile violette
+    block_name:farmersdelight:purple_hanging_canvas_sign: Panneau suspendu en toile violette
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Panneau mural suspendu en toile violette
+    block_name:farmersdelight:red_canvas_sign: Panneau en toile rouge
+    block_name:farmersdelight:red_canvas_wall_sign: Panneau mural en toile rouge
+    block_name:farmersdelight:red_hanging_canvas_sign: Panneau suspendu en toile rouge
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Panneau mural suspendu en toile rouge
+    block_name:farmersdelight:wall_hanging_canvas_sign: Panneau mural suspendu en toile
+    block_name:farmersdelight:white_canvas_sign: Panneau en toile blanche
+    block_name:farmersdelight:white_canvas_wall_sign: Panneau mural en toile blanche
+    block_name:farmersdelight:white_hanging_canvas_sign: Panneau suspendu en toile blanche
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Panneau mural suspendu en toile blanche
+    block_name:farmersdelight:yellow_canvas_sign: Panneau en toile jaune
+    block_name:farmersdelight:yellow_canvas_wall_sign: Panneau mural en toile jaune
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Panneau suspendu en toile jaune
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Panneau mural suspendu en toile jaune
+  it_it:
+    block_name:farmersdelight:black_canvas_sign: Cartello di tela nero
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Cartello di tela nero pensile
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Cartello di tela blu
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Cartello di tela blu pensile
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Cartello di tela marrone
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Cartello di tela marrone pensile
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Cartello di tela
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Cartello di tela ciano
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Cartello di tela ciano pensile
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Cartello di tela grigio
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Cartello di tela grigio pensile
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Cartello di tela verde
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Cartello di tela verde pensile
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Cartello di tela pensile
+    block_name:farmersdelight:light_blue_canvas_sign: Cartello di tela azzurro
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Cartello di tela azzurro pensile
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Cartello di tela grigio chiaro
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Cartello di tela grigio chiaro pensile
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Cartello di tela lime
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Cartello di tela lime pensile
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Cartello di tela magenta
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Cartello di tela magenta pensile
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Cartello di tela arancione
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Cartello di tela arancione
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Cartello di tela rosa
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Cartello di tela rosa pensile
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Cartello di tela viola
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Cartello di tela viola pensile
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Cartello di tela rosso
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Cartello di tela rosso pensile
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: Cartello di tela bianco
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: Cartello di tela bianco pensile
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Cartello di tela giallo
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Cartello di tela giallo pensile
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  ja_jp:
+    block_name:farmersdelight:black_canvas_sign: 黒色のキャンバスの看板
+    block_name:farmersdelight:black_canvas_wall_sign: 壁に付けられた黒色のキャンバスの看板
+    block_name:farmersdelight:black_hanging_canvas_sign: 黒色のキャンバスの吊り看板
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: 壁に付けられた黒色のキャンバスの吊り看板
+    block_name:farmersdelight:blue_canvas_sign: 青色のキャンバスの看板
+    block_name:farmersdelight:blue_canvas_wall_sign: 壁に付けられた青色のキャンバスの看板
+    block_name:farmersdelight:blue_hanging_canvas_sign: 青色のキャンバスの吊り看板
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: 壁に付けられた青色のキャンバスの吊り看板
+    block_name:farmersdelight:brown_canvas_sign: 茶色のキャンバスの看板
+    block_name:farmersdelight:brown_canvas_wall_sign: 壁に付けられた茶色のキャンバスの看板
+    block_name:farmersdelight:brown_hanging_canvas_sign: 茶色のキャンバスの吊り看板
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: 壁に付けられた茶色のキャンバスの吊り看板
+    block_name:farmersdelight:canvas_sign: キャンバスの看板
+    block_name:farmersdelight:canvas_wall_sign: 壁に付けられたキャンバスの看板
+    block_name:farmersdelight:cyan_canvas_sign: 青緑色のキャンバスの看板
+    block_name:farmersdelight:cyan_canvas_wall_sign: 壁に付けられた青緑色のキャンバスの看板
+    block_name:farmersdelight:cyan_hanging_canvas_sign: 青緑色のキャンバスの吊り看板
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: 壁に付けられた青緑色のキャンバスの吊り看板
+    block_name:farmersdelight:gray_canvas_sign: 灰色のキャンバスの看板
+    block_name:farmersdelight:gray_canvas_wall_sign: 壁に付けられた灰色のキャンバスの看板
+    block_name:farmersdelight:gray_hanging_canvas_sign: 灰色のキャンバスの吊り看板
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: 壁に付けられた灰色のキャンバスの吊り看板
+    block_name:farmersdelight:green_canvas_sign: 緑色のキャンバスの看板
+    block_name:farmersdelight:green_canvas_wall_sign: 壁に付けられた緑色のキャンバスの看板
+    block_name:farmersdelight:green_hanging_canvas_sign: 緑色のキャンバスの吊り看板
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: 壁に付けられた緑色のキャンバスの吊り看板
+    block_name:farmersdelight:hanging_canvas_sign: キャンバスの吊り看板
+    block_name:farmersdelight:light_blue_canvas_sign: 空色のキャンバスの看板
+    block_name:farmersdelight:light_blue_canvas_wall_sign: 壁に付けられた空色のキャンバスの看板
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: 空色のキャンバスの吊り看板
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: 壁に付けられた空色のキャンバスの吊り看板
+    block_name:farmersdelight:light_gray_canvas_sign: 薄灰色のキャンバスの看板
+    block_name:farmersdelight:light_gray_canvas_wall_sign: 壁に付けられた薄灰色のキャンバスの看板
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: 薄灰色のキャンバスの吊り看板
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: 壁に付けられた薄灰色のキャンバスの吊り看板
+    block_name:farmersdelight:lime_canvas_sign: 黄緑色のキャンバスの看板
+    block_name:farmersdelight:lime_canvas_wall_sign: 壁に付けられた黄緑色のキャンバスの看板
+    block_name:farmersdelight:lime_hanging_canvas_sign: 黄緑色のキャンバスの吊り看板
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: 壁に付けられた黄緑色のキャンバスの吊り看板
+    block_name:farmersdelight:magenta_canvas_sign: 赤紫色のキャンバスの看板
+    block_name:farmersdelight:magenta_canvas_wall_sign: 壁に付けられた赤紫色のキャンバスの看板
+    block_name:farmersdelight:magenta_hanging_canvas_sign: 赤紫色のキャンバスの吊り看板
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: 壁に付けられた赤紫色のキャンバスの吊り看板
+    block_name:farmersdelight:orange_canvas_sign: 橙色のキャンバスの看板
+    block_name:farmersdelight:orange_canvas_wall_sign: 壁に付けられた橙色のキャンバスの看板
+    block_name:farmersdelight:orange_hanging_canvas_sign: 橙色のキャンバスの吊り看板
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: 壁に付けられた橙色のキャンバスの吊り看板
+    block_name:farmersdelight:pink_canvas_sign: 桃色のキャンバスの看板
+    block_name:farmersdelight:pink_canvas_wall_sign: 壁に付けられた桃色のキャンバスの看板
+    block_name:farmersdelight:pink_hanging_canvas_sign: 桃色のキャンバスの吊り看板
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: 壁に付けられた桃色のキャンバスの吊り看板
+    block_name:farmersdelight:purple_canvas_sign: 紫色のキャンバスの看板
+    block_name:farmersdelight:purple_canvas_wall_sign: 壁に付けられた紫色のキャンバスの看板
+    block_name:farmersdelight:purple_hanging_canvas_sign: 紫色のキャンバスの吊り看板
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: 壁に付けられた紫色のキャンバスの吊り看板
+    block_name:farmersdelight:red_canvas_sign: 赤色のキャンバスの看板
+    block_name:farmersdelight:red_canvas_wall_sign: 壁に付けられた赤色のキャンバスの看板
+    block_name:farmersdelight:red_hanging_canvas_sign: 赤色のキャンバスの吊り看板
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: 壁に付けられた赤色のキャンバスの吊り看板
+    block_name:farmersdelight:wall_hanging_canvas_sign: 壁に付けられたキャンバスの吊り看板
+    block_name:farmersdelight:white_canvas_sign: 白色のキャンバスの看板
+    block_name:farmersdelight:white_canvas_wall_sign: 壁に付けられた白色のキャンバスの看板
+    block_name:farmersdelight:white_hanging_canvas_sign: 白色のキャンバスの吊り看板
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: 壁に付けられた白色のキャンバスの吊り看板
+    block_name:farmersdelight:yellow_canvas_sign: 黄色のキャンバスの看板
+    block_name:farmersdelight:yellow_canvas_wall_sign: 壁に付けられた黄色のキャンバスの看板
+    block_name:farmersdelight:yellow_hanging_canvas_sign: 黄色のキャンバスの吊り看板
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: 壁に付けられた黄色のキャンバスの吊り看板
+  ko_kr:
+    block_name:farmersdelight:black_canvas_sign: 검은색 천 표지판
+    block_name:farmersdelight:black_canvas_wall_sign: 검은색 벽 천 표지판
+    block_name:farmersdelight:black_hanging_canvas_sign: 검은색 매다는 천 표지판
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: 검은색 벽 매다는 천 표지판
+    block_name:farmersdelight:blue_canvas_sign: 파란색 천 표지판
+    block_name:farmersdelight:blue_canvas_wall_sign: 파란색 벽 천 표지판
+    block_name:farmersdelight:blue_hanging_canvas_sign: 파란색 매다는 천 표지판
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: 파란색 벽 매다는 천 표지판
+    block_name:farmersdelight:brown_canvas_sign: 갈색 천 표지판
+    block_name:farmersdelight:brown_canvas_wall_sign: 갈색 벽 천 표지판
+    block_name:farmersdelight:brown_hanging_canvas_sign: 갈색 매다는 천 표지판
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: 갈색 벽 매다는 천 표지판
+    block_name:farmersdelight:canvas_sign: 천 표지판
+    block_name:farmersdelight:canvas_wall_sign: 벽 천 표지판
+    block_name:farmersdelight:cyan_canvas_sign: 청록색 천 표지판
+    block_name:farmersdelight:cyan_canvas_wall_sign: 청록색 벽 천 표지판
+    block_name:farmersdelight:cyan_hanging_canvas_sign: 청록색 매다는 천 표지판
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: 청록색 벽 매다는 천 표지판
+    block_name:farmersdelight:gray_canvas_sign: 회색 천 표지판
+    block_name:farmersdelight:gray_canvas_wall_sign: 회색 벽 천 표지판
+    block_name:farmersdelight:gray_hanging_canvas_sign: 회색 매다는 천 표지판
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: 회색 벽 매다는 천 표지판
+    block_name:farmersdelight:green_canvas_sign: 초록색 천 표지판
+    block_name:farmersdelight:green_canvas_wall_sign: 초록색 벽 천 표지판
+    block_name:farmersdelight:green_hanging_canvas_sign: 초록색 매다는 천 표지판
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: 초록색 벽 매다는 천 표지판
+    block_name:farmersdelight:hanging_canvas_sign: 매다는 천 표지판
+    block_name:farmersdelight:light_blue_canvas_sign: 하늘색 천 표지판
+    block_name:farmersdelight:light_blue_canvas_wall_sign: 하늘색 벽 천 표지판
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: 하늘색 매다는 천 표지판
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: 하늘색 벽 매다는 천 표지판
+    block_name:farmersdelight:light_gray_canvas_sign: 회백색 천 표지판
+    block_name:farmersdelight:light_gray_canvas_wall_sign: 회백색 벽 천 표지판
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: 회백색 매다는 천 표지판
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: 회백색 벽 매다는 천 표지판
+    block_name:farmersdelight:lime_canvas_sign: 연두색 천 표지판
+    block_name:farmersdelight:lime_canvas_wall_sign: 연두색 벽 천 표지판
+    block_name:farmersdelight:lime_hanging_canvas_sign: 연두색 매다는 천 표지판
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: 연두색 벽 매다는 천 표지판
+    block_name:farmersdelight:magenta_canvas_sign: 자홍색 천 표지판
+    block_name:farmersdelight:magenta_canvas_wall_sign: 자홍색 벽 천 표지판
+    block_name:farmersdelight:magenta_hanging_canvas_sign: 자홍색 매다는 천 표지판
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: 자홍색 벽 매다는 천 표지판
+    block_name:farmersdelight:orange_canvas_sign: 주황색 천 표지판
+    block_name:farmersdelight:orange_canvas_wall_sign: 주황색 벽 천 표지판
+    block_name:farmersdelight:orange_hanging_canvas_sign: 주황색 매다는 천 표지판
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: 주황색 벽 매다는 천 표지판
+    block_name:farmersdelight:pink_canvas_sign: 분홍색 천 표지판
+    block_name:farmersdelight:pink_canvas_wall_sign: 분홍색 벽 천 표지판
+    block_name:farmersdelight:pink_hanging_canvas_sign: 분홍색 매다는 천 표지판
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: 분홍색 벽 매다는 천 표지판
+    block_name:farmersdelight:purple_canvas_sign: 보라색 천 표지판
+    block_name:farmersdelight:purple_canvas_wall_sign: 보라색 벽 천 표지판
+    block_name:farmersdelight:purple_hanging_canvas_sign: 보라색 매다는 천 표지판
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: 보라색 벽 매다는 천 표지판
+    block_name:farmersdelight:red_canvas_sign: 빨간색 천 표지판
+    block_name:farmersdelight:red_canvas_wall_sign: 빨간색 벽 천 표지판
+    block_name:farmersdelight:red_hanging_canvas_sign: 빨간색 매다는 천 표지판
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: 빨간색 벽 매다는 천 표지판
+    block_name:farmersdelight:wall_hanging_canvas_sign: 벽 매다는 천 표지판
+    block_name:farmersdelight:white_canvas_sign: 하얀색 천 표지판
+    block_name:farmersdelight:white_canvas_wall_sign: 하얀색 벽 천 표지판
+    block_name:farmersdelight:white_hanging_canvas_sign: 하얀색 매다는 천 표지판
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: 하얀색 벽 매다는 천 표지판
+    block_name:farmersdelight:yellow_canvas_sign: 노란색 천 표지판
+    block_name:farmersdelight:yellow_canvas_wall_sign: 노란색 벽 천 표지판
+    block_name:farmersdelight:yellow_hanging_canvas_sign: 노란색 매다는 천 표지판
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: 노란색 벽 매다는 천 표지판
+  nl_nl:
+    block_name:farmersdelight:black_canvas_sign: Zwart Canvas Bord
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Black Hanging Canvas Sign
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Blauw Canvas Bord
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Blue Hanging Canvas Sign
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Bruin Canvas Bord
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Brown Hanging Canvas Sign
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Canvas Bord
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Turquoise Canvas Bord
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Cyan Hanging Canvas Sign
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Grijs Canvas Bord
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Gray Hanging Canvas Sign
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Groen Canvas Bord
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Green Hanging Canvas Sign
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Hanging Canvas Sign
+    block_name:farmersdelight:light_blue_canvas_sign: Lichtblauw Canvas Bord
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Light Blue Hanging Canvas Sign
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Lichtgrijs Canvas Bord
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Light Gray Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Lichtgroen Canvas Bord
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Lime Hanging Canvas Sign
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Magenta Canvas Bord
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Magenta Hanging Canvas Sign
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Oranje Canvas Bord
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Orange Hanging Canvas Sign
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Roze Canvas Bord
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Pink Hanging Canvas Sign
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Paars Canvas Bord
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Purple Hanging Canvas Sign
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Rood Canvas Bord
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Red Hanging Canvas Sign
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: Wit Canvas Bord
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: White Hanging Canvas Sign
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Geel Canvas Bord
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Yellow Hanging Canvas Sign
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  pl_pl:
+    block_name:farmersdelight:black_canvas_sign: Czarna płócienna tabliczka
+    block_name:farmersdelight:black_canvas_wall_sign: Black Canvas Wall Sign
+    block_name:farmersdelight:black_hanging_canvas_sign: Czarna podwieszana płócienna tabliczka
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Black Wall Hanging Canvas Sign
+    block_name:farmersdelight:blue_canvas_sign: Niebieska płócienna tabliczka
+    block_name:farmersdelight:blue_canvas_wall_sign: Blue Canvas Wall Sign
+    block_name:farmersdelight:blue_hanging_canvas_sign: Niebieska podwieszana płócienna tabliczka
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:brown_canvas_sign: Brązowa płócienna tabliczka
+    block_name:farmersdelight:brown_canvas_wall_sign: Brown Canvas Wall Sign
+    block_name:farmersdelight:brown_hanging_canvas_sign: Brązowa podwieszana płócienna tabliczka
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Brown Wall Hanging Canvas Sign
+    block_name:farmersdelight:canvas_sign: Płócienna tabliczka
+    block_name:farmersdelight:canvas_wall_sign: Canvas Wall Sign
+    block_name:farmersdelight:cyan_canvas_sign: Błękitna płócienna tabliczka
+    block_name:farmersdelight:cyan_canvas_wall_sign: Cyan Canvas Wall Sign
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Błękitna podwieszana płócienna tabliczka
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Cyan Wall Hanging Canvas Sign
+    block_name:farmersdelight:gray_canvas_sign: Szara płócienna tabliczka
+    block_name:farmersdelight:gray_canvas_wall_sign: Gray Canvas Wall Sign
+    block_name:farmersdelight:gray_hanging_canvas_sign: Szara podwieszana płócienna tabliczka
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:green_canvas_sign: Zielona płócienna tabliczka
+    block_name:farmersdelight:green_canvas_wall_sign: Green Canvas Wall Sign
+    block_name:farmersdelight:green_hanging_canvas_sign: Zielona podwieszana płócienna tabliczka
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Green Wall Hanging Canvas Sign
+    block_name:farmersdelight:hanging_canvas_sign: Podwieszana płócienna tabliczka
+    block_name:farmersdelight:light_blue_canvas_sign: Jasnoniebieska płócienna tabliczka
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Light Blue Canvas Wall Sign
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Jasnoniebieska podwieszana płócienna tabliczka
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Light Blue Wall Hanging Canvas Sign
+    block_name:farmersdelight:light_gray_canvas_sign: Jasnoszara płócienna tabliczka
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Light Gray Canvas Wall Sign
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Jasnoszara podwieszana płócienna tabliczka
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Light Gray Wall Hanging Canvas Sign
+    block_name:farmersdelight:lime_canvas_sign: Jasnozielona płócienna tabliczka
+    block_name:farmersdelight:lime_canvas_wall_sign: Lime Canvas Wall Sign
+    block_name:farmersdelight:lime_hanging_canvas_sign: Jasnozielona podwieszana płócienna tabliczka
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Lime Wall Hanging Canvas Sign
+    block_name:farmersdelight:magenta_canvas_sign: Karmazynowa płócienna tabliczka
+    block_name:farmersdelight:magenta_canvas_wall_sign: Magenta Canvas Wall Sign
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Karmazynowa podwieszana płócienna tabliczka
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Magenta Wall Hanging Canvas Sign
+    block_name:farmersdelight:orange_canvas_sign: Pomarańczowa płócienna tabliczka
+    block_name:farmersdelight:orange_canvas_wall_sign: Orange Canvas Wall Sign
+    block_name:farmersdelight:orange_hanging_canvas_sign: Pomarańczowa podwieszana płócienna tabliczka
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Orange Wall Hanging Canvas Sign
+    block_name:farmersdelight:pink_canvas_sign: Różowa płócienna tabliczka
+    block_name:farmersdelight:pink_canvas_wall_sign: Pink Canvas Wall Sign
+    block_name:farmersdelight:pink_hanging_canvas_sign: Różowa podwieszana płócienna tabliczka
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Pink Wall Hanging Canvas Sign
+    block_name:farmersdelight:purple_canvas_sign: Fioletowa płócienna tabliczka
+    block_name:farmersdelight:purple_canvas_wall_sign: Purple Canvas Wall Sign
+    block_name:farmersdelight:purple_hanging_canvas_sign: Fioletowa podwieszana płócienna tabliczka
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Purple Wall Hanging Canvas Sign
+    block_name:farmersdelight:red_canvas_sign: Czerwona płócienna tabliczka
+    block_name:farmersdelight:red_canvas_wall_sign: Red Canvas Wall Sign
+    block_name:farmersdelight:red_hanging_canvas_sign: Czerwona podwieszana płócienna tabliczka
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Red Wall Hanging Canvas Sign
+    block_name:farmersdelight:wall_hanging_canvas_sign: Wall Hanging Canvas Sign
+    block_name:farmersdelight:white_canvas_sign: Biała płócienna tabliczka
+    block_name:farmersdelight:white_canvas_wall_sign: White Canvas Wall Sign
+    block_name:farmersdelight:white_hanging_canvas_sign: Biała podwieszana płócienna tabliczka
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: White Wall Hanging Canvas Sign
+    block_name:farmersdelight:yellow_canvas_sign: Żółta płócienna tabliczka
+    block_name:farmersdelight:yellow_canvas_wall_sign: Yellow Canvas Wall Sign
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Żółta podwieszana płócienna tabliczka
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Yellow Wall Hanging Canvas Sign
+  pt_br:
+    block_name:farmersdelight:black_canvas_sign: Placa de lona preta
+    block_name:farmersdelight:black_canvas_wall_sign: Placa de lona preta de parede
+    block_name:farmersdelight:black_hanging_canvas_sign: Placa suspensa de lona preta
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Placa suspensa de lona preta de parede
+    block_name:farmersdelight:blue_canvas_sign: Placa de lona azul
+    block_name:farmersdelight:blue_canvas_wall_sign: Placa de lona azul de parede
+    block_name:farmersdelight:blue_hanging_canvas_sign: Placa suspensa de lona azul
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Placa suspensa de lona azul de parede
+    block_name:farmersdelight:brown_canvas_sign: Placa de lona marrom
+    block_name:farmersdelight:brown_canvas_wall_sign: Placa de lona marrom de parede
+    block_name:farmersdelight:brown_hanging_canvas_sign: Placa suspensa de lona marrom
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Placa suspensa de lona marrom de parede
+    block_name:farmersdelight:canvas_sign: Placa de lona
+    block_name:farmersdelight:canvas_wall_sign: Placa de lona de parede
+    block_name:farmersdelight:cyan_canvas_sign: Placa de lona ciano
+    block_name:farmersdelight:cyan_canvas_wall_sign: Placa de lona ciano de parede
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Placa suspensa de lona ciano
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Placa suspensa de lona ciano de parede
+    block_name:farmersdelight:gray_canvas_sign: Placa de lona cinza
+    block_name:farmersdelight:gray_canvas_wall_sign: Placa de lona cinza de parede
+    block_name:farmersdelight:gray_hanging_canvas_sign: Placa suspensa de lona cinza
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Placa suspensa de lona cinza de parede
+    block_name:farmersdelight:green_canvas_sign: Placa de lona verde
+    block_name:farmersdelight:green_canvas_wall_sign: Placa de lona verde de parede
+    block_name:farmersdelight:green_hanging_canvas_sign: Placa suspensa de lona verde
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Placa suspensa de lona verde de parede
+    block_name:farmersdelight:hanging_canvas_sign: Placa suspensa de lona
+    block_name:farmersdelight:light_blue_canvas_sign: Placa de lona azul-clara
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Placa de lona azul-clara de parede
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Placa suspensa de lona azul-clara
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Placa suspensa de lona azul-clara de parede
+    block_name:farmersdelight:light_gray_canvas_sign: Placa de lona cinza-clara
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Placa de lona cinza-clara de parede
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Placa suspensa de lona cinza-clara
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Placa suspensa de lona cinza-clara de parede
+    block_name:farmersdelight:lime_canvas_sign: Placa de lona verde-limão
+    block_name:farmersdelight:lime_canvas_wall_sign: Placa de lona verde-limão de parede
+    block_name:farmersdelight:lime_hanging_canvas_sign: Placa suspensa de lona verde-limão
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Placa suspensa de lona verde-limão de parede
+    block_name:farmersdelight:magenta_canvas_sign: Placa de lona magenta
+    block_name:farmersdelight:magenta_canvas_wall_sign: Placa de lona magenta de parede
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Placa suspensa de lona magenta
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Placa suspensa de lona magenta de parede
+    block_name:farmersdelight:orange_canvas_sign: Placa de lona laranja
+    block_name:farmersdelight:orange_canvas_wall_sign: Placa de lona laranja de parede
+    block_name:farmersdelight:orange_hanging_canvas_sign: Placa suspensa de lona laranja
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Placa suspensa de lona laranja de parede
+    block_name:farmersdelight:pink_canvas_sign: Placa de lona rosa
+    block_name:farmersdelight:pink_canvas_wall_sign: Placa de lona rosa de parede
+    block_name:farmersdelight:pink_hanging_canvas_sign: Placa suspensa de lona rosa
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Placa suspensa de lona rosa de parede
+    block_name:farmersdelight:purple_canvas_sign: Placa de lona roxa
+    block_name:farmersdelight:purple_canvas_wall_sign: Placa de lona roxa de parede
+    block_name:farmersdelight:purple_hanging_canvas_sign: Placa suspensa de lona roxa
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Placa suspensa de lona roxa de parede
+    block_name:farmersdelight:red_canvas_sign: Placa de lona vermelha
+    block_name:farmersdelight:red_canvas_wall_sign: Placa de lona vermelha de parede
+    block_name:farmersdelight:red_hanging_canvas_sign: Placa suspensa de lona vermelha
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Placa suspensa de lona vermelha de parede
+    block_name:farmersdelight:wall_hanging_canvas_sign: Placa suspensa de lona de parede
+    block_name:farmersdelight:white_canvas_sign: Placa de lona branca
+    block_name:farmersdelight:white_canvas_wall_sign: Placa de lona branca de parede
+    block_name:farmersdelight:white_hanging_canvas_sign: Placa suspensa de lona branca
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Placa suspensa de lona branca de parede
+    block_name:farmersdelight:yellow_canvas_sign: Placa de lona amarela
+    block_name:farmersdelight:yellow_canvas_wall_sign: Placa de lona amarela de parede
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Placa suspensa de lona amarela
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Placa suspensa de lona amarela de parede
+  ru_ru:
+    block_name:farmersdelight:black_canvas_sign: Чёрная холщовая табличка
+    block_name:farmersdelight:black_canvas_wall_sign: Чёрная настенная холщовая табличка
+    block_name:farmersdelight:black_hanging_canvas_sign: Чёрная подвесная холщовая табличка
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Чёрная настенная подвесная холщовая табличка
+    block_name:farmersdelight:blue_canvas_sign: Синяя холщовая табличка
+    block_name:farmersdelight:blue_canvas_wall_sign: Синяя настенная холщовая табличка
+    block_name:farmersdelight:blue_hanging_canvas_sign: Синяя подвесная холщовая табличка
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Синяя настенная подвесная холщовая табличка
+    block_name:farmersdelight:brown_canvas_sign: Коричневая холщовая табличка
+    block_name:farmersdelight:brown_canvas_wall_sign: Коричневая настенная холщовая табличка
+    block_name:farmersdelight:brown_hanging_canvas_sign: Коричневая подвесная холщовая табличка
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Коричневая настенная подвесная холщовая табличка
+    block_name:farmersdelight:canvas_sign: Холщовая табличка
+    block_name:farmersdelight:canvas_wall_sign: Настенная холщовая табличка
+    block_name:farmersdelight:cyan_canvas_sign: Бирюзовая холщовая табличка
+    block_name:farmersdelight:cyan_canvas_wall_sign: Бирюзовая настенная холщовая табличка
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Бирюзовая подвесная холщовая табличка
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Бирюзовая настенная подвесная холщовая табличка
+    block_name:farmersdelight:gray_canvas_sign: Серая холщовая табличка
+    block_name:farmersdelight:gray_canvas_wall_sign: Серая настенная холщовая табличка
+    block_name:farmersdelight:gray_hanging_canvas_sign: Серая подвесная холщовая табличка
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Серая настенная подвесная холщовая табличка
+    block_name:farmersdelight:green_canvas_sign: Зелёная холщовая табличка
+    block_name:farmersdelight:green_canvas_wall_sign: Зелёная настенная холщовая табличка
+    block_name:farmersdelight:green_hanging_canvas_sign: Зелёная подвесная холщовая табличка
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Зелёная настенная подвесная холщовая табличка
+    block_name:farmersdelight:hanging_canvas_sign: Подвесная холщовая табличка
+    block_name:farmersdelight:light_blue_canvas_sign: Голубая холщовая табличка
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Голубая настенная холщовая табличка
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Голубая подвесная холщовая табличка
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Голубая настенная подвесная холщовая табличка
+    block_name:farmersdelight:light_gray_canvas_sign: Светло-серая холщовая табличка
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Светло-серая настенная холщовая табличка
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Светло-серая подвесная холщовая табличка
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Светло-серая настенная подвесная холщовая табличка
+    block_name:farmersdelight:lime_canvas_sign: Лаймовая холщовая табличка
+    block_name:farmersdelight:lime_canvas_wall_sign: Лаймовая настенная холщовая табличка
+    block_name:farmersdelight:lime_hanging_canvas_sign: Лаймовая подвесная холщовая табличка
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Лаймовая настенная подвесная холщовая табличка
+    block_name:farmersdelight:magenta_canvas_sign: Пурпурная холщовая табличка
+    block_name:farmersdelight:magenta_canvas_wall_sign: Пурпурная настенная холщовая табличка
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Пурпурная подвесная холщовая табличка
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Пурпурная настенная подвесная холщовая табличка
+    block_name:farmersdelight:orange_canvas_sign: Оранжевая холщовая табличка
+    block_name:farmersdelight:orange_canvas_wall_sign: Оранжевая настенная холщовая табличка
+    block_name:farmersdelight:orange_hanging_canvas_sign: Оранжевая подвесная холщовая табличка
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Оранжевая настенная подвесная холщовая табличка
+    block_name:farmersdelight:pink_canvas_sign: Розовая холщовая табличка
+    block_name:farmersdelight:pink_canvas_wall_sign: Розовая настенная холщовая табличка
+    block_name:farmersdelight:pink_hanging_canvas_sign: Розовая подвесная холщовая табличка
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Розовая настенная подвесная холщовая табличка
+    block_name:farmersdelight:purple_canvas_sign: Фиолетовая холщовая табличка
+    block_name:farmersdelight:purple_canvas_wall_sign: Фиолетовая настенная холщовая табличка
+    block_name:farmersdelight:purple_hanging_canvas_sign: Фиолетовая подвесная холщовая табличка
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Фиолетовая настенная подвесная холщовая табличка
+    block_name:farmersdelight:red_canvas_sign: Красная холщовая табличка
+    block_name:farmersdelight:red_canvas_wall_sign: Красная настенная холщовая табличка
+    block_name:farmersdelight:red_hanging_canvas_sign: Красная подвесная холщовая табличка
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Красная настенная подвесная холщовая табличка
+    block_name:farmersdelight:wall_hanging_canvas_sign: Настенная подвесная холщовая табличка
+    block_name:farmersdelight:white_canvas_sign: Белая холщовая табличка
+    block_name:farmersdelight:white_canvas_wall_sign: Белая настенная холщовая табличка
+    block_name:farmersdelight:white_hanging_canvas_sign: Белая подвесная холщовая табличка
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Белая настенная подвесная холщовая табличка
+    block_name:farmersdelight:yellow_canvas_sign: Жёлтая холщовая табличка
+    block_name:farmersdelight:yellow_canvas_wall_sign: Жёлтая настенная холщовая табличка
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Жёлтая подвесная холщовая табличка
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Жёлтая настенная подвесная холщовая табличка
+  tr_tr:
+    block_name:farmersdelight:black_canvas_sign: Siyah Kanvas Tabela
+    block_name:farmersdelight:black_canvas_wall_sign: Siyah Kanvas Duvar Tabelası
+    block_name:farmersdelight:black_hanging_canvas_sign: Asılı Siyah Kanvas Tabela
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Asılı Siyah Kanvas Duvar Tabelası
+    block_name:farmersdelight:blue_canvas_sign: Mavi Kanvas Tabela
+    block_name:farmersdelight:blue_canvas_wall_sign: Mavi Kanvas Duvar Tabelası
+    block_name:farmersdelight:blue_hanging_canvas_sign: Asılı Mavi Kanvas Tabela
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Asılı Mavi Kanvas Duvar Tabelası
+    block_name:farmersdelight:brown_canvas_sign: Kahverengi Kanvas Tabela
+    block_name:farmersdelight:brown_canvas_wall_sign: Kahverengi Kanvas Duvar Tabelası
+    block_name:farmersdelight:brown_hanging_canvas_sign: Asılı Kahverengi Kanvas Tabela
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Asılı Kahverengi Kanvas Duvar Tabelası
+    block_name:farmersdelight:canvas_sign: Kanvas Tabela
+    block_name:farmersdelight:canvas_wall_sign: Kanvas Duvar Tabelası
+    block_name:farmersdelight:cyan_canvas_sign: Camgöbeği Kanvas Tabela
+    block_name:farmersdelight:cyan_canvas_wall_sign: Camgöbeği Kanvas Duvar Tabelası
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Asılı Camgöbeği Kanvas Tabela
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Asılı Camgöbeği Kanvas Duvar Tabelası
+    block_name:farmersdelight:gray_canvas_sign: Gri Kanvas Tabela
+    block_name:farmersdelight:gray_canvas_wall_sign: Gri Kanvas Duvar Tabelası
+    block_name:farmersdelight:gray_hanging_canvas_sign: Asılı Gri Kanvas Tabela
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Asılı Gri Kanvas Duvar Tabelası
+    block_name:farmersdelight:green_canvas_sign: Yeşil Kanvas Tabela
+    block_name:farmersdelight:green_canvas_wall_sign: Yeşil Kanvas Duvar Tabelası
+    block_name:farmersdelight:green_hanging_canvas_sign: Asılı Yeşil Kanvas Tabela
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Asılı Yeşil Kanvas Duvar Tabelası
+    block_name:farmersdelight:hanging_canvas_sign: Asılı Kanvas Tabela
+    block_name:farmersdelight:light_blue_canvas_sign: Açık Mavi Kanvas Tabela
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Açık Mavi Kanvas Duvar Tabelası
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Asılı Açık Mavi Kanvas Tabela
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Asılı Açık Mavi Kanvas Duvar Tabelası
+    block_name:farmersdelight:light_gray_canvas_sign: Açık Gri Kanvas Tabela
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Açık Gri Kanvas Duvar Tabelası
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Asılı Açık Gri Kanvas Tabela
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Asılı Açık Gri Kanvas Duvar Tabelası
+    block_name:farmersdelight:lime_canvas_sign: Açık Yeşil Kanvas Tabela
+    block_name:farmersdelight:lime_canvas_wall_sign: Açık Yeşil Kanvas Duvar Tabelası
+    block_name:farmersdelight:lime_hanging_canvas_sign: Asılı Açık Yeşil Kanvas Tabela
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Asılı Açık Yeşil Kanvas Duvar Tabelası
+    block_name:farmersdelight:magenta_canvas_sign: Eflatun Kanvas Tabela
+    block_name:farmersdelight:magenta_canvas_wall_sign: Eflatun Kanvas Duvar Tabelası
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Asılı Eflatun Kanvas Tabela
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Asılı Eflatun Kanvas Duvar Tabelası
+    block_name:farmersdelight:orange_canvas_sign: Turuncu Kanvas Tabela
+    block_name:farmersdelight:orange_canvas_wall_sign: Turuncu Kanvas Duvar Tabelası
+    block_name:farmersdelight:orange_hanging_canvas_sign: Asılı Turuncu Kanvas Tabela
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Asılı Turuncu Kanvas Duvar Tabelası
+    block_name:farmersdelight:pink_canvas_sign: Pembe Kanvas Tabela
+    block_name:farmersdelight:pink_canvas_wall_sign: Pembe Kanvas Duvar Tabelası
+    block_name:farmersdelight:pink_hanging_canvas_sign: Asılı Pembe Kanvas Tabela
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Asılı Pembe Kanvas Duvar Tabelası
+    block_name:farmersdelight:purple_canvas_sign: Mor Kanvas Tabela
+    block_name:farmersdelight:purple_canvas_wall_sign: Mor Kanvas Duvar Tabelası
+    block_name:farmersdelight:purple_hanging_canvas_sign: Asılı Mor Kanvas Tabela
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Asılı Mor Kanvas Duvar Tabelası
+    block_name:farmersdelight:red_canvas_sign: Kırmızı Kanvas Tabela
+    block_name:farmersdelight:red_canvas_wall_sign: Kırmızı Kanvas Duvar Tabelası
+    block_name:farmersdelight:red_hanging_canvas_sign: Asılı Kırmızı Kanvas Tabela
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Asılı Kırmızı Kanvas Duvar Tabelası
+    block_name:farmersdelight:wall_hanging_canvas_sign: Asılı Kanvas Duvar Tabelası
+    block_name:farmersdelight:white_canvas_sign: Beyaz Kanvas Tabela
+    block_name:farmersdelight:white_canvas_wall_sign: Beyaz Kanvas Duvar Tabelası
+    block_name:farmersdelight:white_hanging_canvas_sign: Asılı Beyaz Kanvas Tabela
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Asılı Beyaz Kanvas Duvar Tabelası
+    block_name:farmersdelight:yellow_canvas_sign: Sarı Kanvas Tabela
+    block_name:farmersdelight:yellow_canvas_wall_sign: Sarı Kanvas Duvar Tabelası
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Asılı Sarı Kanvas Tabela
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Asılı Sarı Kanvas Duvar Tabelası
+  uk_ua:
+    block_name:farmersdelight:black_canvas_sign: Чорна брезентова табличка
+    block_name:farmersdelight:black_canvas_wall_sign: Чорна брезентова настінна табличка
+    block_name:farmersdelight:black_hanging_canvas_sign: Чорна брезентова вивіска
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: Чорна настінна підвісна брезентова вивіска
+    block_name:farmersdelight:blue_canvas_sign: Синя брезентова табличка
+    block_name:farmersdelight:blue_canvas_wall_sign: Синя брезентова настінна табличка
+    block_name:farmersdelight:blue_hanging_canvas_sign: Синя брезентова вивіска
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: Синя настінна підвісна брезентова вивіска
+    block_name:farmersdelight:brown_canvas_sign: Коричнева брезентова табличка
+    block_name:farmersdelight:brown_canvas_wall_sign: Коричнева брезентова настінна табличка
+    block_name:farmersdelight:brown_hanging_canvas_sign: Коричнева брезентова вивіска
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: Коричнева настінна підвісна брезентова вивіска
+    block_name:farmersdelight:canvas_sign: Брезентова табличка
+    block_name:farmersdelight:canvas_wall_sign: Брезентова настінна табличка
+    block_name:farmersdelight:cyan_canvas_sign: Бірюзова брезентова табличка
+    block_name:farmersdelight:cyan_canvas_wall_sign: Бірюзова брезентова настінна табличка
+    block_name:farmersdelight:cyan_hanging_canvas_sign: Бірюзова брезентова вивіска
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: Бірюзова настінна підвісна брезентова вивіска
+    block_name:farmersdelight:gray_canvas_sign: Сіра брезентова табличка
+    block_name:farmersdelight:gray_canvas_wall_sign: Сіра брезентова настінна табличка
+    block_name:farmersdelight:gray_hanging_canvas_sign: Сіра брезентова вивіска
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: Сіра настінна підвісна брезентова вивіска
+    block_name:farmersdelight:green_canvas_sign: Зелена брезентова табличка
+    block_name:farmersdelight:green_canvas_wall_sign: Зелена брезентова настінна табличка
+    block_name:farmersdelight:green_hanging_canvas_sign: Зелена брезентова вивіска
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: Зелена настінна підвісна брезентова вивіска
+    block_name:farmersdelight:hanging_canvas_sign: Брезентова вивіска
+    block_name:farmersdelight:light_blue_canvas_sign: Блакитна брезентова табличка
+    block_name:farmersdelight:light_blue_canvas_wall_sign: Блакитна брезентова настінна табличка
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: Блакитна брезентова вивіска
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: Блакитна настінна підвісна брезентова вивіска
+    block_name:farmersdelight:light_gray_canvas_sign: Світло-сіра брезентова табличка
+    block_name:farmersdelight:light_gray_canvas_wall_sign: Світло-сіра брезентова настінна табличка
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: Світло-сіра брезентова вивіска
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: Світло-сіра настінна підвісна брезентова вивіска
+    block_name:farmersdelight:lime_canvas_sign: Лаймова брезентова табличка
+    block_name:farmersdelight:lime_canvas_wall_sign: Лаймова брезентова настінна табличка
+    block_name:farmersdelight:lime_hanging_canvas_sign: Лаймова брезентова вивіска
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: Лаймова настінна підвісна брезентова вивіска
+    block_name:farmersdelight:magenta_canvas_sign: Пурпурова брезентова табличка
+    block_name:farmersdelight:magenta_canvas_wall_sign: Пурпурова брезентова настінна табличка
+    block_name:farmersdelight:magenta_hanging_canvas_sign: Пурпурова брезентова вивіска
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: Пурпурова настінна підвісна брезентова вивіска
+    block_name:farmersdelight:orange_canvas_sign: Помаранчева брезентова табличка
+    block_name:farmersdelight:orange_canvas_wall_sign: Помаранчева брезентова настінна табличка
+    block_name:farmersdelight:orange_hanging_canvas_sign: Помаранчева брезентова вивіска
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: Помаранчева настінна підвісна брезентова вивіска
+    block_name:farmersdelight:pink_canvas_sign: Рожева брезентова табличка
+    block_name:farmersdelight:pink_canvas_wall_sign: Рожева брезентова настінна табличка
+    block_name:farmersdelight:pink_hanging_canvas_sign: Рожева брезентова вивіска
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: Рожева настінна підвісна брезентова вивіска
+    block_name:farmersdelight:purple_canvas_sign: Фіолетова брезентова табличка
+    block_name:farmersdelight:purple_canvas_wall_sign: Фіолетова брезентова настінна табличка
+    block_name:farmersdelight:purple_hanging_canvas_sign: Фіолетова брезентова вивіска
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: Фіолетова настінна підвісна брезентова вивіска
+    block_name:farmersdelight:red_canvas_sign: Червона брезентова табличка
+    block_name:farmersdelight:red_canvas_wall_sign: Червона брезентова настінна табличка
+    block_name:farmersdelight:red_hanging_canvas_sign: Червона брезентова вивіска
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: Червона настінна підвісна брезентова вивіска
+    block_name:farmersdelight:wall_hanging_canvas_sign: Настінна підвісна брезентова вивіска
+    block_name:farmersdelight:white_canvas_sign: Біла брезентова табличка
+    block_name:farmersdelight:white_canvas_wall_sign: Біла брезентова настінна табличка
+    block_name:farmersdelight:white_hanging_canvas_sign: Біла брезентова вивіска
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: Біла настінна підвісна брезентова вивіска
+    block_name:farmersdelight:yellow_canvas_sign: Жовта брезентова табличка
+    block_name:farmersdelight:yellow_canvas_wall_sign: Жовта брезентова настінна табличка
+    block_name:farmersdelight:yellow_hanging_canvas_sign: Жовта брезентова вивіска
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: Жовта настінна підвісна брезентова вивіска
+  zh_hk:
+    block_name:farmersdelight:black_canvas_sign: 黑色帆布指示牌
+    block_name:farmersdelight:black_canvas_wall_sign: 牆上的黑色帆布指示牌
+    block_name:farmersdelight:black_hanging_canvas_sign: 黑色帆布吊牌
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: 牆上的黑色帆布吊牌
+    block_name:farmersdelight:blue_canvas_sign: 藍色帆布指示牌
+    block_name:farmersdelight:blue_canvas_wall_sign: 牆上的藍色帆布指示牌
+    block_name:farmersdelight:blue_hanging_canvas_sign: 藍色帆布吊牌
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: 牆上的藍色帆布吊牌
+    block_name:farmersdelight:brown_canvas_sign: 啡色帆布指示牌
+    block_name:farmersdelight:brown_canvas_wall_sign: 牆上的啡色帆布指示牌
+    block_name:farmersdelight:brown_hanging_canvas_sign: 啡色帆布吊牌
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: 牆上的啡色帆布吊牌
+    block_name:farmersdelight:canvas_sign: 帆布指示牌
+    block_name:farmersdelight:canvas_wall_sign: 牆上的帆布指示牌
+    block_name:farmersdelight:cyan_canvas_sign: 青藍色帆布指示牌
+    block_name:farmersdelight:cyan_canvas_wall_sign: 牆上的青藍色帆布指示牌
+    block_name:farmersdelight:cyan_hanging_canvas_sign: 青藍色帆布吊牌
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: 牆上的青藍色帆布吊牌
+    block_name:farmersdelight:gray_canvas_sign: 灰色帆布指示牌
+    block_name:farmersdelight:gray_canvas_wall_sign: 牆上的灰色帆布指示牌
+    block_name:farmersdelight:gray_hanging_canvas_sign: 灰色帆布吊牌
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: 牆上的灰色帆布吊牌
+    block_name:farmersdelight:green_canvas_sign: 綠色帆布指示牌
+    block_name:farmersdelight:green_canvas_wall_sign: 牆上的綠色帆布指示牌
+    block_name:farmersdelight:green_hanging_canvas_sign: 綠色帆布吊牌
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: 牆上的綠色帆布吊牌
+    block_name:farmersdelight:hanging_canvas_sign: 帆布吊牌
+    block_name:farmersdelight:light_blue_canvas_sign: 淺藍色帆布指示牌
+    block_name:farmersdelight:light_blue_canvas_wall_sign: 牆上的淺藍色帆布指示牌
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: 淺藍色帆布吊牌
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: 牆上的淺藍色帆布吊牌
+    block_name:farmersdelight:light_gray_canvas_sign: 淺灰色帆布指示牌
+    block_name:farmersdelight:light_gray_canvas_wall_sign: 牆上的淺灰色帆布指示牌
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: 淺灰色帆布吊牌
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: 牆上的淺灰色帆布吊牌
+    block_name:farmersdelight:lime_canvas_sign: 淺綠色帆布指示牌
+    block_name:farmersdelight:lime_canvas_wall_sign: 牆上的淺綠色帆布指示牌
+    block_name:farmersdelight:lime_hanging_canvas_sign: 淺綠色帆布吊牌
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: 牆上的淺綠色帆布吊牌
+    block_name:farmersdelight:magenta_canvas_sign: 紫紅色帆布指示牌
+    block_name:farmersdelight:magenta_canvas_wall_sign: 牆上的紫紅色帆布指示牌
+    block_name:farmersdelight:magenta_hanging_canvas_sign: 紫紅色帆布吊牌
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: 牆上的紫紅色帆布吊牌
+    block_name:farmersdelight:orange_canvas_sign: 橙色帆布指示牌
+    block_name:farmersdelight:orange_canvas_wall_sign: 牆上的橙色帆布指示牌
+    block_name:farmersdelight:orange_hanging_canvas_sign: 橙色帆布吊牌
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: 牆上的橙色帆布吊牌
+    block_name:farmersdelight:pink_canvas_sign: 粉紅色帆布指示牌
+    block_name:farmersdelight:pink_canvas_wall_sign: 牆上的粉紅色帆布指示牌
+    block_name:farmersdelight:pink_hanging_canvas_sign: 粉紅色帆布吊牌
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: 牆上的粉紅色帆布吊牌
+    block_name:farmersdelight:purple_canvas_sign: 紫色帆布指示牌
+    block_name:farmersdelight:purple_canvas_wall_sign: 牆上的紫色帆布指示牌
+    block_name:farmersdelight:purple_hanging_canvas_sign: 紫色帆布吊牌
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: 牆上的紫色帆布吊牌
+    block_name:farmersdelight:red_canvas_sign: 紅色帆布指示牌
+    block_name:farmersdelight:red_canvas_wall_sign: 牆上的紅色帆布指示牌
+    block_name:farmersdelight:red_hanging_canvas_sign: 紅色帆布吊牌
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: 牆上的紅色帆布吊牌
+    block_name:farmersdelight:wall_hanging_canvas_sign: 牆上的帆布吊牌
+    block_name:farmersdelight:white_canvas_sign: 白色帆布指示牌
+    block_name:farmersdelight:white_canvas_wall_sign: 牆上的白色帆布指示牌
+    block_name:farmersdelight:white_hanging_canvas_sign: 白色帆布吊牌
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: 牆上的白色帆布吊牌
+    block_name:farmersdelight:yellow_canvas_sign: 黃色帆布指示牌
+    block_name:farmersdelight:yellow_canvas_wall_sign: 牆上的黃色帆布指示牌
+    block_name:farmersdelight:yellow_hanging_canvas_sign: 黃色帆布吊牌
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: 牆上的黃色帆布吊牌
+  zh_tw:
+    block_name:farmersdelight:black_canvas_sign: 黑色帆布牌
+    block_name:farmersdelight:black_canvas_wall_sign: 牆上的黑色帆布牌
+    block_name:farmersdelight:black_hanging_canvas_sign: 懸掛式黑色帆布牌
+    block_name:farmersdelight:black_wall_hanging_canvas_sign: 牆上的懸掛式黑色帆布牌
+    block_name:farmersdelight:blue_canvas_sign: 藍色帆布牌
+    block_name:farmersdelight:blue_canvas_wall_sign: 牆上的藍色帆布牌
+    block_name:farmersdelight:blue_hanging_canvas_sign: 懸掛式藍色帆布牌
+    block_name:farmersdelight:blue_wall_hanging_canvas_sign: 牆上的懸掛式藍色帆布牌
+    block_name:farmersdelight:brown_canvas_sign: 棕色帆布牌
+    block_name:farmersdelight:brown_canvas_wall_sign: 牆上的棕色帆布牌
+    block_name:farmersdelight:brown_hanging_canvas_sign: 懸掛式棕色帆布牌
+    block_name:farmersdelight:brown_wall_hanging_canvas_sign: 牆上的懸掛式棕色帆布牌
+    block_name:farmersdelight:canvas_sign: 帆布牌
+    block_name:farmersdelight:canvas_wall_sign: 牆上的帆布牌
+    block_name:farmersdelight:cyan_canvas_sign: 青色帆布牌
+    block_name:farmersdelight:cyan_canvas_wall_sign: 牆上的青色帆布牌
+    block_name:farmersdelight:cyan_hanging_canvas_sign: 懸掛式青色帆布牌
+    block_name:farmersdelight:cyan_wall_hanging_canvas_sign: 牆上的懸掛式青色帆布牌
+    block_name:farmersdelight:gray_canvas_sign: 灰色帆布牌
+    block_name:farmersdelight:gray_canvas_wall_sign: 牆上的灰色帆布牌
+    block_name:farmersdelight:gray_hanging_canvas_sign: 懸掛式灰色帆布牌
+    block_name:farmersdelight:gray_wall_hanging_canvas_sign: 牆上的懸掛式灰色帆布牌
+    block_name:farmersdelight:green_canvas_sign: 綠色帆布牌
+    block_name:farmersdelight:green_canvas_wall_sign: 牆上的綠色帆布牌
+    block_name:farmersdelight:green_hanging_canvas_sign: 懸掛式綠色帆布牌
+    block_name:farmersdelight:green_wall_hanging_canvas_sign: 牆上的懸掛式綠色帆布牌
+    block_name:farmersdelight:hanging_canvas_sign: 懸掛式帆布牌
+    block_name:farmersdelight:light_blue_canvas_sign: 淺藍色帆布牌
+    block_name:farmersdelight:light_blue_canvas_wall_sign: 牆上的淺藍色帆布牌
+    block_name:farmersdelight:light_blue_hanging_canvas_sign: 懸掛式淺藍色帆布牌
+    block_name:farmersdelight:light_blue_wall_hanging_canvas_sign: 牆上的懸掛式淺藍色帆布牌
+    block_name:farmersdelight:light_gray_canvas_sign: 淺灰色帆布牌
+    block_name:farmersdelight:light_gray_canvas_wall_sign: 牆上的淺灰色帆布牌
+    block_name:farmersdelight:light_gray_hanging_canvas_sign: 懸掛式淺灰色帆布牌
+    block_name:farmersdelight:light_gray_wall_hanging_canvas_sign: 牆上的懸掛式淺灰色帆布牌
+    block_name:farmersdelight:lime_canvas_sign: 淺綠色帆布牌
+    block_name:farmersdelight:lime_canvas_wall_sign: 牆上的淺綠色帆布牌
+    block_name:farmersdelight:lime_hanging_canvas_sign: 懸掛式淺綠色帆布牌
+    block_name:farmersdelight:lime_wall_hanging_canvas_sign: 牆上的懸掛式淺綠色帆布牌
+    block_name:farmersdelight:magenta_canvas_sign: 洋紅色帆布牌
+    block_name:farmersdelight:magenta_canvas_wall_sign: 牆上的洋紅色帆布牌
+    block_name:farmersdelight:magenta_hanging_canvas_sign: 懸掛式洋紅色帆布牌
+    block_name:farmersdelight:magenta_wall_hanging_canvas_sign: 牆上的懸掛式洋紅色帆布牌
+    block_name:farmersdelight:orange_canvas_sign: 橙色帆布牌
+    block_name:farmersdelight:orange_canvas_wall_sign: 牆上的橙色帆布牌
+    block_name:farmersdelight:orange_hanging_canvas_sign: 懸掛式橙色帆布牌
+    block_name:farmersdelight:orange_wall_hanging_canvas_sign: 牆上的懸掛式橙色帆布牌
+    block_name:farmersdelight:pink_canvas_sign: 粉紅色帆布牌
+    block_name:farmersdelight:pink_canvas_wall_sign: 牆上的粉紅色帆布牌
+    block_name:farmersdelight:pink_hanging_canvas_sign: 懸掛式粉紅色帆布牌
+    block_name:farmersdelight:pink_wall_hanging_canvas_sign: 牆上的懸掛式粉紅色帆布牌
+    block_name:farmersdelight:purple_canvas_sign: 紫色帆布牌
+    block_name:farmersdelight:purple_canvas_wall_sign: 牆上的紫色帆布牌
+    block_name:farmersdelight:purple_hanging_canvas_sign: 懸掛式紫色帆布牌
+    block_name:farmersdelight:purple_wall_hanging_canvas_sign: 牆上的懸掛式紫色帆布牌
+    block_name:farmersdelight:red_canvas_sign: 紅色帆布牌
+    block_name:farmersdelight:red_canvas_wall_sign: 牆上的紅色帆布牌
+    block_name:farmersdelight:red_hanging_canvas_sign: 懸掛式紅色帆布牌
+    block_name:farmersdelight:red_wall_hanging_canvas_sign: 牆上的懸掛式紅色帆布牌
+    block_name:farmersdelight:wall_hanging_canvas_sign: 牆上的懸掛式帆布牌
+    block_name:farmersdelight:white_canvas_sign: 白色帆布牌
+    block_name:farmersdelight:white_canvas_wall_sign: 牆上的白色帆布牌
+    block_name:farmersdelight:white_hanging_canvas_sign: 懸掛式白色帆布牌
+    block_name:farmersdelight:white_wall_hanging_canvas_sign: 牆上的懸掛式白色帆布牌
+    block_name:farmersdelight:yellow_canvas_sign: 黃色帆布牌
+    block_name:farmersdelight:yellow_canvas_wall_sign: 牆上的黃色帆布牌
+    block_name:farmersdelight:yellow_hanging_canvas_sign: 懸掛式黃色帆布牌
+    block_name:farmersdelight:yellow_wall_hanging_canvas_sign: 牆上的懸掛式黃色帆布牌

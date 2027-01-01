@@ -1,0 +1,229 @@
+templates:
+  farmersdelight:canvas/item:
+    material: nether_brick
+    category: farmersdelight:block
+    data:
+      item_name: <!i><lang:block.farmersdelight.${__ID__}>
+      components:
+        minecraft:max_stack_size: 16
+    model:
+      path: farmersdelight:item/${__ID__}
+      generation:
+        parent: minecraft:item/generated
+        textures:
+          layer0: farmersdelight:item/${__ID__}
+    settings:
+      tags:
+        - farmersdelight:${family}
+    behavior:
+      - type: wall_block_item
+        block: farmersdelight:${wall_id}
+      - type: block_item
+        block: farmersdelight:${__ID__}
+      - type: block_item
+        block: farmersdelight:${wall_id}
+
+  farmersdelight:canvas/display:
+    data:
+      item_name: <!i><lang:block.farmersdelight.${source}>
+    model:
+      path: farmersdelight:block/${__ID__}
+      generation:
+        parent: farmersdelight:block/canvas_sign/${mount}
+        textures:
+          canvas: farmersdelight:block/${source}
+
+  farmersdelight:canvas/block:
+    settings:
+      item: farmersdelight:${source}
+      hardness: 1.0
+      resistance: 1.0
+      instrument: bass
+      push_reaction: block
+      burnable: true
+      is_suffocating: false
+      is_view_blocking: false
+      is_redstone_conductor: false
+      can_occlude: false
+      tags:
+        - minecraft:mineable/axe
+      sounds:
+        break: minecraft:block.${sound}.break
+        fall: minecraft:block.${sound}.fall
+        hit: minecraft:block.${sound}.hit
+        place: minecraft:block.${sound}.place
+        step: minecraft:block.${sound}.step
+    loot:
+      pools:
+        - rolls: 1
+          conditions:
+            - type: survives_explosion
+          entries:
+            - type: item
+              item: farmersdelight:${source}
+
+config_factory#canvas_signs:
+  instances:
+    - board: canvas_sign
+      wall: canvas_wall_sign
+      hanging: hanging_canvas_sign
+      wall_hanging: wall_hanging_canvas_sign
+    - board: white_canvas_sign
+      wall: white_canvas_wall_sign
+      hanging: white_hanging_canvas_sign
+      wall_hanging: white_wall_hanging_canvas_sign
+    - board: orange_canvas_sign
+      wall: orange_canvas_wall_sign
+      hanging: orange_hanging_canvas_sign
+      wall_hanging: orange_wall_hanging_canvas_sign
+    - board: magenta_canvas_sign
+      wall: magenta_canvas_wall_sign
+      hanging: magenta_hanging_canvas_sign
+      wall_hanging: magenta_wall_hanging_canvas_sign
+    - board: light_blue_canvas_sign
+      wall: light_blue_canvas_wall_sign
+      hanging: light_blue_hanging_canvas_sign
+      wall_hanging: light_blue_wall_hanging_canvas_sign
+    - board: yellow_canvas_sign
+      wall: yellow_canvas_wall_sign
+      hanging: yellow_hanging_canvas_sign
+      wall_hanging: yellow_wall_hanging_canvas_sign
+    - board: lime_canvas_sign
+      wall: lime_canvas_wall_sign
+      hanging: lime_hanging_canvas_sign
+      wall_hanging: lime_wall_hanging_canvas_sign
+    - board: pink_canvas_sign
+      wall: pink_canvas_wall_sign
+      hanging: pink_hanging_canvas_sign
+      wall_hanging: pink_wall_hanging_canvas_sign
+    - board: gray_canvas_sign
+      wall: gray_canvas_wall_sign
+      hanging: gray_hanging_canvas_sign
+      wall_hanging: gray_wall_hanging_canvas_sign
+    - board: light_gray_canvas_sign
+      wall: light_gray_canvas_wall_sign
+      hanging: light_gray_hanging_canvas_sign
+      wall_hanging: light_gray_wall_hanging_canvas_sign
+    - board: cyan_canvas_sign
+      wall: cyan_canvas_wall_sign
+      hanging: cyan_hanging_canvas_sign
+      wall_hanging: cyan_wall_hanging_canvas_sign
+    - board: purple_canvas_sign
+      wall: purple_canvas_wall_sign
+      hanging: purple_hanging_canvas_sign
+      wall_hanging: purple_wall_hanging_canvas_sign
+    - board: blue_canvas_sign
+      wall: blue_canvas_wall_sign
+      hanging: blue_hanging_canvas_sign
+      wall_hanging: blue_wall_hanging_canvas_sign
+    - board: brown_canvas_sign
+      wall: brown_canvas_wall_sign
+      hanging: brown_hanging_canvas_sign
+      wall_hanging: brown_wall_hanging_canvas_sign
+    - board: green_canvas_sign
+      wall: green_canvas_wall_sign
+      hanging: green_hanging_canvas_sign
+      wall_hanging: green_wall_hanging_canvas_sign
+    - board: red_canvas_sign
+      wall: red_canvas_wall_sign
+      hanging: red_hanging_canvas_sign
+      wall_hanging: red_wall_hanging_canvas_sign
+    - board: black_canvas_sign
+      wall: black_canvas_wall_sign
+      hanging: black_hanging_canvas_sign
+      wall_hanging: black_wall_hanging_canvas_sign
+  blueprint:
+    items:
+      farmersdelight:${board}:
+        template: farmersdelight:canvas/item
+        arguments:
+          family: canvas_signs
+          wall_id: ${wall}
+      farmersdelight:${hanging}:
+        template: farmersdelight:canvas/item
+        arguments:
+          family: hanging_canvas_signs
+          wall_id: ${wall_hanging}
+      farmersdelight:${board}_standing:
+        template: farmersdelight:canvas/display
+        arguments:
+          source: ${board}
+          mount: standing
+      farmersdelight:${board}_wall:
+        template: farmersdelight:canvas/display
+        arguments:
+          source: ${board}
+          mount: wall
+      farmersdelight:${board}_hanging:
+        template: farmersdelight:canvas/display
+        arguments:
+          source: ${hanging}
+          mount: hanging
+      farmersdelight:${board}_hanging_attached:
+        template: farmersdelight:canvas/display
+        arguments:
+          source: ${hanging}
+          mount: hanging_attached
+      farmersdelight:${board}_wall_hanging:
+        template: farmersdelight:canvas/display
+        arguments:
+          source: ${hanging}
+          mount: wall_hanging
+    blocks:
+
+      farmersdelight:${board}:
+        template: farmersdelight:canvas/block
+        arguments:
+          source: ${board}
+          sound: wood
+        behavior:
+          type: sign_block
+          text_scale: 0.39
+        states:
+          template: farmersdelight:canvas/standing
+          arguments:
+            sign_base_block: oak_sign
+            sign_item: farmersdelight:${board}_standing
+
+      farmersdelight:${wall}:
+        template: farmersdelight:canvas/block
+        arguments:
+          source: ${board}
+          sound: wood
+        behavior:
+          type: sign_block
+          text_scale: 0.39
+        states:
+          template: farmersdelight:canvas/wall
+          arguments:
+            sign_base_block: oak_wall_sign
+            sign_item: farmersdelight:${board}_wall
+
+      farmersdelight:${hanging}:
+        template: farmersdelight:canvas/block
+        arguments:
+          source: ${hanging}
+          sound: hanging_sign
+        behavior:
+          type: hanging_sign_block
+          text_scale: 0.50,0.45,0.50
+        states:
+          template: farmersdelight:canvas/hanging
+          arguments:
+            sign_base_block: oak_hanging_sign
+            sign_item: farmersdelight:${board}_hanging
+            attached_sign_item: farmersdelight:${board}_hanging_attached
+
+      farmersdelight:${wall_hanging}:
+        template: farmersdelight:canvas/block
+        arguments:
+          source: ${hanging}
+          sound: hanging_sign
+        behavior:
+          type: hanging_sign_block
+          text_scale: 0.50,0.45,0.50
+        states:
+          template: farmersdelight:canvas/wall
+          arguments:
+            sign_base_block: oak_wall_hanging_sign
+            sign_item: farmersdelight:${board}_wall_hanging

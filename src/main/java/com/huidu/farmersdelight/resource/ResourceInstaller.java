@@ -20,17 +20,21 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystemAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
@@ -39,6 +43,8 @@ import com.huidu.farmersdelight.config.DebugCategory;
 public final class ResourceInstaller {
 
     private static final String CRAFTENGINE_RESOURCE_ROOT = "craftengine/farmersdelight";
+    private static final String SIGN_DIRECTORY = "subpacks/canvas_signs";
+    private static final String SIGN_ROOT = CRAFTENGINE_RESOURCE_ROOT + "/" + SIGN_DIRECTORY;
     public static final Path CRAFTENGINE_RESOURCE_TARGET = Path.of("CraftEngine", "resources", "farmersdelight");
 
     private final FarmersDelightPlugin plugin;
@@ -62,9 +68,12 @@ public final class ResourceInstaller {
 
         Path targetRoot = pluginsFolder.resolve(CRAFTENGINE_RESOURCE_TARGET);
         try {
-            int changedFiles;
-            if (Files.exists(targetRoot)) {
-                changedFiles = copyBundledResourceFiles(targetRoot);
+            boolean installed = Files.exists(targetRoot);
+            Bundle bundle = new Bundle(listBundledResourceFiles(CRAFTENGINE_RESOURCE_ROOT), plugin::getResource,
+                    plugin.isDebugEnabled(DebugCategory.RESOURCE));
+            int changedFiles = releaseResources(targetRoot, plugin.getDataFolder().toPath(), bundle,
+                    CanvasSignPack::initialize);
+            if (installed) {
                 changedFiles += migrateKnownResourceFixes(targetRoot);
                 changedFiles += EggCartonLootMigration.apply(targetRoot.resolve("configuration")
                         .resolve("blocks.yml"));
@@ -75,8 +84,6 @@ public final class ResourceInstaller {
                 try (JarFile jar = new JarFile(pluginJar)) {
                     changedFiles += BuffHudPackMigration.apply(jar, targetRoot, "farmersdelight");
                 }
-            } else {
-                changedFiles = copyBundledResourceDirectory(targetRoot);
             }
             if (changedFiles > 0) {
                 I18n.logInfo("plugin.craftengine_resources_released",
@@ -245,13 +252,37 @@ public final class ResourceInstaller {
         }
     }
 
-    private int copyBundledResourceFiles(Path targetRoot) throws IOException {
-        List<String> resourcePaths = listBundledResourceFiles(ResourceInstaller.CRAFTENGINE_RESOURCE_ROOT);
-        if (resourcePaths.isEmpty()) {
-            throw new IOException("No bundled CraftEngine resources found at " + ResourceInstaller.CRAFTENGINE_RESOURCE_ROOT);
-        }
+    record Bundle(List<String> paths, Function<String, InputStream> open, boolean debug) {}
 
-        boolean debug = plugin.isDebugEnabled(DebugCategory.RESOURCE);
+    static int releaseResources(Path targetRoot, Path dataFolder, Bundle bundle, ToIntFunction<Path> initializeSigns)
+            throws IOException {
+        List<String> base = bundle.paths.stream().filter(path -> !path.startsWith(SIGN_ROOT + "/")).toList();
+        if (base.isEmpty()) throw new IOException("No bundled CraftEngine resources found at " + CRAFTENGINE_RESOURCE_ROOT);
+        int copied = Files.exists(targetRoot) ? copyBundledResourceFiles(targetRoot, base, bundle)
+                : copyBundledResourceDirectory(targetRoot, CRAFTENGINE_RESOURCE_ROOT, base, bundle);
+
+        // Keep the receipt outside CE so removing the subpack or its switch never requests a reinstall.
+        Path receipt = dataFolder.resolve("generated/canvas_signs.installed");
+        if (!Files.notExists(receipt, LinkOption.NOFOLLOW_LINKS)) return copied;
+        Path signs = targetRoot.resolve(SIGN_DIRECTORY);
+        if (Files.notExists(signs, LinkOption.NOFOLLOW_LINKS)) {
+            List<String> files = bundle.paths.stream().filter(path -> path.startsWith(SIGN_ROOT + "/")).toList();
+            if (files.isEmpty()) return copied;
+            copied += copyBundledResourceDirectory(signs, SIGN_ROOT, files, bundle);
+            copied += initializeSigns.applyAsInt(targetRoot);
+        }
+        try {
+            Files.createDirectories(receipt.getParent());
+            Files.writeString(receipt, SIGN_DIRECTORY + "\n", StandardOpenOption.CREATE_NEW);
+        } catch (IOException failure) {
+            // The existing directory still protects the subpack. Continue normal base pack migrations.
+            I18n.logWarning("plugin.craftengine_resources_release_failed", "error", failure.getMessage());
+        }
+        return copied;
+    }
+
+    private static int copyBundledResourceFiles(Path targetRoot, List<String> resourcePaths, Bundle bundle) throws IOException {
+        boolean debug = bundle.debug;
         int copiedFiles = 0;
         int skippedFiles = 0;
         Files.createDirectories(targetRoot);
@@ -272,7 +303,7 @@ public final class ResourceInstaller {
             Files.createDirectories(Objects.requireNonNull(targetPath.getParent(), "targetPath parent"));
             Path tempFile = Files.createTempFile(targetPath.getParent(), "fd-ce-resource-", ".tmp");
             boolean moved = false;
-            try (InputStream inputStream = plugin.getResource(resourcePath)) {
+            try (InputStream inputStream = bundle.open.apply(resourcePath)) {
                 if (inputStream == null) {
                     throw new IOException("Bundled " + resourcePath + " was not found in the plugin jar.");
                 }
@@ -296,13 +327,9 @@ public final class ResourceInstaller {
         return copiedFiles;
     }
 
-    private int copyBundledResourceDirectory(Path targetRoot) throws IOException {
-        List<String> resourcePaths = listBundledResourceFiles(ResourceInstaller.CRAFTENGINE_RESOURCE_ROOT);
-        if (resourcePaths.isEmpty()) {
-            throw new IOException("No bundled CraftEngine resources found at " + ResourceInstaller.CRAFTENGINE_RESOURCE_ROOT);
-        }
-
-        boolean debug = plugin.isDebugEnabled(DebugCategory.RESOURCE);
+    private static int copyBundledResourceDirectory(Path targetRoot, String sourceRoot, List<String> resourcePaths,
+                                                    Bundle bundle) throws IOException {
+        boolean debug = bundle.debug;
         Path parent = Objects.requireNonNull(targetRoot.getParent(), "targetRoot parent");
         Files.createDirectories(parent);
         Path tempRoot = Files.createTempDirectory(parent, targetRoot.getFileName() + "-");
@@ -311,13 +338,13 @@ public final class ResourceInstaller {
         try {
             int copiedFiles = 0;
             for (String resourcePath : resourcePaths) {
-                String relativePath = resourcePath.substring(ResourceInstaller.CRAFTENGINE_RESOURCE_ROOT.length() + 1);
+                String relativePath = resourcePath.substring(sourceRoot.length() + 1);
                 Path targetPath = resolveSafeChild(tempRoot, relativePath);
                 if (debug) {
                     I18n.logInfo("plugin.resource_debug_added", "path", relativePath);
                 }
                 Files.createDirectories(Objects.requireNonNull(targetPath.getParent(), "targetPath parent"));
-                try (InputStream inputStream = plugin.getResource(resourcePath)) {
+                try (InputStream inputStream = bundle.open.apply(resourcePath)) {
                     if (inputStream == null) {
                         throw new IOException("Bundled " + resourcePath + " was not found in the plugin jar.");
                     }
@@ -343,7 +370,7 @@ public final class ResourceInstaller {
         }
     }
 
-    private Path resolveSafeChild(Path root, String relativePath) throws IOException {
+    private static Path resolveSafeChild(Path root, String relativePath) throws IOException {
         Path normalizedRoot = root.normalize();
         Path targetPath = normalizedRoot.resolve(relativePath).normalize();
         if (!targetPath.startsWith(normalizedRoot)) {
@@ -452,7 +479,7 @@ public final class ResourceInstaller {
         }
     }
 
-    private void deleteTreeQuietly(Path root) {
+    private static void deleteTreeQuietly(Path root) {
         if (root == null || !Files.exists(root)) {
             return;
         }

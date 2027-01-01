@@ -1,0 +1,55 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {"particle": "#canvas"},
+  "elements": [
+    {
+      "from": [0.975, -0.025, 6.97],
+      "to": [15.025, 10.025, 9.03],
+      "faces": {
+        "north": {"uv": [4.5, 7, 8, 12], "texture": "#canvas"},
+        "south": {"uv": [0.5, 7, 4, 12], "texture": "#canvas"},
+        "east": {"uv": [4, 7, 4.5, 12], "texture": "#canvas"},
+        "west": {"uv": [0, 7, 0.5, 12], "texture": "#canvas"},
+        "up": {"uv": [0.5, 6, 4, 7], "texture": "#canvas"},
+        "down": {"uv": [4, 7, 7.5, 6], "texture": "#canvas"}
+      }
+    },
+    {
+      "from": [1.5, 10, 7.985],
+      "to": [4.5, 16, 8.015],
+      "rotation": {"origin": [3, 16, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "north": {"uv": [0.75, 3, 0, 6], "texture": "#canvas"},
+        "south": {"uv": [0, 3, 0.75, 6], "texture": "#canvas"}
+      }
+    },
+    {
+      "from": [1.5, 10, 7.985],
+      "to": [4.5, 16, 8.015],
+      "rotation": {"origin": [3, 16, 8], "axis": "y", "angle": -45},
+      "faces": {
+        "north": {"uv": [2.25, 3, 1.5, 6], "texture": "#canvas"},
+        "south": {"uv": [1.5, 3, 2.25, 6], "texture": "#canvas"}
+      }
+    },
+    {
+      "from": [11.5, 10, 7.985],
+      "to": [14.5, 16, 8.015],
+      "rotation": {"origin": [13, 16, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "north": {"uv": [0.75, 3, 0, 6], "texture": "#canvas"},
+        "south": {"uv": [0, 3, 0.75, 6], "texture": "#canvas"}
+      }
+    },
+    {
+      "from": [11.5, 10, 7.985],
+      "to": [14.5, 16, 8.015],
+      "rotation": {"origin": [13, 16, 8], "axis": "y", "angle": -45},
+      "faces": {
+        "north": {"uv": [2.25, 3, 1.5, 6], "texture": "#canvas"},
+        "south": {"uv": [1.5, 3, 2.25, 6], "texture": "#canvas"}
+      }
+    }
+  ]
+}

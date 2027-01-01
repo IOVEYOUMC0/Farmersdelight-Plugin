@@ -59,6 +59,12 @@ shutdown and restart.
 2. Edit the [main configuration](src/main/resources/config.yml) in `plugins/FarmersDelight/`. To try search, set `enabled` under `recipe-search` to `true`, run `/fd reload config` and test with `/fd recipe search board carrot`.
 3. Edit `gui.yml` for layouts, `buff-config.yml` for effects and icons, or `recipes/` for recipes. The [first setup guide](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/en/first-config.md) lists the right reload for each file, restart requirements and upgrade advice.
 
+### Canvas signs
+
+FD sets `subpacks.canvas_signs` only when it first installs the subpack. It preserves existing settings. If the base pack is enabled and the key is missing, signs default to on when CraftEngine supports them and has enough capacity. Otherwise they default to off. The base pack and signs need at least 2,553 block states, plus room for other packs.
+
+After installation, you manage the switch in `plugins/CraftEngine/resources/farmersdelight/pack.yml` and the subpack files. FD leaves the switch unchanged across CE version and capacity changes. It will not restore deleted keys or files. See the [installation guide](https://github.com/IOVEYOUMC0/FarmersdelightPluginWiKi/blob/main/server-guide/en/install.md).
+
 ### Addons and clients
 
 Addon authors can register their minimum FD API revision and required features with `FarmersDelightAddons.register` during enable. Check `addon-descriptions` first. The admin view of `/fd version` uses these declarations. Check `owned-addon-registrations` before registering owner-scoped trades or knife drops, `addon-stats-snapshot` before exposing `DebugToolExtension.metrics()`, and `font-components` before using fractional shifts and indexed glyphs.

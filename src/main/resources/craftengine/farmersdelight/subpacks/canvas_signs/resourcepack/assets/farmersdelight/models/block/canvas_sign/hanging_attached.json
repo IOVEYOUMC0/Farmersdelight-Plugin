@@ -1,0 +1,27 @@
+{
+  "parent": "minecraft:block/block",
+  "ambientocclusion": false,
+  "textures": {"particle": "#canvas"},
+  "elements": [
+    {
+      "from": [0.975, -0.025, 6.97],
+      "to": [15.025, 10.025, 9.03],
+      "faces": {
+        "north": {"uv": [4.5, 7, 8, 12], "texture": "#canvas"},
+        "south": {"uv": [0.5, 7, 4, 12], "texture": "#canvas"},
+        "east": {"uv": [4, 7, 4.5, 12], "texture": "#canvas"},
+        "west": {"uv": [0, 7, 0.5, 12], "texture": "#canvas"},
+        "up": {"uv": [0.5, 6, 4, 7], "texture": "#canvas"},
+        "down": {"uv": [4, 7, 7.5, 6], "texture": "#canvas"}
+      }
+    },
+    {
+      "from": [2.0, 10, 7.985],
+      "to": [14.0, 16, 8.015],
+      "faces": {
+        "north": {"uv": [6.5, 3, 3.5, 6], "texture": "#canvas"},
+        "south": {"uv": [3.5, 3, 6.5, 6], "texture": "#canvas"}
+      }
+    }
+  ]
+}
