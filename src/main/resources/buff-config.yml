@@ -33,6 +33,8 @@ display:
   enabled: true
   # icon_hud 每行占一条 BossBar，需要 CraftEngine 资源包。无包选 bossbar（文字），关闭显示选 none。
   # icon_hud uses one BossBar per row and needs the CraftEngine pack. Choose bossbar for text or none to hide.
+  # CE 基岩扩展握手后，icon_hud 改用文字，每行进度取该行可见倒计时中最低的剩余比例。
+  # For viewers with a CE Bedrock handshake, icon_hud shows text. Each bar tracks the lowest visible timer percentage on its row.
   # 由别的插件绘制时选 external，也支持 betterhud、mythichud、custom-nameplates。
   # Choose external, betterhud, mythichud or custom-nameplates to let another plugin draw the HUD.
   # PlaceholderAPI 纯文本 / Plain text: %farmersdelight_buff_hud%

@@ -643,7 +643,7 @@ public final class CookingPotEditorGui extends AbstractInventoryGui implements E
         if (item == null) {
             return new ItemStack(Material.AIR);
         }
-        return item.createItem(placeholders);
+        return displayItem(item, placeholders);
     }
 
     private ItemStack displayForIngredient(RecipeIngredient ingredient) {

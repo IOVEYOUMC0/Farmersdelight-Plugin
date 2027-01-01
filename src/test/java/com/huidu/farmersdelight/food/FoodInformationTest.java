@@ -8,6 +8,7 @@ import com.huidu.farmersdelight.statistics.TasteHistory;
 import org.bukkit.Material;
 import org.bukkit.configuration.MemoryConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -163,15 +164,25 @@ class FoodInformationTest {
                 List.of(Map.of("id", SPEED.id(), "probability", 2)))));
     }
 
+    private static Player viewer(boolean loaded) {
+        return (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                (proxy, method, args) -> {
+                    if ("hasResourcePack".equals(method.getName())) return loaded;
+                    throw new AssertionError(method);
+                });
+    }
+
     @Test void previewModeRespectsTheViewersPackAndServerOverride() {
         var cfg = new MemoryConfiguration();
         var auto = FoodOptions.read(cfg).icons();
-        assertFalse(auto.usePack(false));
-        assertTrue(auto.usePack(true));
+        Player plain = viewer(false);
+        assertFalse(auto.usePack(plain, ignored -> false));
+        assertTrue(auto.usePack(plain, ignored -> true));
+        assertTrue(auto.usePack(viewer(true), ignored -> { throw new AssertionError("Java pack already applied"); }));
         cfg.set("food-information.icon-mode", "PACK");
-        assertTrue(FoodOptions.read(cfg).icons().usePack(false));
+        assertTrue(FoodOptions.read(cfg).icons().usePack(plain, ignored -> false));
         cfg.set("food-information.icon-mode", "vanilla");
-        assertFalse(FoodOptions.read(cfg).icons().usePack(true));
+        assertFalse(FoodOptions.read(cfg).icons().usePack(viewer(true), ignored -> true));
         assertEquals(org.bukkit.Material.MUSHROOM_STEW, FoodLore.fallback("farmersdelight:soup", null));
         assertEquals(org.bukkit.Material.CARROT, FoodLore.fallback("farmersdelight:vegetable", null));
         var key = net.kyori.adventure.text.Component.translatable("item.farmersdelight.beef_stew");

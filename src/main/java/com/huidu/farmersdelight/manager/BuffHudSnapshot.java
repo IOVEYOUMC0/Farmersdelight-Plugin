@@ -56,11 +56,17 @@ public final class BuffHudSnapshot {
     public static final class Row {
         private final String text;
         private final Component title;
+        private final float progress;
         private volatile String serialized;
 
         Row(String text, Component title) {
+            this(text, title, 1F);
+        }
+
+        Row(String text, Component title, float progress) {
             this.text = text;
             this.title = title;
+            this.progress = progress;
         }
 
         public String text() {
@@ -69,6 +75,11 @@ public final class BuffHudSnapshot {
 
         public Component title() {
             return title;
+        }
+
+        /** The lowest visible timed percentage in this row, or a full bar without timers. */
+        float progress() {
+            return progress;
         }
 
         public String miniMessage() {

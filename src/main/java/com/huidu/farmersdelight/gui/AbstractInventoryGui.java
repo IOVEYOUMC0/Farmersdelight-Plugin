@@ -8,8 +8,10 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
+import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -53,6 +55,12 @@ public abstract class AbstractInventoryGui implements InventoryHolder {
     @Nonnull
     public Inventory getInventory() {
         return inventory;
+    }
+
+    protected final ItemStack displayItem(GuiConfig.GuiItem item, Map<String, String> placeholders) {
+        if (item.displayVariant(true) == item) return item.createItem(placeholders);
+        var food = plugin.foodInformation();
+        return item.createDisplayItem(food != null && food.usesBedrockIcons(player), placeholders);
     }
 
     protected void onTick() {

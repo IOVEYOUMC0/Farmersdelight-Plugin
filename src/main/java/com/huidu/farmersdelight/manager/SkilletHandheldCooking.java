@@ -8,6 +8,7 @@ import com.huidu.farmersdelight.util.CampfireRecipeCache;
 import com.huidu.farmersdelight.util.Constants;
 import com.huidu.farmersdelight.util.ItemUtils;
 import com.huidu.farmersdelight.util.compat.CraftEngineModelMappings;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.api.CraftEngineBlocks;
@@ -237,7 +238,8 @@ final class SkilletHandheldCooking {
                 getAdjustedCookingTime(recipe.getCookingTime(), skillet.getEnchantmentLevel(Enchantment.FIRE_ASPECT)),
                 model);
         handheldSessions.put(player.getUniqueId(), session);
-        if (session.model != null || handheldProgressDisplayEnabled || VersionHelper.isOrAbove1_21_11) {
+        if (CraftEnginePackets.available()
+                && (session.model != null || handheldProgressDisplayEnabled || VersionHelper.isOrAbove1_21_11)) {
             var channel = BukkitNetworkManager.instance().getChannel(player);
             if (channel != null && channel.isOpen()) {
                 session.display = new HandheldCookingDisplay(channel, session.slot,
@@ -397,13 +399,14 @@ final class SkilletHandheldCooking {
     }
 
     private void sendHandheldSlot(Player player, int slot, ItemStack item) {
+        if (!CraftEnginePackets.available()) return;
         var user = BukkitAdaptor.adapt(player);
         if (user == null) return;
         // Equipment packets do not reliably refresh the local hotbar. This packet uses inventory
         // slots (0-8 for the hotbar, 40 for offhand) and exists throughout the 1.21.5+ baseline.
         ItemStack display = item == null ? new ItemStack(Material.AIR) : item.clone();
-        user.sendPacket(ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
-                slot, BukkitAdaptor.adapt(display).minecraftItem()), false);
+        CraftEnginePackets.send(user, ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
+                slot, BukkitAdaptor.adapt(display).minecraftItem()));
     }
 
     private void updateHandheldDisplay(Player player, HandheldSession session) {

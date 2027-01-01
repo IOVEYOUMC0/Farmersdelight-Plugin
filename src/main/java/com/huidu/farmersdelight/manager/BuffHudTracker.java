@@ -54,6 +54,11 @@ final class BuffHudTracker {
 
     BuffHudSnapshot refresh(Player player, List<CustomBuff> buffs, Function<CustomBuff, BuffDisplaySettings> settings,
                             BuffHudRenderer renderer, long tick) {
+        return refresh(player, buffs, settings, renderer, tick, null);
+    }
+
+    BuffHudSnapshot refresh(Player player, List<CustomBuff> buffs, Function<CustomBuff, BuffDisplaySettings> settings,
+                            BuffHudRenderer renderer, long tick, String textLocale) {
         List<Entry> entries = new ArrayList<>();
         Map<String, Duration> active = new HashMap<>();
         for (CustomBuff buff : buffs) {
@@ -64,8 +69,7 @@ final class BuffHudTracker {
                 String id = buff.id();
                 int seconds = Math.max(0, buff.remainingSeconds(player));
                 int level = Math.max(0, buff.level(player));
-                String key = buff.nameKey();
-                String name = key == null || key.isBlank() ? id : plainName(FarmersDelightText.serverText(key));
+                String name = textLocale == null ? serverName(buff, id) : BuffBossbarManager.localizedName(buff, textLocale);
                 Duration previous = durations.get(id);
                 int initial = previous == null || previous.buff != buff || previous.level != level
                         || seconds > previous.seconds ? seconds : previous.initial;
@@ -104,6 +108,11 @@ final class BuffHudTracker {
             lastGlyphGeneration = glyphGeneration;
         }
         return snapshot;
+    }
+
+    private static String serverName(CustomBuff buff, String id) {
+        String key = buff.nameKey();
+        return key == null || key.isBlank() ? id : plainName(FarmersDelightText.serverText(key));
     }
 
     static String plainName(String translated) {

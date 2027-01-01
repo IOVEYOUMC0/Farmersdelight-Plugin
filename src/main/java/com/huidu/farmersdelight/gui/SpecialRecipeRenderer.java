@@ -7,7 +7,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -23,7 +22,8 @@ final class SpecialRecipeRenderer {
 
     // A slot that carries only hover text is drawn with the transparent "air" item model, so its carrier
     // item stays invisible while still offering the name/lore underneath the cursor.
-    private static final NamespacedKey AIR_ITEM_MODEL = NamespacedKey.minecraft("air");
+    private final GuiConfig.GuiItem description = hoverCarrier(Material.PAPER);
+    private final GuiConfig.GuiItem condition = hoverCarrier(Material.LIGHT_GRAY_STAINED_GLASS_PANE);
 
     private final RecipeViewGui gui;
     private final FarmersDelightPlugin plugin;
@@ -109,11 +109,8 @@ final class SpecialRecipeRenderer {
     }
 
     ItemStack createCombinedDescriptionItem(List<String> translationKeys, Player player) {
-        ItemStack item = new ItemStack(Material.PAPER);
+        ItemStack item = description.createDisplayItem(gui.preview.bedrock);
         ItemMeta meta = item.getItemMeta();
-        // Hide the carrier: the description is text shown on hover, so render the slot with the
-        // transparent "air" item model instead of a visible paper icon.
-        meta.setItemModel(AIR_ITEM_MODEL);
         if (translationKeys.isEmpty()) {
             meta.displayName(Component.text(""));
             meta.lore(List.of());
@@ -160,7 +157,7 @@ final class SpecialRecipeRenderer {
         }
         GuiConfig.GuiItem configured = detailConfig.getItem(key);
         gui.inventory.setItem(slot, configured != null
-                ? configured.createItem()
+                ? configured.createDisplayItem(gui.preview.bedrock)
                 : createPredefinedConditionItem(defaultItemId, nameKey, loreKey, color));
     }
 
@@ -178,13 +175,13 @@ final class SpecialRecipeRenderer {
         return image != null && !image.isEmpty();
     }
 
-    // The condition icon is drawn by the title (title-layout <image>), so the slot item only carries the
-    // hover text. A near-invisible pane with the "air" item model keeps the grid slot clear while still
-    // offering the translated name/lore on hover.
+    private static GuiConfig.GuiItem hoverCarrier(Material material) {
+        return new GuiConfig.GuiItem(material, null, null, "air", false, null, List.of(), null, List.of());
+    }
+
     private ItemStack createLoreCarrierItem(String nameKey, String loreKey, NamedTextColor nameColor) {
-        ItemStack item = new ItemStack(Material.LIGHT_GRAY_STAINED_GLASS_PANE);
+        ItemStack item = condition.createDisplayItem(gui.preview.bedrock);
         ItemMeta meta = item.getItemMeta();
-        meta.setItemModel(AIR_ITEM_MODEL);
         meta.displayName(translatable(nameKey, nameColor));
         meta.lore(translatableLore(loreKey, NamedTextColor.GRAY));
         item.setItemMeta(meta);

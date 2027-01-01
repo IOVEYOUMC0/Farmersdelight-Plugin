@@ -5,6 +5,7 @@ import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.statistics.FarmersDelightRuntimeStats.Displays;
 import com.huidu.farmersdelight.util.ManagerSupport;
 import com.huidu.farmersdelight.util.PeriodicStagger;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import com.huidu.farmersdelight.i18n.I18n;
 import net.kyori.adventure.text.Component;
@@ -123,7 +124,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
 
     @Override
     public boolean isAvailable() {
-        return networkManager != null;
+        return networkManager != null && CraftEnginePackets.available();
     }
 
     @Override
@@ -154,7 +155,6 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
                 display.metadataPacket = display.isText()
                         ? packets.createTextMetadataPacket(display.entityId, display.textSpec)
                         : packets.createItemMetadataPacket(display.entityId, display.itemSpec);
-                display.spawnPackets = List.of(display.spawnPacket, display.metadataPacket);
                 display.visibleRangePacket = packets.createViewRangePacket(display.entityId, viewRangeMeta);
                 refreshCulling(display);
             }
@@ -273,7 +273,6 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
             Object metadata = packets.createTextMetadataPacket(entityId, updated);
             display.textSpec = updated;
             display.metadataPacket = metadata;
-            display.spawnPackets = List.of(display.spawnPacket, metadata);
             refreshCulling(display);
         }
         sendUpdateForAllViewers(display, null);
@@ -341,7 +340,6 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
             display.itemSpec = normalizedSpec;
             display.spawnPacket = newSpawnPacket;
             display.metadataPacket = newMetadataPacket;
-            display.spawnPackets = List.of(display.spawnPacket, display.metadataPacket);
             refreshCulling(display);
             if (!sameDisplayChunk(previousSpec.location(), normalizedSpec.location())) {
                 indexDisplayAt(entityId, normalizedSpec.location());
@@ -537,7 +535,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
 
     private void ensureSyncTask() {
         synchronized (syncTaskLock) {
-            if (syncTask == null) {
+            if (syncTask == null && isAvailable()) {
                 startSyncTask();
             }
         }
@@ -558,6 +556,8 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
 
     private void syncAll() {
         if (!isAvailable()) {
+            // A runtime linkage failure permanently disables this packet transport.
+            cleanup();
             return;
         }
         syncRunCount.incrementAndGet();
@@ -722,7 +722,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
     }
 
     private void syncPlayer(Player player) {
-        if (player == null || !player.isOnline()) {
+        if (!isAvailable() || player == null || !player.isOnline()) {
             return;
         }
 
@@ -1116,7 +1116,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
         if (display.visibleRangePacket == null) {
             display.visibleRangePacket = packets.createViewRangePacket(display.entityId, viewRangeMeta);
         }
-        display.cullable.update(display.spawnPackets, display.positionPacket, display.metadataPacket,
+        display.cullable.update(display.spawnPacket, display.positionPacket, display.metadataPacket,
                 display.visibleRangePacket, data);
     }
 
@@ -1225,7 +1225,7 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
         private final UUID entityUuid;
         // Written by the block's region thread in updateDisplay() and read by other region threads (player/global)
         // on the spawn/visibility path; volatile ensures cross-thread visibility, avoiding stale item/position or torn state.
-        // spawnPackets is always assigned last and is a consistent immutable List, so readers see the full old or full new value.
+        // The culling thread receives the packet snapshot under the cullable's lock.
         // Exactly one of (itemSpec, textSpec) is non-null for the lifetime of the proxy.
         private volatile DisplaySpec itemSpec;
         private volatile TextDisplaySpec textSpec;
@@ -1233,7 +1233,6 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
         private final Set<UUID> viewers;
         private volatile Object spawnPacket;
         private volatile Object metadataPacket;
-        private volatile List<Object> spawnPackets;
         private Object positionPacket;
         private Object visibleRangePacket;
 
@@ -1249,7 +1248,6 @@ public class ProxyItemDisplayManager implements ItemDisplayManager {
             this.textSpec = textSpec;
             this.spawnPacket = spawnPacket;
             this.metadataPacket = metadataPacket;
-            this.spawnPackets = List.of(spawnPacket, metadataPacket);
         }
 
         Location location() {

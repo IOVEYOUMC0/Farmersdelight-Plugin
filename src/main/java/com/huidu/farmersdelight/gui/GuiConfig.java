@@ -14,6 +14,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.components.CustomModelDataComponent;
+import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -305,10 +306,10 @@ public class GuiConfig implements GuiLayout {
     /** Resolves the base items once during warmup so the first GUI open does not pay for it. */
     public void warmItems() {
         for (GuiItem item : items.values()) {
-            item.createItem();
+            item.warm();
         }
         for (GuiItem item : progressItems) {
-            item.createItem();
+            item.warm();
         }
     }
 
@@ -413,6 +414,10 @@ public class GuiConfig implements GuiLayout {
         private final Key customItemId;
         private final Integer customModelData;
         private final String itemModel;
+        private static final Key TRANSPARENT_FRAME = Key.of("farmersdelight:0");
+        private static final NamespacedKey DISPLAY_ONLY = new NamespacedKey("farmersdelight", "gui_blank");
+        private final boolean displayOnly;
+        private final GuiItem bedrockBlank;
         private final boolean hideTooltip;
         private final String name;
         private final List<String> lore;
@@ -448,6 +453,7 @@ public class GuiConfig implements GuiLayout {
             this.customItemId = customItemId;
             this.customModelData = customModelData;
             this.itemModel = itemModel;
+            this.displayOnly = false;
             this.hideTooltip = hideTooltip;
             this.name = name;
             this.lore = lore == null ? List.of() : List.copyOf(lore);
@@ -468,6 +474,31 @@ public class GuiConfig implements GuiLayout {
             } else {
                 this.commands = List.of();
             }
+            // The transparent first progress frame has a CE mapping, unlike the Java air model.
+            this.bedrockBlank = customItemId == null && customModelData == null && itemModel != null
+                    && NamespacedKey.minecraft("air").equals(parseNamespacedKey(itemModel))
+                    ? new GuiItem(this) : null;
+        }
+
+        private GuiItem(GuiItem source) {
+            material = source.material;
+            customItemId = TRANSPARENT_FRAME;
+            customModelData = null;
+            itemModel = null;
+            hideTooltip = source.hideTooltip;
+            name = source.name;
+            lore = source.lore;
+            nameKey = source.nameKey;
+            loreKeys = source.loreKeys;
+            commands = source.commands;
+            displayOnly = true;
+            bedrockBlank = null;
+        }
+
+        static boolean isDisplayOnly(ItemStack stack) {
+            if (stack == null || stack.isEmpty() || !stack.hasItemMeta()) return false;
+            var meta = stack.getItemMeta();
+            return meta != null && meta.getPersistentDataContainer().has(DISPLAY_ONLY, PersistentDataType.BYTE);
         }
 
         public static GuiItem fromConfig(ConfigurationSection section) {
@@ -633,6 +664,26 @@ public class GuiConfig implements GuiLayout {
             return commands == null || commands.isEmpty();
         }
 
+        GuiItem displayVariant(boolean bedrock) {
+            return bedrock && bedrockBlank != null ? bedrockBlank : this;
+        }
+
+        public ItemStack createDisplayItem(boolean bedrock) {
+            return createDisplayItem(bedrock, Map.of());
+        }
+
+        public ItemStack createDisplayItem(boolean bedrock, Map<String, String> placeholders) {
+            GuiItem variant = displayVariant(bedrock);
+            ItemStack display = variant.createItem(placeholders);
+            if (variant != this && !Boolean.TRUE.equals(variant.cachedCustomBaseIsReal)) return createItem(placeholders);
+            return display;
+        }
+
+        public void warm() {
+            createItem();
+            if (bedrockBlank != null) bedrockBlank.createItem();
+        }
+
         public ItemStack createItem() {
             // Use an immutable empty map to avoid allocating an unused HashMap every time (per slot, per redraw).
             return createItem(Map.of());
@@ -654,6 +705,7 @@ public class GuiConfig implements GuiLayout {
             applyCustomModelData(meta, customModelData);
             applyItemModel(meta, itemModel);
             applyHideTooltip(meta, hideTooltip);
+            if (displayOnly) meta.getPersistentDataContainer().set(DISPLAY_ONLY, PersistentDataType.BYTE, (byte) 1);
 
             // Prefer the configured name/lore; fall back to the base item's own (e.g. a CraftEngine custom
             // item's built-in name/lore) only when the config omits them. A configured name/lore therefore

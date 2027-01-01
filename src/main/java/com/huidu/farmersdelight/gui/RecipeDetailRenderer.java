@@ -60,7 +60,7 @@ final class RecipeDetailRenderer {
 
         GuiConfig.GuiItem configured = detailConfig.getItem("arrow");
         Map<String, String> placeholders = cookingInfoPlaceholders(recipe, player);
-        ItemStack processItem = configured == null ? new ItemStack(Material.CLOCK) : configured.createItem(placeholders);
+        ItemStack processItem = configured == null ? new ItemStack(Material.CLOCK) : configured.createDisplayItem(gui.preview.bedrock, placeholders);
         ItemMeta meta = processItem.getItemMeta();
         if (meta != null) {
             if (configured == null) {

@@ -79,6 +79,7 @@ public class CookingPotGui extends AbstractInventoryGui {
     private final GuiConfig config;
     private CookingPotItemDistributor itemDistributor;
     private RecipePreview fallback;
+    private boolean bedrockIcons;
     private final CookingPotOutputTaker outputTaker;
 
     private final int[] ingredientSlots;
@@ -158,6 +159,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         if (inventory == null) {
             var preview = new RecipePreview(player, plugin.foodInformation());
             if (preview.fallback()) fallback = preview;
+            bedrockIcons = preview.bedrock;
             inventory = Bukkit.createInventory(this, config.getSize(),
                     CookingPotTitle.resolve(blockBehavior, config, plugin, fallback));
             itemDistributor = new CookingPotItemDistributor(blockEntity, plugin, inventory,
@@ -226,14 +228,14 @@ public class CookingPotGui extends AbstractInventoryGui {
             String type = config.getSlotType(slot);
             GuiConfig.GuiItem guiItem = getGuiItemForType(type);
             if (guiItem != null && !isPlayerInputSlot(slot)) {
-                inventory.setItem(slot, guiItem.createItem());
+                inventory.setItem(slot, guiItem.createDisplayItem(bedrockIcons));
             }
         }
 
         if (recipeSlot >= 0) {
             GuiConfig.GuiItem recipeItem = config.getItem("recipe");
             if (recipeItem != null) {
-                inventory.setItem(recipeSlot, button(recipeItem.createItem(), Material.BOOK));
+                inventory.setItem(recipeSlot, button(recipeItem.createDisplayItem(bedrockIcons), Material.BOOK));
             }
         }
         repeat = drawRepeat();
@@ -271,7 +273,7 @@ public class CookingPotGui extends AbstractInventoryGui {
             inventory.setItem(repeatSlot, button(inventory.getItem(repeatSlot), Material.CLOCK));
         } else if (next == null && repeat != null) {
             var base = getGuiItemForType(config.getSlotType(repeatSlot));
-            inventory.setItem(repeatSlot, base == null ? null : base.createItem());
+            inventory.setItem(repeatSlot, base == null ? null : base.createDisplayItem(bedrockIcons));
         }
         return next;
     }
@@ -312,7 +314,7 @@ public class CookingPotGui extends AbstractInventoryGui {
                 String heatKey = hasHeat ? "heat-active" : "heat-inactive";
                 GuiConfig.GuiItem heatItem = config.getItem(heatKey);
                 if (heatItem != null) {
-                    inventory.setItem(heatSlot, button(heatItem.createItem(), hasHeat ? Material.CAMPFIRE : Material.COAL));
+                    inventory.setItem(heatSlot, button(heatItem.createDisplayItem(bedrockIcons), hasHeat ? Material.CAMPFIRE : Material.COAL));
                 }
                 cachedHeatState = hasHeat;
             }
@@ -327,7 +329,7 @@ public class CookingPotGui extends AbstractInventoryGui {
                     reusablePlaceholders.clear();
                     reusablePlaceholders.put("progress", String.valueOf(progressPercent));
                     reusablePlaceholders.put("time", String.valueOf(remainingSeconds));
-                    inventory.setItem(progressSlot, button(progressItem.createItem(reusablePlaceholders), Material.CLOCK));
+                    inventory.setItem(progressSlot, button(progressItem.createDisplayItem(bedrockIcons, reusablePlaceholders), Material.CLOCK));
                 }
                 cachedProgressPercent = progressPercent;
                 cachedRemainingSeconds = remainingSeconds;
@@ -393,7 +395,7 @@ public class CookingPotGui extends AbstractInventoryGui {
         if (background == null) {
             return null;
         }
-        return CookingPotPlaceholder.mark(background.createItem());
+        return CookingPotPlaceholder.mark(background.createDisplayItem(bedrockIcons));
     }
 
     // Writable slots only. The buffer and output cells are display-only: they are never written back by

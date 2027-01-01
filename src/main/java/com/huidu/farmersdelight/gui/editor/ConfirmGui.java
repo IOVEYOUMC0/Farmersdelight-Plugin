@@ -10,7 +10,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -104,9 +103,7 @@ public final class ConfirmGui extends AbstractInventoryGui implements EditorGui 
         if (item == null) {
             return new ItemStack(Material.AIR);
         }
-        // Reuse the immutable-empty createItem() (with its cached item) for empty placeholders instead of
-        // allocating a HashMap per slot on every render.
-        return placeholders.isEmpty() ? item.createItem() : item.createItem(new HashMap<>(placeholders));
+        return displayItem(item, placeholders);
     }
 
     @Override

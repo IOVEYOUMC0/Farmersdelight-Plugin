@@ -10,7 +10,7 @@ OrganicCompostBlockBehavior.java: activator.bonus-per-neighbor, brown-mushroom-c
 RichSoilBlockBehavior.java: boost-chance, brown-mushroom-colony, mushroom-colony.brown, mushroom-colony.red, red-mushroom-colony
 RichSoilFarmlandBlockBehavior.java: boost-chance, farmersdelight:rich_soil, moisture-property, rich-soil-block, unaffected-blocks
 RopeBlockBehavior.java: connection-exceptions, connection-mode, connector-blocks, placement-mode, restricted, vanilla
-SeasonGrowth.java: season-multipliers
+SeasonGrowth.java: season-multipliers, soil-multipliers
 SkilletBlockBehavior.java: add-food-sound, display-support, farmersdelight.use.skillet, permission, require-non-full-support, sizzle-sound, support.display, support.require-non-full
 SoilRuleSupport.java: grow-on.block-tags, grow-on.blocks, place-on.block-tags, place-on.blocks
 StoveCookingBlockBehavior.java: burn.damage, burn.enabled, crackle-sound, extinguish.enabled, extinguish.sound, extinguish.water-sound, fire-charge-sound, ignite.enabled, ignite.fire-charge-sound, ignite.sound, tool-damage, water-extinguish-sound

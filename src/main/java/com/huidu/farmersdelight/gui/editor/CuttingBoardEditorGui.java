@@ -29,7 +29,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -653,7 +652,7 @@ public final class CuttingBoardEditorGui extends AbstractInventoryGui implements
         if (item == null) {
             item = config.getItem("background");
         }
-        return item == null ? new ItemStack(Material.AIR) : item.createItem(new HashMap<>(placeholders));
+        return item == null ? new ItemStack(Material.AIR) : displayItem(item, placeholders);
     }
 
     private ItemStack displayForIngredient(RecipeIngredient ingredient) {

@@ -18,7 +18,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -265,7 +264,7 @@ public final class ChoiceBuilderGui extends AbstractInventoryGui implements Edit
         if (item == null) {
             item = config.getItem("background");
         }
-        return item == null ? new ItemStack(Material.AIR) : item.createItem(new HashMap<>(placeholders));
+        return item == null ? new ItemStack(Material.AIR) : displayItem(item, placeholders);
     }
 
     private static ItemStack cleanCopy(ItemStack source) {

@@ -472,7 +472,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     private void refresh(Player player, boolean resetDetailAnimations) {
         try (PerformanceProbe.Sample ignored = PerformanceProbe.begin(PerformanceProbe.Operation.GUI_REFRESH)) {
-            preview.clear();
+            preview.beginFrame();
             currentLayout = null;
             switch (state) {
                 case MAIN_MENU -> drawMainMenu(player);
@@ -779,7 +779,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 Map<String, String> placeholders = new HashMap<>();
                 placeholders.put("page", String.valueOf(pager.page() + 1));
                 placeholders.put("total", String.valueOf(totalPages));
-                inventory.setItem(listConfig.getInfoSlot(), infoItem.createItem(placeholders));
+                inventory.setItem(listConfig.getInfoSlot(), infoItem.createDisplayItem(preview.bedrock, placeholders));
             }
         }
     }
@@ -796,12 +796,12 @@ public class RecipeViewGui extends AbstractInventoryGui {
             GuiConfig.GuiItem closeItem = listConfig.getItem("close");
             GuiConfig.GuiItem rendered = closeItem != null ? closeItem : backItem;
             if (rendered != null) {
-                inventory.setItem(backSlot, rendered.createItem());
+                inventory.setItem(backSlot, rendered.createDisplayItem(preview.bedrock));
             }
             return;
         }
         if (backItem != null) {
-            inventory.setItem(backSlot, backItem.createItem());
+            inventory.setItem(backSlot, backItem.createDisplayItem(preview.bedrock));
         }
     }
 
@@ -866,7 +866,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         }
         GuiConfig.GuiItem configured = listConfig.getItem(craftableOnly ? "filter-on" : "filter-off");
         if (configured != null) {
-            inventory.setItem(slot, configured.createItem());
+            inventory.setItem(slot, configured.createDisplayItem(preview.bedrock));
             return;
         }
         ItemStack item = new ItemStack(craftableOnly ? Material.LIME_DYE : Material.GRAY_DYE);
@@ -908,7 +908,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (configured == null) {
             return;
         }
-        ItemStack button = configured.createItem(fillButtonState.placeholders(player));
+        ItemStack button = configured.createDisplayItem(preview.bedrock, fillButtonState.placeholders(player));
         if (button != null) {
             List<Component> lore = new ArrayList<>();
             if (fillNotice != null && fillButtonState != CookingPotFiller.FillButtonState.READY) {
@@ -1321,7 +1321,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
         if (slot < 0) return;
         GuiConfig.GuiItem item = guiConfig.getItem(itemKey);
         if (item != null) {
-            inventory.setItem(slot, item.createItem());
+            inventory.setItem(slot, item.createDisplayItem(preview.bedrock));
         }
     }
 
@@ -1335,7 +1335,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
                 String slotType = guiConfig.getSlotType(i);
                 GuiConfig.GuiItem slotItem = slotType == null ? null : guiConfig.getItem(slotType);
                 if (slotItem != null) {
-                    inventory.setItem(i, slotItem.createItem());
+                    inventory.setItem(i, slotItem.createDisplayItem(preview.bedrock));
                 } else if (slotType != null) {
                     inventory.setItem(i, createBackgroundItem(guiConfig));
                 }
@@ -1345,7 +1345,7 @@ public class RecipeViewGui extends AbstractInventoryGui {
 
     ItemStack createBackgroundItem(RecipeViewGuiConfig.BaseConfig guiConfig) {
         GuiConfig.GuiItem background = guiConfig == null ? null : guiConfig.getItem("background");
-        return background == null ? Background.ITEM.clone() : background.createItem();
+        return background == null ? Background.ITEM.clone() : background.createDisplayItem(preview.bedrock);
     }
 
     ItemStack createIngredientDisplay(RecipeIngredient ingredient, Player player, int slot) {

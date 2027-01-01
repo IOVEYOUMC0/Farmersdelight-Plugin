@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.visual;
 
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import net.momirealms.craftengine.core.entity.culling.Cullable;
 import net.momirealms.craftengine.core.entity.culling.CullingData;
 import net.momirealms.craftengine.core.entity.player.Player;
@@ -46,9 +47,9 @@ final class ProxyDisplayCullable {
         return viewers.keySet();
     }
 
-    synchronized void update(List<Object> spawnPackets, Object positionPacket, Object metadataPacket,
+    synchronized void update(Object spawnPacket, Object positionPacket, Object metadataPacket,
                              Object visibleRangePacket, CullingData data) {
-        this.spawnPackets = spawnPackets;
+        this.spawnPackets = List.of(spawnPacket, metadataPacket, visibleRangePacket);
         this.positionPacket = positionPacket;
         this.metadataPacket = metadataPacket;
         this.visibleRangePacket = visibleRangePacket;
@@ -143,16 +144,15 @@ final class ProxyDisplayCullable {
             return;
         }
         Player player = viewer.player;
-        try {
-            viewer.spawned = true;
-            player.sendPackets(spawnPackets, false);
-            player.sendPacket(visibleRangePacket, false);
-            viewer.visible = true;
-            viewer.revision = revision;
-            spawnCount.incrementAndGet();
-        } catch (RuntimeException | LinkageError failure) {
-            fail(viewer, failure);
+        // A partial write still needs a destroy packet if the connection is usable.
+        viewer.spawned = true;
+        if (!CraftEnginePackets.sendBatch(player, spawnPackets)) {
+            fail(viewer);
+            return;
         }
+        viewer.visible = true;
+        viewer.revision = revision;
+        spawnCount.incrementAndGet();
     }
 
     private synchronized void hide(Viewer viewer) {
@@ -166,15 +166,13 @@ final class ProxyDisplayCullable {
         if (!isCurrent(viewer) || !viewer.spawned) {
             return false;
         }
-        try {
-            viewer.player.sendPacket(hiddenRangePacket, false);
-            viewer.visible = false;
-            updateCount.incrementAndGet();
-            return true;
-        } catch (RuntimeException | LinkageError failure) {
-            fail(viewer, failure);
+        if (!CraftEnginePackets.send(viewer.player, hiddenRangePacket)) {
+            fail(viewer);
             return false;
         }
+        viewer.visible = false;
+        updateCount.incrementAndGet();
+        return true;
     }
 
     private synchronized void restore(Viewer viewer) {
@@ -186,19 +184,17 @@ final class ProxyDisplayCullable {
             return;
         }
         Player player = viewer.player;
-        try {
-            // Hidden updates are deferred; restore the latest position and metadata before making it visible.
-            if (viewer.revision == revision) {
-                player.sendPacket(visibleRangePacket, false);
-            } else {
-                player.sendPackets(List.of(positionPacket, metadataPacket, visibleRangePacket), false);
-            }
-            viewer.revision = revision;
-            viewer.visible = true;
-            updateCount.incrementAndGet();
-        } catch (RuntimeException | LinkageError failure) {
-            fail(viewer, failure);
+        // Restore deferred position and metadata before making the entity visible.
+        boolean sent = viewer.revision == revision
+                ? CraftEnginePackets.send(player, visibleRangePacket)
+                : CraftEnginePackets.sendBatch(player, List.of(positionPacket, metadataPacket, visibleRangePacket));
+        if (!sent) {
+            fail(viewer);
+            return;
         }
+        viewer.revision = revision;
+        viewer.visible = true;
+        updateCount.incrementAndGet();
     }
 
     synchronized void sendUpdate(UUID playerId, boolean moved) {
@@ -206,17 +202,15 @@ final class ProxyDisplayCullable {
         if (closed || viewer == null || !viewer.spawned || !viewer.visible) {
             return;
         }
-        try {
-            if (!moved) {
-                viewer.player.sendPacket(metadataPacket, false);
-            } else {
-                viewer.player.sendPackets(List.of(positionPacket, metadataPacket), false);
-            }
-            viewer.revision = revision;
-            updateCount.incrementAndGet();
-        } catch (RuntimeException | LinkageError failure) {
-            fail(viewer, failure);
+        boolean sent = moved
+                ? CraftEnginePackets.sendBatch(viewer.player, List.of(positionPacket, metadataPacket))
+                : CraftEnginePackets.send(viewer.player, metadataPacket);
+        if (!sent) {
+            fail(viewer);
+            return;
         }
+        viewer.revision = revision;
+        updateCount.incrementAndGet();
     }
 
     CullingData cullingData() {
@@ -234,8 +228,7 @@ final class ProxyDisplayCullable {
         viewer.spawned = false;
         viewer.visible = false;
         try {
-            if (viewer.player.isOnline()) {
-                viewer.player.sendPacket(destroyPacket, false);
+            if (viewer.player.isOnline() && CraftEnginePackets.send(viewer.player, destroyPacket)) {
                 destroyCount.incrementAndGet();
             }
         } catch (RuntimeException | LinkageError failure) {
@@ -243,11 +236,10 @@ final class ProxyDisplayCullable {
         }
     }
 
-    private void fail(Viewer viewer, Throwable failure) {
+    private void fail(Viewer viewer) {
         // Keep the candidate indexed until the next sync retries or removes it; only CE tracking is invalid.
         unregister(viewer);
         removeClientEntity(viewer);
-        logger.log(Level.WARNING, "Failed to send proxy display " + entityId, failure);
     }
 
     private final class Viewer implements Cullable {

@@ -58,7 +58,7 @@ final class FoodLore {
     /** Copy only visible text to a vanilla carrier. A CE stack may reapply its model on packet send. */
     static ItemStack preview(FoodIndex index, Player viewer, ItemStack item, Material fallback) {
         if (item == null || item.isEmpty()) return new ItemStack(fallback);
-        if (index.icons().usePack(viewer.hasResourcePack())) return item.clone();
+        if (index.icons().usePack(viewer)) return item.clone();
         return vanillaPreview(viewer, item, fallback);
     }
 
@@ -199,7 +199,7 @@ final class FoodLore {
         if (translation == null) return Component.text(id);
         String glyph = index.glyphs().get(id);
         Component label = localize(FarmersDelightText.translatable(translation), I18n.getPlayerLocale(player));
-        return glyph == null || !index.icons().usePack(player.hasResourcePack())
+        return glyph == null || !index.icons().usePack(player)
                 ? label : FarmersDelightText.glyph(glyph).appendSpace().append(label);
     }
 }

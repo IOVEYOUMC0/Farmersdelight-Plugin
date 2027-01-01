@@ -15,6 +15,7 @@ import com.huidu.farmersdelight.util.SoilRuleSupport;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
 import net.kyori.adventure.text.Component;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
+import net.momirealms.craftengine.core.util.Key;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
@@ -63,11 +64,15 @@ final class CropInspection {
             if (crop.age() >= 0) header = header.appendSpace().append(Component.text(
                     crop.maxAge() < 0 ? String.valueOf(crop.age()) : crop.age() + "/" + crop.maxAge()));
             player.sendMessage(header.appendSpace().append(text(player, crop.mature() ? "ready" : "growing")));
+            Key soilId = null;
+            boolean inspectedSoil = false;
             int below = upper ? -2 : -1;
             if (block.getY() + below >= block.getWorld().getMinHeight()) {
                 Block soil = block.getRelative(0, below, 0);
                 if (allowed(player, soil, flag)) {
+                    inspectedSoil = true;
                     String custom = CustomBlockUtils.getId(CustomBlockUtils.getStateIfResident(soil));
+                    if (custom != null) soilId = Key.of(custom);
                     Component soilLine = text(player, "soil").append(custom == null
                             ? Component.translatable(soil.getType().translationKey()) : Component.text(custom));
                     if (tall != null) {
@@ -99,15 +104,17 @@ final class CropInspection {
                         : nativeCrop.minGrowLight + "–" + nativeCrop.maxGrowLight;
                 player.sendMessage(text(player, "light").append(Component.text(light)).appendSpace()
                         .append(text(player, boneKey(vine, bone))));
-                if (state != null && SeasonCropBehavior.usesCalendar(state)) {
-                    var behavior = CustomBlockUtils.getBehavior(state, SeasonCropBehavior.class);
+                var behavior = CustomBlockUtils.getBehavior(state, SeasonCropBehavior.class);
+                if (behavior != null && behavior.crop() != nativeCrop) behavior = null;
+                if (behavior != null && behavior.usesSoil() && !inspectedSoil) return true;
+                if (behavior != null && SeasonCropBehavior.usesCalendar(state)) {
                     var now = plugin.cropSeasons().seasonOf(block.getWorld());
                     if (now == null) player.sendMessage(text(player, "base_rate")
-                            .append(Component.text(rate(behavior.growthRate(null)))));
+                            .append(Component.text(rate(behavior.growthRate(null, soilId)))));
                     Component line = text(player, "season");
                     for (String season : SEASONS) {
                         if (season.equals(now)) line = line.append(Component.text("▸"));
-                        double speed = behavior.growthRate(season);
+                        double speed = behavior.growthRate(season, soilId);
                         line = line.append(text(player, season.toLowerCase(Locale.ROOT))).append(
                                 speed == 0 ? text(player, "paused") : Component.text(" ×" + rate(speed) + " "));
                     }
@@ -115,7 +122,8 @@ final class CropInspection {
                 } else if (tall != null && tall.usesVanillaGrowth()) {
                     player.sendMessage(text(player, "soil_growth"));
                 } else {
-                    double speed = tall == null ? nativeCrop.growSpeed : tall.naturalGrowthSpeed();
+                    double speed = tall != null ? tall.naturalGrowthSpeed()
+                            : behavior != null ? behavior.growthRate(null, soilId) : nativeCrop.growSpeed;
                     if (Double.isFinite(speed) && speed >= 0) {
                         player.sendMessage(text(player, "rate").append(Component.text(rate(speed))));
                     }

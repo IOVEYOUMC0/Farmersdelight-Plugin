@@ -214,7 +214,7 @@ public class RecipeViewGuiConfig {
 
         public void warmItems() {
             for (GuiConfig.GuiItem item : items.values()) {
-                item.createItem();
+                item.warm();
             }
         }
 

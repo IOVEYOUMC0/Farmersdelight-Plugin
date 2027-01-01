@@ -6,19 +6,22 @@ import com.huidu.farmersdelight.util.compat.CraftEngineAdapter;
 import net.momirealms.craftengine.bukkit.block.behavior.BukkitBlockBehavior;
 import net.momirealms.craftengine.bukkit.block.behavior.CropBlockBehavior;
 import net.momirealms.craftengine.bukkit.util.BlockStateUtils;
+import net.momirealms.craftengine.bukkit.util.LocationUtils;
 import net.momirealms.craftengine.core.block.ImmutableBlockState;
 import net.momirealms.craftengine.core.block.UpdateFlags;
 import net.momirealms.craftengine.core.block.behavior.BlockBehaviorFactory;
 import net.momirealms.craftengine.core.block.behavior.BonemealableBlock;
 import net.momirealms.craftengine.core.block.behavior.RandomTickBlock;
 import net.momirealms.craftengine.core.entity.player.InteractionResult;
+import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.core.world.context.UseOnContext;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.event.CraftEventFactoryProxy;
+import net.momirealms.craftengine.proxy.minecraft.world.level.BlockGetterProxy;
 import org.bukkit.World;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/** Opt-in replacement for CE crop_block. Only natural age progression depends on the season. */
+/** Opt-in replacement for CE crop_block. Season and soil affect only natural age progression. */
 public final class SeasonCropBehavior extends BukkitBlockBehavior implements BonemealableBlock, RandomTickBlock {
     private final CropBlockBehavior crop;
     private final SeasonGrowth growth;
@@ -46,8 +49,12 @@ public final class SeasonCropBehavior extends BukkitBlockBehavior implements Bon
         this.seasons = seasons;
     }
 
-    public double growthRate(String season) {
-        return growth.rate(season);
+    public double growthRate(String season, Key soil) {
+        return growth.withSoil(growth.rate(season), soil);
+    }
+
+    public boolean usesSoil() {
+        return !growth.soilMultipliers().isEmpty();
     }
 
     public CropBlockBehavior crop() {
@@ -75,11 +82,18 @@ public final class SeasonCropBehavior extends BukkitBlockBehavior implements Bon
     public void randomTick(Object block, Object[] args) {
         ImmutableBlockState state = BlockStateUtils.getOptionalCustomBlockState(args[0]).orElse(null);
         if (state == null || !active(state) || crop.isMaxAge(state)) return;
-        World world = CraftEngineAdapter.toWorld(args[1]);
+        World world = growth.rates().isEmpty() ? null : CraftEngineAdapter.toWorld(args[1]);
         double speed = growth.rate(world == null ? null : seasons.seasonOf(world));
         if (speed <= 0) return;
         int light = CropBlockBehavior.getRawBrightness(args[1], args[2]);
         if (light < crop.minGrowLight || light > crop.maxGrowLight) return;
+        if (usesSoil()) {
+            // The support shares the random tick's owned column. Never load a chunk for this lookup.
+            Object below = BlockGetterProxy.INSTANCE.getBlockStateIfLoaded(args[1], LocationUtils.below(args[2]));
+            ImmutableBlockState soil = BlockStateUtils.getNullableCustomBlockState(below);
+            speed = growth.withSoil(speed, soil == null || soil.isEmpty() ? null : soil.owner().value().id());
+            if (speed <= 0) return;
+        }
         int before = crop.getAge(state);
         int after = SeasonGrowth.nextAge(before, crop.ageProperty.max, speed,
                 speed == Math.floor(speed) ? 0 : ThreadLocalRandom.current().nextDouble());

@@ -111,6 +111,8 @@ dependencies {
     }
 
     compileOnly("me.clip:placeholderapi:2.11.6")
+    // Optional recipe source. Keep the API off the runtime and test classpaths.
+    compileOnly("net.momirealms:custom-fishing:2.3.24") { isTransitive = false }
     // bStats metrics (Maven Central). Relocated for the same reason, which is also what bStats itself
     // requires of every plugin that bundles it.
     implementation("org.bstats:bstats-bukkit:3.1.0")

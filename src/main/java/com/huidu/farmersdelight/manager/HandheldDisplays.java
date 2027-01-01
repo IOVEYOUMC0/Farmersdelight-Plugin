@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.manager;
 
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.bukkit.plugin.network.BukkitNetworkManager;
 import net.momirealms.craftengine.core.item.component.DataComponentKeys;
@@ -55,7 +56,7 @@ public final class HandheldDisplays {
     @Nullable
     public static Handle open(Player player, int slot, @Nullable ItemStack original, int duration,
                               @Nullable NamespacedKey model) {
-        if (player == null || original == null || original.getType().isAir()) {
+        if (player == null || original == null || original.getType().isAir() || !CraftEnginePackets.available()) {
             return null;
         }
         try {
@@ -183,8 +184,8 @@ public final class HandheldDisplays {
                 ItemStack current = this.player.getInventory().getItem(this.slot);
                 ItemStack item = current == null || current.getType().isAir()
                         ? new ItemStack(Material.AIR) : current;
-                user.sendPacket(ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
-                        this.slot, BukkitAdaptor.adapt(item).minecraftItem()), false);
+                CraftEnginePackets.send(user, ClientboundSetPlayerInventoryPacketProxy.INSTANCE.newInstance(
+                        this.slot, BukkitAdaptor.adapt(item).minecraftItem()));
             } catch (RuntimeException | LinkageError ignored) {
                 // The next normal inventory sync restores the real item anyway.
             }

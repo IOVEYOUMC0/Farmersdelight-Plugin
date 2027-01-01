@@ -12,6 +12,7 @@ import net.momirealms.craftengine.core.util.GsonHelper;
 import net.momirealms.craftengine.core.util.Key;
 import net.momirealms.craftengine.libraries.nbt.CompoundTag;
 import net.momirealms.craftengine.libraries.nbt.Tag;
+import net.momirealms.craftengine.proxy.minecraft.nbt.TagParserProxy;
 import org.bukkit.inventory.ItemStack;
 
 import java.lang.reflect.Method;
@@ -29,10 +30,19 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class RecipeItemCodec {
 
-    // CE 26.8.2 exposes core.util.TagParser and its proxy artifact. Resolve the parser lazily so the
-    // plugin does not link parser classes during config bootstrap.
-    private static volatile Method snbtParseMethod;
-    private static volatile Object snbtParseTarget;
+    // The server bundle includes the Sparrow parser. Maven distributions can expose only the proxy.
+    private static final class SnbtParser {
+        static final Method PARSE = resolve();
+
+        private static Method resolve() {
+            try {
+                return Class.forName("net.momirealms.craftengine.core.util.TagParser")
+                        .getMethod("parseTagFully", String.class);
+            } catch (ReflectiveOperationException | SecurityException | LinkageError absent) {
+                return null;
+            }
+        }
+    }
 
     private RecipeItemCodec() {
     }
@@ -189,7 +199,7 @@ public final class RecipeItemCodec {
             return;
         }
         CompoundTag merged = new CompoundTag();
-        Tag existing = wrapped.getSparrowTag(DataComponentKeys.CUSTOM_DATA);
+        Tag existing = wrapped.getComponentAsSparrowTag(DataComponentKeys.CUSTOM_DATA);
         if (existing instanceof CompoundTag compound) {
             for (Map.Entry<String, Tag> entry : compound.entrySet()) {
                 merged.put(entry.getKey(), entry.getValue());
@@ -198,7 +208,7 @@ public final class RecipeItemCodec {
         for (Map.Entry<String, Tag> entry : incoming.entrySet()) {
             merged.put(entry.getKey(), entry.getValue());
         }
-        wrapped.setComponent(DataComponentKeys.CUSTOM_DATA, merged);
+        wrapped.setSparrowTagComponent(DataComponentKeys.CUSTOM_DATA, merged);
     }
 
     private static Object parseComponentValue(Object value) {
@@ -218,54 +228,9 @@ public final class RecipeItemCodec {
         }
     }
 
-    private static Object parseSnbt(String snbt) {
-        Method method = snbtParseMethod;
-        Object target = snbtParseTarget;
-        if (method == null) {
-            synchronized (RecipeItemCodec.class) {
-                method = snbtParseMethod;
-                target = snbtParseTarget;
-                if (method == null) {
-                    resolveSnbtParser();
-                    method = snbtParseMethod;
-                    target = snbtParseTarget;
-                }
-            }
-        }
-        if (method == null) {
-            return null;
-        }
-        try {
-            return method.invoke(target, snbt);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static void resolveSnbtParser() {
-        try {
-            Class<?> tagParser = Class.forName("net.momirealms.craftengine.core.util.TagParser");
-            snbtParseMethod = tagParser.getMethod("parseTagFully", String.class);
-            snbtParseTarget = null;
-            return;
-        } catch (Exception ignored) {
-            // fall through to the proxy fallback below
-        }
-        try {
-            Class<?> proxy = Class.forName("net.momirealms.craftengine.proxy.minecraft.nbt.TagParserProxy");
-            snbtParseMethod = proxy.getMethod("parseCompoundFully", String.class);
-            snbtParseTarget = proxy.getField("INSTANCE").get(null);
-            return;
-        } catch (Exception ignored) {
-            // no supported parser: silence here would make every "(snbt)" recipe fail with no trace
-        }
-        snbtParseMethod = null;
-        snbtParseTarget = null;
-        throw new IllegalStateException(
-                "Unsupported CraftEngine build: no SNBT TagParser found (" +
-                "net.momirealms.craftengine.core.util.TagParser / " +
-                "net.momirealms.craftengine.proxy.minecraft.nbt.TagParserProxy missing). " +
-                "Refusing to run with silently broken recipe decoding.");
+    private static Object parseSnbt(String snbt) throws Exception {
+        Method method = SnbtParser.PARSE;
+        return method != null ? method.invoke(null, snbt) : TagParserProxy.INSTANCE.parseCompoundFully(snbt);
     }
 
     private static int countOf(Map<String, Object> map, int fallback) {

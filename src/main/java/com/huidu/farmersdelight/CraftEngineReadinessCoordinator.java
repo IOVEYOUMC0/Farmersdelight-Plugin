@@ -209,11 +209,13 @@ final class CraftEngineReadinessCoordinator {
         }, 1L);
     }
 
-    /**
-     * Runs the readiness-gated start-up work, or defers it until CraftEngine has content.
-     */
+    boolean readyForInitialRecipes() {
+        return isReady() && !ItemUtils.deferFishingStartup(plugin);
+    }
+
     void startupReadinessWork() {
-        if (isReady()) {
+        // CustomFishing publishes its registry on the next tick. Only defer the initial recipe pass.
+        if (readyForInitialRecipes()) {
             runStartupReadinessWork();
             return;
         }
@@ -402,8 +404,9 @@ final class CraftEngineReadinessCoordinator {
             });
             // The other plugin's tag and knife registries have to be read before the recipe managers build
             // their tag index; a reloaded registry replaces the previous snapshot.
-            KaleidoscopeCompat.sync(plugin);
             try {
+                ItemUtils.prepareRecipeSources(plugin);
+                KaleidoscopeCompat.sync(plugin);
                 plugin.loadRecipeManagers(logKey);
                 // The KC stockpot whitelist is built from the published recipes, so it cannot be registered in
                 // the earlier sync pass (which runs before the recipe managers load).

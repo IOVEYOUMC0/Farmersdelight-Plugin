@@ -7,6 +7,7 @@ import com.huidu.farmersdelight.api.buff.CustomBuffRegistry;
 import com.huidu.farmersdelight.api.config.ConfigSectionReader;
 import com.huidu.farmersdelight.api.config.InvalidConfigKeyException;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -307,8 +308,10 @@ public final class BuffBossbarManager implements Listener {
         UUID id = player.getUniqueId();
         if (!started || !usesHud() || generation != hudRenderer || players.get(id) != state) return;
         boolean firstFrame = state.hud.snapshot().entries().isEmpty();
+        // Bedrock cannot reliably overlay Java's negative advances, frames and bitmap clocks.
+        boolean bedrock = backend == Backend.ICON_HUD && CraftEnginePackets.hasBedrockExtension(player);
         BuffHudSnapshot frame = state.hud.refresh(player, CustomBuffRegistry.all(), this::displaySettings,
-                generation, currentTick);
+                generation, currentTick, bedrock ? I18n.getPlayerLocale(player) : null);
         synchronized (state) {
             if (!started || !usesHud() || generation != hudRenderer || players.get(id) != state) return;
             if (frame.entries().isEmpty()) {
@@ -318,7 +321,7 @@ public final class BuffBossbarManager implements Listener {
             }
             // External backends publish the same snapshot but never touch any display channel.
             if (backend == Backend.ICON_HUD) {
-                syncHudRows(player, state.hudBars, frame.rows(), generation.background().barColor());
+                syncHudRows(player, state.hudBars, frame.rows(), generation.background().barColor(), bedrock);
             }
         }
         // Pair a first frame with the idle tick's locked cancellation, even if its old task is still visible.
@@ -329,18 +332,22 @@ public final class BuffBossbarManager implements Listener {
         while (!bars.isEmpty()) player.hideBossBar(bars.removeLast());
     }
 
-    static void syncHudRows(Player player, List<BossBar> bars, List<BuffHudSnapshot.Row> rows, BossBar.Color color) {
+    static void syncHudRows(Player player, List<BossBar> bars, List<BuffHudSnapshot.Row> rows, BossBar.Color color,
+                            boolean bedrock) {
         while (bars.size() > rows.size()) player.hideBossBar(bars.removeLast());
         for (int i = 0; i < rows.size(); i++) {
-            Component title = rows.get(i).title();
+            BuffHudSnapshot.Row row = rows.get(i);
+            Component title = bedrock ? Component.text(row.text()) : row.title();
+            float progress = bedrock ? row.progress() : 0F;
             if (i == bars.size()) {
-                BossBar bar = BossBar.bossBar(title, 0F, color, BossBar.Overlay.PROGRESS);
+                BossBar bar = BossBar.bossBar(title, progress, color, BossBar.Overlay.PROGRESS);
                 player.showBossBar(bar);
                 bars.add(bar);
             } else {
                 BossBar bar = bars.get(i);
                 if (bar.color() != color) bar.color(color);
                 if (!bar.name().equals(title)) bar.name(title);
+                if (bar.progress() != progress) bar.progress(progress);
             }
         }
     }

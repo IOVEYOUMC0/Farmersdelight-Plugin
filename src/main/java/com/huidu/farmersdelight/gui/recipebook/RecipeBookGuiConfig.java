@@ -113,7 +113,7 @@ public final class RecipeBookGuiConfig {
 
         public void warmItems() {
             for (GuiConfig.GuiItem item : items.values()) {
-                item.createItem();
+                item.warm();
             }
         }
 
@@ -129,6 +129,10 @@ public final class RecipeBookGuiConfig {
         }
 
         public void renderChrome(Inventory inventory) {
+            renderChrome(inventory, false);
+        }
+
+        void renderChrome(Inventory inventory, boolean bedrock) {
             for (int row = 0; row < layout.size(); row++) {
                 String line = layout.get(row);
                 for (int col = 0; col < line.length(); col++) {
@@ -142,7 +146,7 @@ public final class RecipeBookGuiConfig {
                     }
                     GuiConfig.GuiItem item = items.get(type);
                     if (item != null) {
-                        inventory.setItem(slot, item.createItem());
+                        inventory.setItem(slot, item.createDisplayItem(bedrock));
                     }
                 }
             }

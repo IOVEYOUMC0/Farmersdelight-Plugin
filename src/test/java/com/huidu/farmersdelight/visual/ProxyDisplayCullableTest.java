@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.visual;
 
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import net.momirealms.craftengine.core.entity.culling.Cullable;
 import net.momirealms.craftengine.core.entity.culling.CullableHolder;
 import net.momirealms.craftengine.core.entity.culling.CullingData;
@@ -38,6 +39,16 @@ class ProxyDisplayCullableTest {
         client.cullable.show(client.player);
         client.cullable.show(client.player);
         assertEquals(List.of("spawn", "meta-1", "range"), client.packets);
+        assertEquals(1, client.writes);
+    }
+
+    @Test
+    void bothBatchFormsPreserveOrderWithoutWrappingTheListAsAPacket() {
+        Client client = new Client();
+        assertTrue(CraftEnginePackets.sendBatch(client.player, List.of("position", "metadata")));
+        assertTrue(CraftEnginePackets.sendBatch(client.player, List.of("a", "b", "c", "d")));
+        assertEquals(List.of("position", "metadata", "a", "b", "c", "d"), client.packets);
+        assertEquals(2, client.writes);
     }
 
     @Test
@@ -283,7 +294,7 @@ class ProxyDisplayCullableTest {
     }
 
     private static void snapshot(ProxyDisplayCullable display, int revision) {
-        display.update(List.of("spawn", "meta-" + revision), "pos-" + revision, "meta-" + revision,
+        display.update("spawn", "pos-" + revision, "meta-" + revision,
                 "range", new CullingData(new AABB(0, 0, 0, 1, 1, 1), 64, 0.25, true));
     }
 
@@ -293,6 +304,7 @@ class ProxyDisplayCullableTest {
         final List<Object> packets = new ArrayList<>();
         final Map<Integer, CullableHolder> tracked = new HashMap<>();
         Object failPacket;
+        int writes;
         Cullable cullable;
 
         boolean cull(Player player) {
@@ -329,11 +341,29 @@ class ProxyDisplayCullableTest {
                         }
                         case "removeTrackedEntity" -> { tracked.remove((Integer) args[0]); yield null; }
                         case "sendPacket" -> {
+                            writes++;
+                            if (args.length == 2) assertEquals(false, args[1]);
                             if (args[0].equals(failPacket)) throw new IllegalStateException("network failure");
                             packets.add(args[0]);
                             yield null;
                         }
-                        case "sendPackets" -> { packets.addAll((List<?>) args[0]); yield null; }
+                        case "sendPackets" -> {
+                            writes++;
+                            List<?> batch;
+                            if (args.length == 1) {
+                                batch = List.of((Object[]) args[0]);
+                            } else if (method.getParameterTypes()[1] == boolean.class) {
+                                assertEquals(false, args[1]);
+                                batch = (List<?>) args[0];
+                            } else {
+                                batch = List.of(args);
+                            }
+                            for (Object packet : batch) {
+                                if (packet.equals(failPacket)) throw new IllegalStateException("network failure");
+                                packets.add(packet);
+                            }
+                            yield null;
+                        }
                         case "hashCode" -> System.identityHashCode(proxy);
                         case "equals" -> proxy == args[0];
                         case "toString" -> id.toString();

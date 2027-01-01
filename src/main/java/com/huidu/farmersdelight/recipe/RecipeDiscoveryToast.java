@@ -1,5 +1,6 @@
 package com.huidu.farmersdelight.recipe;
 
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import net.momirealms.craftengine.bukkit.api.BukkitAdaptor;
 import net.momirealms.craftengine.proxy.bukkit.craftbukkit.inventory.CraftItemStackProxy;
 import net.momirealms.craftengine.proxy.minecraft.network.protocol.game.ClientboundBundlePacketProxy;
@@ -22,7 +23,7 @@ final class RecipeDiscoveryToast {
     record Icons(ItemStack station, ItemStack result) {}
 
     static boolean send(Player player, List<Icons> icons) {
-        if (BINDINGS == null || icons.isEmpty() || !Bukkit.isOwnedByCurrentRegion(player)) {
+        if (BINDINGS == null || !CraftEnginePackets.available() || icons.isEmpty() || !Bukkit.isOwnedByCurrentRegion(player)) {
             return false;
         }
         try {
@@ -30,8 +31,7 @@ final class RecipeDiscoveryToast {
             if (user == null || user.isFakePlayer() || !hasMatchingProtocol(user.protocolVersion().getId())) {
                 return false;
             }
-            user.sendPacket(BINDINGS.packet(icons), false);
-            return true;
+            return CraftEnginePackets.send(user, BINDINGS.packet(icons));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return false;
         }

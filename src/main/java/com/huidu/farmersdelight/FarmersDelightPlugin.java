@@ -85,6 +85,7 @@ import com.huidu.farmersdelight.util.InventoryViewerTracker;
 import com.huidu.farmersdelight.util.CraftEngineTagBridge;
 import com.huidu.farmersdelight.util.InteractionDebouncer;
 import com.huidu.farmersdelight.util.ItemUtils;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import com.huidu.farmersdelight.util.compat.CustomItemPresence;
 import com.huidu.farmersdelight.util.compat.KaleidoscopeCompat;
 import com.huidu.farmersdelight.util.compat.ProtectionChecks;
@@ -377,6 +378,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
         configBootstrap.validateConfigTypes();
 
         scheduler = new SchedulerAdapter(this);
+        CraftEnginePackets.initialize(getLogger());
         craftEngineReadinessCoordinator = new CraftEngineReadinessCoordinator(this);
         datapackCoordinator = new DatapackCoordinator(this);
         if (scheduler.isFolia()) {
@@ -402,7 +404,7 @@ public class FarmersDelightPlugin extends JavaPlugin implements Listener {
 
         cuttingBoardRecipeManager = new CuttingBoardRecipeManager(this);
 
-        if (craftEngineReadinessCoordinator.isReady()) {
+        if (craftEngineReadinessCoordinator.readyForInitialRecipes()) {
             craftEngineReadinessCoordinator.loadRecipesWhenReady("plugin.loading_recipes");
         }
 

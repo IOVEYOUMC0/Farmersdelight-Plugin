@@ -18,14 +18,17 @@ final class RecipePreview {
     private final Map<Integer, ItemStack> originals = new HashMap<>();
     private final Player player;
     private final FoodInformationService food;
+    boolean bedrock;
+    private boolean fallback;
 
     RecipePreview(Player player, FoodInformationService food) {
         this.player = player;
         this.food = food;
+        beginFrame();
     }
 
     boolean fallback() {
-        return player != null && food != null && !food.usesPack(player);
+        return fallback;
     }
 
     static String plainTitle(String title) {
@@ -36,13 +39,18 @@ final class RecipePreview {
         return food.localizedPreview(title, player);
     }
 
-    void clear() {
+    // Sample once per redraw, including a handshake completed after this view was constructed.
+    void beginFrame() {
         originals.clear();
+        bedrock = player != null && food != null && food.usesBedrockIcons(player);
+        fallback = !bedrock && player != null && food != null && !food.usesPack(player);
     }
 
     ItemStack source(Inventory inventory, int slot) {
         var actual = originals.get(slot);
-        return actual == null ? inventory.getItem(slot) : actual;
+        if (actual != null) return actual;
+        ItemStack item = inventory.getItem(slot);
+        return bedrock && GuiConfig.GuiItem.isDisplayOnly(item) ? null : item;
     }
 
     void render(Inventory inventory, RecipeViewGuiConfig.BaseConfig layout) {

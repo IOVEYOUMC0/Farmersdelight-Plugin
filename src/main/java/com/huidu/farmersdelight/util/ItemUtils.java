@@ -69,6 +69,16 @@ public final class ItemUtils {
         itemTagIdCache.invalidate();
     }
 
+    public static boolean deferFishingStartup(FarmersDelightPlugin plugin) {
+        return EXTERNAL_ITEMS.fishingConfigured()
+                && plugin.getServer().getPluginManager().getPlugin("CustomFishing") != null;
+    }
+
+    public static void prepareRecipeSources(FarmersDelightPlugin plugin) {
+        EXTERNAL_ITEMS.watchFishing(plugin);
+        EXTERNAL_ITEMS.bindPendingFishing();
+    }
+
     private static final Map<Key, Set<String>> ceVanillaTags = new ConcurrentHashMap<>();
     private static final GenerationCache<Key, List<ItemStack>> vanillaTagCache = new GenerationCache<>(1024);
     // Resolved Bukkit item tags stay constant for the server's lifetime; cache them so tag
@@ -850,7 +860,7 @@ public final class ItemUtils {
 
         // A custom item may use a vanilla material as its render/base type, but that does not make
         // it a member of the material's vanilla tags. Custom tags are checked by getItemTagIds().
-        if (getNonVanillaItemId(item) != null) {
+        if (!EXTERNAL_ITEMS.identify(item).vanilla()) {
             return false;
         }
 
@@ -887,16 +897,8 @@ public final class ItemUtils {
         if (item == null || item.getType().isAir() || isEmptyItemId(itemId)) {
             return false;
         }
-        Item wrapped = BukkitAdaptor.adapt(item);
-        String identity = EXTERNAL_ITEMS.id(wrapped);
-        if (identity == null) identity = getVanillaMaterialItemId(item);
-        if (identity == null) return false;
-        String normalized = itemId.trim();
-        // External provider ids may be case-sensitive; legacy CE and MMOItems matching stays compatible.
-        if (wrapped.customId().isPresent() || identity.startsWith("minecraft:") || identity.startsWith("mmoitems:")) {
-            return identity.equalsIgnoreCase(normalized);
-        }
-        return CraftEngineItemSources.matchesId(identity, normalized);
+        var match = EXTERNAL_ITEMS.identify(item);
+        return match.matches(itemId.trim(), match.vanilla() ? getVanillaMaterialItemId(item) : null);
     }
 
     public static boolean matchesItemId(ItemStack item, Key itemId) {
@@ -907,7 +909,9 @@ public final class ItemUtils {
         if (item == null || item.getType().isAir()) {
             return Set.of();
         }
-        String identity = getNonVanillaItemId(item);
+        var match = EXTERNAL_ITEMS.identify(item);
+        String identity = match.id();
+        if (identity == null && !match.vanilla()) return Set.of();
         String vanillaId = getVanillaMaterialItemId(item);
         if (identity == null) return vanillaId == null ? Set.of() : Set.of(vanillaId);
         LinkedHashSet<String> ids = new LinkedHashSet<>();
@@ -920,20 +924,13 @@ public final class ItemUtils {
         if (item == null || item.getType().isAir()) {
             return Set.of();
         }
-        // CE-declared tags (self-identifying, e.g. a knife declaring farmersdelight:tools/knives).
-        Item wrapped = BukkitAdaptor.adapt(item);
-        Key customKey = wrapped.customId().orElse(null);
-        String customId = customKey == null ? null : customKey.toString();
-        // Registered tags (c:... conventions plus any addon-registered tags) are resolved against
-        // the item's authoritative identity. Do not include the base material for custom items: a CE
-        // custom apple rendered as cooked beef must not inherit cooked-beef recipe tags.
-        String identity = customId;
-        if (identity == null) {
-            identity = EXTERNAL_ITEMS.id(wrapped);
-        }
-        if (identity == null) {
-            identity = getVanillaMaterialItemId(item);
-        }
+        return getItemTagIds(item, EXTERNAL_ITEMS.identify(item));
+    }
+
+    private static Set<String> getItemTagIds(ItemStack item, CraftEngineItemSources.Identity match) {
+        // The editor and ingredient matcher must use the same identity, including for unavailable fish.
+        Key customKey = match.craftEngineKey();
+        String identity = match.vanilla() ? getVanillaMaterialItemId(item) : match.id();
         if (identity == null) {
             return Set.of();
         }
@@ -954,11 +951,12 @@ public final class ItemUtils {
         if (item == null || item.getType().isAir()) {
             return List.of();
         }
-        LinkedHashSet<String> tags = new LinkedHashSet<>(getItemTagIds(item));
-        ensureMaterialTagIndex();
-        List<String> vanillaTags = MATERIAL_TAG_INDEX.get(item.getType());
-        if (vanillaTags != null) {
-            tags.addAll(vanillaTags);
+        var match = EXTERNAL_ITEMS.identify(item);
+        LinkedHashSet<String> tags = new LinkedHashSet<>(getItemTagIds(item, match));
+        if (match.vanilla()) {
+            ensureMaterialTagIndex();
+            List<String> vanillaTags = MATERIAL_TAG_INDEX.get(item.getType());
+            if (vanillaTags != null) tags.addAll(vanillaTags);
         }
         List<String> sorted = new ArrayList<>(tags);
         sorted.sort(String::compareTo);
@@ -1003,10 +1001,14 @@ public final class ItemUtils {
 
     public static boolean matchesItemTag(ItemStack item, Key tag, Set<Key> excludedItems, Set<Key> excludedTags) {
         if (item == null || item.getType().isAir()) return false;
-        Set<String> declaredTags = getItemTagIds(item);
-        if (excludedItems.stream().anyMatch(excluded -> matchesItemId(item, excluded))) return false;
+        var match = EXTERNAL_ITEMS.identify(item);
+        String vanillaId = match.vanilla() ? getVanillaMaterialItemId(item) : null;
+        if (match.id() == null && vanillaId == null) return false;
+        for (Key excluded : excludedItems) {
+            if (excluded != null && match.matches(excluded.toString(), vanillaId)) return false;
+        }
+        Set<String> declaredTags = getItemTagIds(item, match);
         if (declaredTags.contains(tag.toString()) && excludedTags.isEmpty()) return true;
-        String vanillaId = getNonVanillaItemId(item) == null ? getVanillaMaterialItemId(item) : null;
         return CommonTagResolver.matchesItemTag(tag, excludedTags, declaredTags, key -> vanillaId != null
                 && (isVanillaMaterialInTag(item.getType(), key) || getCeVanillaItemIdsByTag(key).contains(vanillaId)));
     }
@@ -1089,8 +1091,8 @@ public final class ItemUtils {
         if (item == null || item.getType().isAir()) {
             return null;
         }
-        String identity = getNonVanillaItemId(item);
-        return identity != null ? identity : getVanillaMaterialItemId(item);
+        var match = EXTERNAL_ITEMS.identify(item);
+        return match.vanilla() ? getVanillaMaterialItemId(item) : match.id();
     }
 
     public static String getNonVanillaItemId(ItemStack item) {

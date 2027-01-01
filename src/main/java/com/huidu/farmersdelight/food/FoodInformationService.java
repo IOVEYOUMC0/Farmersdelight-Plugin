@@ -9,6 +9,7 @@ import com.huidu.farmersdelight.api.util.PerformanceProbe;
 import com.huidu.farmersdelight.gui.RecipeAccess;
 import com.huidu.farmersdelight.i18n.I18n;
 import com.huidu.farmersdelight.statistics.TasteHistory;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import com.huidu.farmersdelight.util.scheduler.PluginTask;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
@@ -73,7 +74,11 @@ public final class FoodInformationService implements Listener, AutoCloseable {
     FoodIndex index() { return index; }
 
     public boolean usesPack(Player player) {
-        return options.icons().usePack(player.hasResourcePack());
+        return options.icons().usePack(player);
+    }
+
+    public boolean usesBedrockIcons(Player player) {
+        return options.icons() != FoodOptions.Icons.VANILLA && CraftEnginePackets.hasBedrockExtension(player);
     }
 
     public Component localizedPreview(Component text, Player player) {
@@ -84,7 +89,7 @@ public final class FoodInformationService implements Listener, AutoCloseable {
     public ItemStack preview(Player viewer, ItemStack item, Material fallback) {
         var icons = options.icons();
         if (item == null || item.isEmpty()) return new ItemStack(fallback);
-        if (icons.usePack(viewer.hasResourcePack())) return item.clone();
+        if (icons.usePack(viewer)) return item.clone();
         FoodIndex snapshot = index;
         if (snapshot != null) {
             String id = FarmersDelightItems.idOf(item);

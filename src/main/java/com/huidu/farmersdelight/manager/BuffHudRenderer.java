@@ -90,6 +90,7 @@ final class BuffHudRenderer {
         int left = (WIDTH - count * PITCH - badgeWidth) / 2;
         Line line = new Line(background.rail());
         StringJoiner text = new StringJoiner("   ");
+        int minPercent = 100;
         for (int i = 0; i < count; i++) {
             Entry entry = entries.get(i);
             int center = left + PITCH * i + PITCH / 2;
@@ -108,6 +109,7 @@ final class BuffHudRenderer {
                 label += " ×" + entry.level();
             }
             if (entry.showDuration() && entry.seconds() > 0) {
+                minPercent = Math.min(minPercent, entry.percent());
                 String time = clock(entry.seconds());
                 int width = time.length() * 4 - (time.contains(":") ? 1 : 0);
                 line.draw(center - width / 2, Component.text(time), width);
@@ -119,7 +121,7 @@ final class BuffHudRenderer {
             line.draw(left + PITCH * count + 2, Component.text(more), more.length() * 4);
             text.add("+" + extra);
         }
-        return new BuffHudSnapshot.Row(text.toString(), line.finish());
+        return new BuffHudSnapshot.Row(text.toString(), line.finish(), Math.max(0, minPercent) / 100F);
     }
 
     private void drawIcon(Line line, int center, Entry entry, int symbol) {

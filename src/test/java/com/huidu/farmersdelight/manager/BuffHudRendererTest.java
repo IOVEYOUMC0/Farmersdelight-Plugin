@@ -67,6 +67,26 @@ class BuffHudRendererTest {
     }
 
     @Test
+    void nativeProgressUsesOnlyVisibleTimersOnTheDisplayedPage() {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("hud-max-icons", 2);
+        config.set("overflow.fixed-icons", 0);
+        var renderer = new BuffHudRenderer(config, key -> Component.empty());
+        var timed = new Entry("demo:a", "", "Comfort", 84, 2, 70, true, true, 4, "beneficial");
+        var shorter = new Entry("demo:b", "", "Nourishment", 48, 3, 40, true, false, 3, "beneficial");
+        var hidden = new Entry("demo:c", "", "Hidden", 1, 4, 1, false, false, 2, "neutral");
+        var permanent = new Entry("demo:d", "", "Permanent", 0, 1, 0, true, true, 1, "neutral");
+        var entries = List.of(timed, shorter, hidden, permanent);
+        var first = renderer.render(entries, 1).rows().getFirst();
+        assertEquals("Comfort ×2 1:24   Nourishment 0:48   +2", first.text());
+        assertEquals(0.4F, first.progress());
+        var next = renderer.render(entries, 2).rows().getFirst();
+        assertEquals("Hidden   Permanent   +2", next.text());
+        assertEquals(1F, next.progress());
+        assertEquals(0.7F, renderer.render(List.of(timed, hidden)).rows().getFirst().progress());
+    }
+
+    @Test
     void clocksStayWithinFiveCharactersWithoutWrappingAtOneHour() {
         assertEquals("59:59", BuffHudRenderer.clock(3599));
         assertEquals("1h00", BuffHudRenderer.clock(3600));

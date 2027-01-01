@@ -73,6 +73,20 @@ class BuffHudTrackerTest {
     }
 
     @Test
+    void bedrockTextFollowsPlayerLocaleWithoutReplacingTheGraphicalPlaceholder() {
+        Buff comfort = new Buff("farmersdelight:comfort", 84, 1) {
+            @Override public String nameKey() { return "buff.farmersdelight.comfort.title"; }
+        };
+        comfort.level = 2;
+        var chinese = tracker.refresh(null, List.of(comfort), CustomBuff::display, renderer, 20, "zh_cn");
+        assertEquals("舒适 ×2 1:24", chinese.text());
+        var english = tracker.refresh(null, List.of(comfort), CustomBuff::display, renderer, 40, "en_us");
+        assertEquals("Comfort ×2 1:24", english.text());
+        assertEquals(BuffHudRenderer.FONT, english.title().font());
+        assertEquals(chinese.miniMessage(), english.miniMessage());
+    }
+
+    @Test
     void meterUsesRegisteredRgbAndBrokenColorDoesNotHideTheSlot() {
         Buff tint = new Buff("demo:tint", 90, 1) {
             @Override public int effectColor() { return 0x5a32bf; }

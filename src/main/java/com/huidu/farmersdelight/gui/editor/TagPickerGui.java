@@ -416,7 +416,7 @@ public final class TagPickerGui extends AbstractInventoryGui implements EditorGu
         if (item == null) {
             return configItem("background");
         }
-        return item.createItem(Map.of(
+        return displayItem(item, Map.of(
                 "tag", chosenTag == null ? "-" : chosenTag.toString(),
                 "excluded", String.valueOf(excludedItemIds.size()),
                 "excluded_tags", String.valueOf(excludedTagIds.size())));
@@ -427,7 +427,7 @@ public final class TagPickerGui extends AbstractInventoryGui implements EditorGu
         if (item == null) {
             item = config.getItem("background");
         }
-        return item == null ? new ItemStack(Material.AIR) : item.createItem(Map.of());
+        return item == null ? new ItemStack(Material.AIR) : displayItem(item, Map.of());
     }
 
     private void clearCursor() {

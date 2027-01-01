@@ -172,12 +172,12 @@ public final class RecipeBookGui implements InventoryHolder {
         ItemStack button(String role);
     }
 
-    private record ViewConfigSpec(RecipeBookGuiConfig.ViewConfig cfg, Component title) implements RenderSpec {
+    private record ViewConfigSpec(RecipeBookGuiConfig.ViewConfig cfg, Component title, boolean bedrock) implements RenderSpec {
         public int size() {
             return cfg.size();
         }
         public void renderChrome(Inventory inventory) {
-            cfg.renderChrome(inventory);
+            cfg.renderChrome(inventory, bedrock);
         }
         public List<Integer> slotsByType(String role) {
             return cfg.slotsByType(role);
@@ -187,7 +187,7 @@ public final class RecipeBookGui implements InventoryHolder {
         }
         public ItemStack button(String role) {
             GuiConfig.GuiItem item = cfg.item(role);
-            return item == null ? null : normalizeGuiItem(item.createItem());
+            return item == null ? null : normalizeGuiItem(item.createDisplayItem(bedrock));
         }
     }
 
@@ -232,14 +232,19 @@ public final class RecipeBookGui implements InventoryHolder {
         }
     }
 
+    private boolean bedrockIcons() {
+        return viewer != null && plugin != null && plugin.foodInformation() != null
+                && plugin.foodInformation().usesBedrockIcons(viewer);
+    }
+
     private RenderSpec listSpec(RecipeType target) {
         RecipeBookLayout layout = target.listLayout();
-        return layout != null ? new LayoutSpec(layout) : new ViewConfigSpec(config().list(), target.title());
+        return layout != null ? new LayoutSpec(layout) : new ViewConfigSpec(config().list(), target.title(), bedrockIcons());
     }
 
     private RenderSpec detailSpec(RecipeType target) {
         RecipeBookLayout layout = target.detailLayout();
-        return layout != null ? new LayoutSpec(layout) : new ViewConfigSpec(config().detail(), target.title());
+        return layout != null ? new LayoutSpec(layout) : new ViewConfigSpec(config().detail(), target.title(), bedrockIcons());
     }
 
     public static void clearConfigCache() {
@@ -295,7 +300,7 @@ public final class RecipeBookGui implements InventoryHolder {
         progressSlots = List.of();
         RecipeBookGuiConfig.ViewConfig cfg = config().menu();
         inventory = Bukkit.createInventory(this, cfg.size(), Text.title(cfg.title()));
-        cfg.renderChrome(inventory);
+        cfg.renderChrome(inventory, bedrockIcons());
         List<Integer> categorySlots = cfg.slotsByType("category");
         List<RecipeType> types = FarmersDelightApi.get().recipeTypes();
         for (int i = 0; i < categorySlots.size() && i < types.size(); i++) {

@@ -48,6 +48,11 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    # The opt-in recipe source binds lazily after CustomFishing loads its item registry.
+    CustomFishing:
+      load: OMIT
+      required: false
+      join-classpath: true
     WorldGuard:
       load: BEFORE
       required: false

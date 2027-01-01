@@ -4,7 +4,9 @@ import com.huidu.farmersdelight.api.food.FoodEffectInfo;
 import com.huidu.farmersdelight.api.food.FoodProfile;
 import com.huidu.farmersdelight.api.food.FoodRegistry;
 import com.huidu.farmersdelight.i18n.I18n;
+import com.huidu.farmersdelight.util.compat.CraftEnginePackets;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,13 +14,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 record FoodOptions(boolean info, boolean collection, boolean effects, boolean tasting, Locked locked, Icons icons, int batch,
                    Map<String, FoodRegistry.Category> categories, Map<String, Override> overrides) {
     enum Locked { HIDDEN, UNKNOWN, NO_RECIPE, FULL }
     enum Icons {
         AUTO, VANILLA, PACK;
-        boolean usePack(boolean loaded) { return this == PACK || this == AUTO && loaded; }
+        boolean usePack(Player viewer) {
+            return usePack(viewer, CraftEnginePackets::hasBedrockExtension);
+        }
+
+        boolean usePack(Player viewer, Predicate<Player> bedrockExtension) {
+            return this == PACK || this == AUTO && (viewer.hasResourcePack() || bedrockExtension.test(viewer));
+        }
     }
     record Override(FoodProfile profile, boolean replaceEffects) {}
     static final FoodOptions OFF = new FoodOptions(false, false, false, false, Locked.NO_RECIPE, Icons.AUTO, 32, Map.of(), Map.of());

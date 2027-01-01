@@ -2,7 +2,11 @@ package com.huidu.farmersdelight.gui;
 
 import com.huidu.farmersdelight.api.gui.GuiLayout;
 import com.huidu.farmersdelight.api.gui.GuiLayouts;
+import net.momirealms.craftengine.core.util.Key;
+import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
 
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,35 @@ class GuiConfigLayoutTest {
 
     private static final Map<Character, String> LEGEND =
             Map.of('I', "ingredient", 'X', GuiLayout.BACKGROUND, 'O', "output");
+
+    @Test
+    void bedrockMapsOnlyVanillaAirDecorationsAndPreservesButtonMetadata() throws Exception {
+        for (String model : List.of("air", "minecraft:air")) {
+            var button = new GuiConfig.GuiItem(Material.ARROW, null, null, model, false, "next",
+                    List.of(), null, List.of(), List.of("page"));
+            var translated = button.displayVariant(true);
+            assertEquals("farmersdelight:0", translated.getCustomItemId().toString());
+            assertEquals(button.getCommands(), translated.getCommands());
+            assertEquals(button.getName(), translated.getName());
+            assertNull(button.displayVariant(false).getCustomItemId());
+            assertEquals(Material.ARROW, button.getMaterial());
+        }
+        var custom = new GuiConfig.GuiItem(null, Key.of("addon:next"), null, "air", false,
+                "next", List.of(), null, List.of());
+        assertEquals(custom, custom.displayVariant(true));
+        var visible = new GuiConfig.GuiItem(Material.ARROW, null, "next", List.of());
+        assertEquals(visible, visible.displayVariant(true));
+        var modelData = new GuiConfig.GuiItem(Material.ARROW, null, 7, "air", false,
+                "next", List.of(), null, List.of());
+        assertEquals(modelData, modelData.displayVariant(true));
+        String path = "/craftengine/farmersdelight/resourcepack/assets/farmersdelight/textures/gui/sprites/icons/0.png";
+        try (var input = getClass().getResourceAsStream(path)) {
+            var frame = ImageIO.read(input);
+            for (int y = 0; y < frame.getHeight(); y++) {
+                for (int x = 0; x < frame.getWidth(); x++) assertEquals(0, frame.getRGB(x, y) >>> 24);
+            }
+        }
+    }
 
     @Test
     void theInterfaceViewMatchesTheGrid() {

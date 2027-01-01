@@ -94,8 +94,9 @@ recipes:
 food-information:
   # 手持物品执行 /fd info。空手时对准支持的作物或工作站。 / Inspect a held item or aim empty-handed.
   enabled: true
-  # AUTO 按服务端资源包加载状态选择，PACK 适合玩家自装包，VANILLA 强制使用原版预览。
-  # AUTO follows server pack status. PACK assumes local assets. VANILLA uses plain preview icons.
+  # AUTO 在 Java 资源包已加载或 CE 基岩扩展已握手时保留图形预览。握手不代表客户端已应用主包。
+  # AUTO keeps graphics for a loaded Java pack or a CE Bedrock extension handshake. The gateway checks pack use.
+  # PACK 强制保留图形，VANILLA 使用原版预览。 / PACK forces graphics. VANILLA forces plain previews.
   # 只影响预览，背包物品不变。 / Inventory items stay unchanged.
   icon-mode: AUTO
   # 自定义分类。启用示例时把 categories: [] 改成以下三行，勿重复添加键。
@@ -566,6 +567,9 @@ experience-reward:
 
 # 配方引用的 CE 来源自动绑定。要让编辑器提前识别其他来源，在此列出名称，如 itemsadder。
 # Recipe references bind CE sources automatically. List additional editor sources here. MMOItems is built in.
+# CustomFishing 需显式启用。示例为 external-item-sources: [customfishing]，配方写 "customfishing:rainbow_fish"。
+# Opt in to CustomFishing with [customfishing]. Use the registered, case-sensitive item ID and keep tag enabled.
+# 在 CustomFishing 加载物品后执行 /fd reload all。 / Run /fd reload all after CustomFishing loads its items.
 external-item-sources: []
 
 # 森罗物语联动，仅在对方插件可用时生效。 / Optional Kaleidoscope Cookery integration.
